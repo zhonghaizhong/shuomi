@@ -72,14 +72,24 @@ test("V5 provider review: rejection returns to supplement, approval requires agr
  await dialog.getByRole("textbox",{name:/覆盖地区/}).fill("美国");
  await dialog.getByRole("textbox",{name:/资质与服务能力说明/}).fill("演示服务能力");
  await dialog.getByRole("button",{name:"提交入驻申请"}).click();
+ // The cross-tab write lock is asynchronous: wait for the actual committed request in the UI.
+ await expect(dialog.getByText(/后台审核编号：DEMO-/)).toBeVisible();
+ const firstId=await page.evaluate(p=>sessionStorage.getItem(p+"current:providerReview"),prefix);
+ expect(firstId).toBeTruthy();
  await decide(page,context,"ecosystem","providerReview",false);
  await expect(dialog).toContainText("待补充资料");
  await dialog.getByRole("button",{name:"补充申请资料"}).click();
  await dialog.getByRole("button",{name:"提交入驻申请"}).click();
+ await expect(dialog.getByText(/后台审核编号：DEMO-/)).toBeVisible();
+ await expect.poll(()=>page.evaluate(p=>sessionStorage.getItem(p+"current:providerReview"),prefix)).not.toBe(firstId);
  await decide(page,context,"ecosystem","providerReview",true);
  await expect(dialog).toContainText("审核通过");
  await expect(dialog.getByRole("button",{name:"确认签署协议"})).toBeDisabled();
  await expect(dialog).not.toContainText("已入驻");
+ const history=await page.evaluate(p=>Object.keys(localStorage).filter(k=>k.startsWith(p+"providerReview:")).map(k=>JSON.parse(localStorage.getItem(k)!)),prefix);
+ expect(history).toHaveLength(2);
+ expect(history.find(r=>r.id===firstId)).toMatchObject({status:"未通过",reviewNote:"验收：请补充资料"});
+ expect(history.find(r=>r.id!==firstId)).toMatchObject({status:"已通过",reviewNote:"验收通过"});
 });
 test("V5 enterprise review: admin decision updates original verification screen",async({page,context})=>{
  await page.goto(base+"/account/profile/verification");
