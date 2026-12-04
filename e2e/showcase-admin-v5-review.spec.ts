@@ -30,6 +30,7 @@ test("V5 catalog request: backend rejection and resubmission",async({page,contex
  await root.getByRole("textbox",{name:/主要商品类目/}).fill("家居");
  await root.getByRole("button",{name:"提交对接申请"}).click();
  await page.getByRole("button",{name:"关闭操作弹窗"}).click();
+ const firstId=await page.evaluate(p=>sessionStorage.getItem(p+"current:catalogReview"),prefix);
  await decide(page,context,"supply","catalogReview",false);
  await expect(root).toContainText("后台初审未通过");
  await expect(root).toContainText("验收：请补充资料");
@@ -37,6 +38,10 @@ test("V5 catalog request: backend rejection and resubmission",async({page,contex
  await page.getByRole("button",{name:"关闭操作弹窗"}).click();
  await decide(page,context,"supply","catalogReview",true);
  await expect(root).toContainText("后台初审通过");
+ const history=await page.evaluate(p=>Object.keys(localStorage).filter(k=>k.startsWith(p+"catalogReview:")).map(k=>JSON.parse(localStorage.getItem(k)!)),prefix);
+ expect(history).toHaveLength(2);
+ expect(history.find(r=>r.id===firstId)).toMatchObject({status:"未通过",reviewNote:"验收：请补充资料"});
+ expect(history.find(r=>r.id!==firstId)).toMatchObject({status:"已通过",reviewNote:"验收通过"});
 });
 for(const [kind,module,section] of [["tool","tools","toolCustom"],["agent","agents","agentCustom"]] as const){
  test("V5 "+kind+" customization admin review",async({page,context})=>{
@@ -85,4 +90,40 @@ test("V5 enterprise review: admin decision updates original verification screen"
  await decide(page,context,"customers","verify",true);
  await expect(root).toContainText("已认证（后台模拟）");
  await expect(root).toContainText("验收通过");
+});
+
+
+test("V5 simultaneous tabs cannot create duplicate catalog requests or overwrite a decision",async({page,context})=>{
+ const other=await context.newPage(),admin1=await context.newPage(),admin2=await context.newPage();
+ try{
+  for(const client of [page,other]){
+   await client.goto(base+"/supply/catalogs/apply");
+   const root=client.locator("[data-catalog-apply]");
+   await root.getByRole("textbox",{name:/货盘名称/}).fill("并发验收货盘");
+   await root.getByRole("textbox",{name:/货盘网址/}).fill("https://example.com");
+   await root.getByRole("textbox",{name:/对接联系人/}).fill("验收 test@example.com");
+   await root.getByRole("textbox",{name:/主要商品类目/}).fill("家居");
+  }
+  await Promise.all([page,other].map(client=>client.locator("[data-catalog-apply]").getByRole("button",{name:"提交对接申请"}).click()));
+  await expect.poll(async()=>await page.evaluate(p=>Object.keys(localStorage).filter(k=>k.startsWith(p+"catalogReview:")).length,prefix)).toBe(1);
+  const id=await page.evaluate(p=>Object.keys(localStorage).filter(k=>k.startsWith(p+"catalogReview:")).map(k=>JSON.parse(localStorage.getItem(k)!).id)[0],prefix);
+  expect(id).toBeTruthy();
+  for(const admin of [admin1,admin2]){
+   await admin.goto("/shuomi/admin/#supply/catalogReview");
+   await admin.locator("#tablearea tr").filter({hasText:id}).getByRole("button",{name:"去审核"}).click();
+  }
+  await admin1.locator("#reason").fill("并发验收通过");
+  await admin2.locator("#reason").fill("并发验收驳回");
+  await Promise.all([admin1.locator("#approve").click(),admin2.locator("#reject").click()]);
+  const getDecision=()=>page.evaluate(({p,id})=>JSON.parse(localStorage.getItem(p+"catalogReview:"+encodeURIComponent(id))!),{p:prefix,id});
+  await expect.poll(async()=>(await getDecision()).status).not.toBe("待审核");
+  const winner=await getDecision();
+  expect(winner.reviewNote).toBe(winner.status==="已通过"?"并发验收通过":"并发验收驳回");
+  for(const admin of [admin1,admin2]){
+   const row=admin.locator("#tablearea tr").filter({hasText:id});
+   await expect(row).toContainText(winner.status==="已通过"?"审核通过":"已驳回");
+   await expect(row.getByRole("button",{name:"去审核"})).toHaveCount(0);
+  }
+  expect(await getDecision()).toEqual(winner);
+ }finally{await Promise.all([other,admin1,admin2].map(p=>p.close()))}
 });
