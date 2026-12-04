@@ -10,6 +10,7 @@ const selectionKey=(section:ReviewSection)=>prefix+"current:"+section;
 const event="shuomi:admin-review-demo-changed";
 export function submitDemoReview(section:ReviewSection,org:string,member:string):DemoReview|null{
  if(!scope(org,member))return null;
+ const existing=readDemoReview(section,org,member);if(existing?.status==="待审核")return existing;
  const now=new Date().toISOString(),id="DEMO-"+crypto.randomUUID();
  const row:DemoReview={schema:1,section,id,organizationId:org,memberId:member,status:"待审核",createdAt:now,updatedAt:now};
  localStorage.setItem(key(section,id),JSON.stringify(row));
@@ -28,7 +29,7 @@ export function useDemoReview(section:ReviewSection,org:string,member:string,exp
 /** Keep the existing explicitly labeled client simulation and the admin queue consistent. */
 export function simulateDemoReviewDecision(section:ReviewSection,org:string,member:string,id:string,status:Exclude<ReviewStatus,"待审核">,reviewNote:string){
  const row=readDemoReview(section,org,member,id);
- if(!row||row.status!=="待审核")return false;
+ if(!row||row.status!=="待审核"||status==="未通过"&&!reviewNote.trim())return false;
  try{localStorage.setItem(key(section,id),JSON.stringify({...row,status,reviewNote:reviewNote.slice(0,500),updatedAt:new Date().toISOString()}));window.dispatchEvent(new Event(event));return true}catch{return false}
 }
 export function reviewStage(row:DemoReview|null){return !row?"本地演示：待正式提交":row.status==="已通过"?"后台初审通过 · 待方案与报价确认":row.status==="未通过"?"后台初审未通过 · 可补充后重新提交":"已提交后台演示审核 · 等待处理"}
