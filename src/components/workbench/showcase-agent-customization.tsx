@@ -30,10 +30,10 @@ export function ShowcaseAgentCustomization({ pathname, navigate,organizationId,m
     if (!consent || fileError || !data.name.trim() || !data.scenario.trim() || !data.description.trim() || !data.contact.trim()) return;
     setPending({ ...data, direction });
   }
-  function confirm() {
+  async function confirm() {
     if (!pending) return;
-    try{sessionStorage.setItem(STORAGE, JSON.stringify(pending));submitDemoReview("agentCustom",organizationId,memberId);setSaveError("")}catch{setSaveError("无法保存演示需求，请检查浏览器存储权限。");return}
-    setSaved(pending);
+    try{await submitDemoReview("agentCustom",organizationId,memberId,()=>sessionStorage.setItem(STORAGE,JSON.stringify(pending)));setSaveError("")}catch{setSaveError("无法保存演示需求，请检查浏览器存储权限。");return}
+    setSaved(JSON.parse(sessionStorage.getItem(STORAGE)||"null") as Submitted|null);
     setPending(null);
     setExample(false);
     route("/progress");
