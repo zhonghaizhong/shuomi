@@ -68,12 +68,12 @@ export function AccountProfilePreview({pathname,organizationId=tenant.id,memberI
    if(!["image/jpeg","image/png","application/pdf"].includes(f.type)){setNotice("请上传 JPG、PNG 或 PDF。");return;}
    setVerificationFiles(v=>({...v,[label]:f.name}));
  };
- const verify=(event:FormEvent<HTMLFormElement>)=>{
+ const verify=async(event:FormEvent<HTMLFormElement>)=>{
    event.preventDefault();
    if(!personal.name.trim()||!personal.id.trim()||!enterprise.name.trim()||!enterprise.credit.trim()||!enterprise.representative.trim()){setNotice("请填写完整的身份和企业资料。");return}
    try{localStorage.setItem(keys.verification,JSON.stringify({personal,enterprise}))}catch{setNotice("浏览器本地保存失败，本次资料未归档。");return}
    if(identityType==="企业认证"&&organizationId==="SM-ENT-000001"&&memberId==="admin"){
-    try{if(enterpriseReview?.status==="待审核"){setNotice("已有待审核的企业认证申请，请等待演示后台处理。");return}const row=submitDemoReview("verify",organizationId,memberId);setNotice(row?"企业认证演示申请已提交后台审核，未发起真实认证："+row.id:"当前空间不支持演示审核。")}catch{setNotice("本地审核申请保存失败，请重试。")}return;
+    try{if(enterpriseReview?.status==="待审核"){setNotice("已有待审核的企业认证申请，请等待演示后台处理。");return}const row=await submitDemoReview("verify",organizationId,memberId);setNotice(row?"企业认证演示申请已提交后台审核，未发起真实认证："+row.id:"当前空间不支持演示审核。")}catch{setNotice("本地审核申请保存失败，请重试。")}return;
    }
    setNotice("模拟认证资料已核对并保存；未发起真实认证。");
  };
