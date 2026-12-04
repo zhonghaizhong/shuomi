@@ -3,7 +3,7 @@ import {useEffect,useMemo,useState,type FormEvent} from "react";
 import {useRouter} from "next/navigation";
 import {BadgeCheck,ClipboardList,Database,Info,PackageCheck,Search,Star,Workflow,CheckCircle2} from "lucide-react";
 import {
- emptyPreferredSupply,preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged,
+ emptyPreferredSupply,preferredApplicationChanged,preferredReviewBridgePrefix,ownProductUpdated,optimizedDatasetsChanged,
  readPreferredCandidates,readPreferredApplications,submitPreferredDemoApplication,simulatePreferredReview,completePreferredSecondaryOptimizationDemo,
  type PreferredApplicationRecord,type PreferredSupply,type PreferredCandidate
 } from "./preferred-application-store";
@@ -54,7 +54,9 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    if(scope?.organizationId===organizationId&&scope?.memberId===memberId)setRevision(v=>v+1);
   };
   for(const name of [preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged])window.addEventListener(name,refresh);
-  return()=>{for(const name of [preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged])window.removeEventListener(name,refresh)};
+  const onStorage=(event:StorageEvent)=>{if(organizationId==="SM-ENT-000001"&&memberId==="admin"&&(event.key===null||event.key.startsWith(preferredReviewBridgePrefix)))setRevision(v=>v+1)};
+  window.addEventListener("storage",onStorage);
+  return()=>{for(const name of [preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged])window.removeEventListener(name,refresh);window.removeEventListener("storage",onStorage)};
  },[organizationId,memberId]);
  useEffect(()=>{setView(pathname.endsWith("/progress")||pathname.endsWith("/records")?"records":"products")},[pathname]);
  useEffect(()=>{
@@ -134,7 +136,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    }catch{/* Application record remains in scoped browser session; no backend onboarding claim. */}
    setApplicationOpen(false);setSelected([]);setSupply(emptyPreferredSupply);
    setView("records");setRecordFilter("全部状态");setRecordPage(1);setRecordDetail(record.id);
-   setNotice("演示申请 "+record.id+" 已保存为「待审核」，正式审批仍需平台后台完成。");setError("");
+   setNotice("演示申请 "+record.id+" 已保存为「待审核」，可在同浏览器的管理后台进行演示审核。正式审批仍需服务端授权。");setError("");
   }catch(e){setError(e instanceof Error?e.message:"申请校验未通过")}
  };
  const review=(decision:"已通过"|"未通过")=>{
