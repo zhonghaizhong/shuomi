@@ -371,7 +371,7 @@ function DemoWorkbenchPreviewContent({ pathname, memberId="admin",organizationId
   if (pathname === "/workbench/tools") return <ShowcaseToolHome navigate={router.push} />;
   if (pathname === "/workbench/tools/official" || pathname === "/workbench/tools/mine") return <ShowcaseToolMarket key={organizationId+"::"+memberId+"::"+pathname} pathname={pathname} navigate={router.push} organizationId={organizationId} memberId={memberId} />;
   if (pathname.startsWith("/workbench/tools/custom")) return <ShowcaseToolCustomization pathname={pathname} navigate={router.push} organizationId={organizationId} memberId={memberId} />;
-  if (pathname === "/workbench/services" || pathname === "/workbench/services/market" || pathname === "/workbench/services/mine" || pathname === "/workbench/services/join") return <ShowcaseEcologyServices pathname={pathname} navigate={router.push} />;
+  if (pathname === "/workbench/services" || pathname === "/workbench/services/market" || pathname === "/workbench/services/mine" || pathname === "/workbench/services/join") return <ShowcaseEcologyServices pathname={pathname} navigate={router.push} organizationId={organizationId} memberId={memberId} />;
   if (pathname === "/workbench/listing") return <ListingOverview showTabs={false} navigate={onSectionSelect} tabNavigation={tabNavigation} />;
   if (pathname === "/workbench/listing/waiting") return <ShowcaseListingStage stage="waiting" organizationId={organizationId} memberId={memberId} tabNavigation={tabNavigation} />;
   if (pathname === "/workbench/listing/missing") return <ShowcaseListingStage stage="missing" organizationId={organizationId} memberId={memberId} tabNavigation={tabNavigation} />;
