@@ -1,4 +1,5 @@
 "use client";
+import {withDemoReviewLock} from "./admin-demo-review";
 import {readOwnProducts,ownProductUpdated,type OwnProductRecord} from "./showcase-own-product-data";
 import {SHUOMI_ADAPTATION_TEMPLATE_ID,SHUOMI_ADAPTATION_TEMPLATE_NAME} from "./showcase-agent-template-store";
 import {readOptimizedDatasets,optimizedDatasetsChanged,type OptimizedDataset,type OptimizedDatasetProduct} from "./showcase-optimized-datasets";
@@ -32,16 +33,16 @@ const key=(org:string,member:string)=>"shuomi:preferred-applications-demo-v2:"+e
 export const preferredReviewBridgePrefix="shuomi:admin-review-demo-v1:selection:";
 const bridgeScope=(org:string,member:string)=>org==="SM-ENT-000001"&&member==="admin";
 const bridgeKey=(id:string)=>preferredReviewBridgePrefix+encodeURIComponent(id);
-type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string};
+type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[]};
 function readBridge(org:string,member:string,id:string):BridgeReview|null{
  if(!bridgeScope(org,member))return null;
  try{const x=JSON.parse(localStorage.getItem(bridgeKey(id))||"null");return x?.schema===1&&x.section==="selectionReview"&&x.id===id&&x.organizationId===org&&x.memberId===member&&["待审核","已通过","未通过"].includes(x.status)?x:null}catch{return null}
 }
-function shareBridge(org:string,member:string,row:PreferredApplicationRecord){
+function shareBridge(org:string,member:string,row:PreferredApplicationRecord,productKeys?:string[]){
  if(!bridgeScope(org,member))return;
  try{const old=readBridge(org,member,row.id);if(old&&old.status!=="待审核")return;
- const record:BridgeReview={schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
- localStorage.setItem(bridgeKey(row.id),JSON.stringify(record));}catch{/* existing session application remains intact */}
+ const record:BridgeReview={schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),...((productKeys||old?.productKeys)?{productKeys:productKeys||old?.productKeys}:{}),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
+ localStorage.setItem(bridgeKey(row.id),JSON.stringify(record));}catch{throw Error("演示审核队列保存失败，请检查浏览器存储权限")}
 }
 export const preferredApplicationChanged="shuomi:preferred-applications-changed";
 const signal=(org:string,member:string)=>{window.dispatchEvent(new CustomEvent(preferredApplicationChanged,{detail:{organizationId:org,memberId:member}}));};
@@ -121,7 +122,7 @@ function validateSupply(supply:PreferredSupply){
  }
 }
 
-export function submitPreferredDemoApplication(org:string,member:string,productIds:string[],supply:PreferredSupply):PreferredApplicationRecord{
+export function submitPreferredDemoApplication(org:string,member:string,productIds:string[],supply:PreferredSupply,productKeys?:string[]):PreferredApplicationRecord{
  if(typeof window==="undefined")throw Error("演示申请只能在浏览器中操作");
  const ids=[...new Set(productIds)];
  if(!ids.length)throw Error("请先选择至少一件可申请商品");
@@ -139,9 +140,22 @@ export function submitPreferredDemoApplication(org:string,member:string,productI
  };
  const records=readPreferredApplications(org,member);
  sessionStorage.setItem(key(org,member),JSON.stringify([row,...records]));
- shareBridge(org,member,row);
+ try{shareBridge(org,member,row,productKeys)}catch(e){sessionStorage.setItem(key(org,member),JSON.stringify(records));throw e}
  signal(org,member);
  return row;
+}
+/** Hash only opaque demo source IDs; no product names, supplier data or prices enter the shared queue. */
+export async function submitPreferredDemoApplicationLocked(org:string,member:string,productIds:string[],supply:PreferredSupply){
+ if(!bridgeScope(org,member))return submitPreferredDemoApplication(org,member,productIds,supply);
+ const fingerprints=await Promise.all([...new Set(productIds)].map(async id=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(org+":"+member+":"+id)))).map(x=>x.toString(16).padStart(2,"0")).join("")));
+ return withDemoReviewLock(()=>{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i);if(!k?.startsWith(preferredReviewBridgePrefix))continue;
+   const id=decodeURIComponent(k.slice(preferredReviewBridgePrefix.length)),row=readBridge(org,member,id);
+   if(row&&row.status!=="未通过"&&Array.isArray(row.productKeys)&&row.productKeys.some(p=>fingerprints.includes(p)))throw Error("所选商品已有待审核或已通过的申请，请在原申请页面查看。");
+  }
+  return submitPreferredDemoApplication(org,member,productIds,supply,fingerprints);
+ });
 }
 /** Explicit demo review controls; never imply the browser has authority to approve real suppliers. */
 export function simulatePreferredReview(org:string,member:string,id:string,decision:"已通过"|"未通过",reason?:string):PreferredApplicationRecord{
@@ -150,10 +164,13 @@ export function simulatePreferredReview(org:string,member:string,id:string,decis
  if(!row||row.status!=="待审核")throw Error("仅允许审核当前账号下的待审核演示申请");
  const next={...row,status:decision,secondaryOptimization:decision==="已通过"?"待二次优化" as const:undefined,updatedAt:new Date().toISOString(),reviewOrigin:"仅演示" as const,
   reviewNote:decision==="已通过"?"演示申请审核通过，待使用官方「硕米适配」模板完成二次优化；尚未进入优选展示。":reason?.trim()||"演示审核未通过：请补充资料后重新发起申请。"};
- sessionStorage.setItem(key(org,member),JSON.stringify(rows.map(item=>item.id===id?next:item)));
  shareBridge(org,member,next);
+ sessionStorage.setItem(key(org,member),JSON.stringify(rows.map(item=>item.id===id?next:item)));
  signal(org,member);
  return next;
+}
+export async function simulatePreferredReviewLocked(org:string,member:string,id:string,decision:"已通过"|"未通过",reason?:string){
+ return bridgeScope(org,member)?withDemoReviewLock(()=>simulatePreferredReview(org,member,id,decision,reason)):simulatePreferredReview(org,member,id,decision,reason);
 }
 /** Explicit second-stage demo operation after a distinct preferred application approval.
  * It preserves the source-product version and never pretends that an AI model ran.
