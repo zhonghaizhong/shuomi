@@ -543,10 +543,10 @@ function RoutePage({ page, pathname,organizationId,memberId,tabNavigation }: { p
   const [query, setQuery] = useState("");
   const [active, setActive] = useState("全部");
   const catalogReview=useDemoReview("catalogReview",organizationId,memberId);
-  function submitCatalogReview(form:HTMLFormElement){
+  async function submitCatalogReview(form:HTMLFormElement){
    if(!form.checkValidity()){form.reportValidity();return}
    const data=new FormData(form);if(["catalogName","catalogWebsite","catalogContact","catalogCategory"].some(name=>!String(data.get(name)??"").trim()))return;
-   try{const row=submitDemoReview("catalogReview",organizationId,memberId);if(row)setMessage("对接申请已保存到本地演示审核队列："+row.id);else setMessage("当前工作空间不支持后台联动演示。");}
+   try{const row=await submitDemoReview("catalogReview",organizationId,memberId);if(row)setMessage("对接申请已保存到本地演示审核队列："+row.id);else setMessage("当前工作空间不支持后台联动演示。");}
    catch{setMessage("保存申请失败，请检查浏览器存储权限。")}
    submit("提交对接申请");
   }
