@@ -33,11 +33,11 @@ export function ShowcaseToolCustomization({pathname,navigate,organizationId,memb
   if(!form.name.trim()||!form.scenario.trim()||!form.description.trim()||!form.contactName.trim()||!form.contactMethod.trim()||!consent||fileError)return;
   setSaveError("");setDraft({...form});
  };
- const confirm=()=>{
+ const confirm=async()=>{
   if(!draft)return;
-  try{sessionStorage.setItem(storage,JSON.stringify(draft));submitDemoReview("toolCustom",organizationId,memberId)}
+  try{await submitDemoReview("toolCustom",organizationId,memberId,()=>sessionStorage.setItem(storage,JSON.stringify(draft)))}
   catch{setSaveError("当前浏览器无法保存演示记录，请检查会话存储权限后重试。");return}
-  setSaved(draft);setDraft(null);setExample(false);route("/progress");
+  setSaved(restore());setDraft(null);setExample(false);route("/progress");
  };
  const activeTab=isNew?"submit":isProgress?"progress":"intro";
  const tabs=[
