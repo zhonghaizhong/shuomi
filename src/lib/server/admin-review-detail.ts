@@ -33,7 +33,7 @@ export async function readAdminReviewDetail(request:Request,mode:Mode,operation:
    const matches=p.data.applications.filter(v=>v.id===record);if(matches.length!==1)return fail(409,"detail_record_changed");
    const a=matches[0]!;if(a.version!==rev)return fail(409,"detail_record_changed");
    fileIds=a.fileIds;
-   if(operation==="detail")return adminResponse({mode:"ecology",recordId:a.id,revision:a.version,state:a.state,title:a.companyName,fileIds,details:{categories:a.categories,regions:a.regions,agreementAccepted:a.agreementAccepted,agreementVersion:a.agreementVersion,onboardingState:a.onboardingState,reviewReason:a.reviewReason,updatedAt:a.updatedAt}});
+   if(operation==="detail")return adminResponse({mode:"ecology",recordId:a.id,revision:a.version,state:a.state,title:a.companyName,fileIds,details:{registrationNumber:a.registrationNumber,categories:a.categories,regions:a.regions,agreementAccepted:a.agreementAccepted,agreementVersion:a.agreementVersion,onboardingState:a.onboardingState,reviewReason:a.reviewReason,updatedAt:a.updatedAt}});
   }else{
    const res=await supply("/api/admin/supply-market/records/"+record);
    if(!res.ok)return fail(downstreamStatus(res),"detail_source_unavailable");
@@ -41,7 +41,7 @@ export async function readAdminReviewDetail(request:Request,mode:Mode,operation:
    if(!p.success||p.data.id!==record)return fail(503,"detail_source_unavailable");
    const a=p.data;if(String(a.revision)!==rev)return fail(409,"detail_record_changed");
    fileIds=a.fileIds??[];
-   if(operation==="detail")return adminResponse({mode,recordId:a.id,revision:String(a.revision),state:a.stage,title:a.product?.title??a.connection?.name??"未提供名称",fileIds:mode==="publication"?[]:fileIds,details:{kind:a.kind,disclosure:a.disclosure,cooperationConfirmed:a.cooperationConfirmed,createdAt:a.createdAt,product:a.product?{title:a.product.title,description:a.product.description??"",brand:a.product.brand??"",attributes:a.product.attributes??{},imageCount:a.product.images.length,variants:(a.product.variants??[]).map(v=>({title:v.title??"",sku:v.sku??"",stock:v.stock,price:v.price??null,currency:v.currency??"",attributes:v.attributes??{}}))}:null,supply:a.supply??null,connection:a.connection?{name:a.connection.name,categories:a.connection.categories}:null}});
+   if(operation==="detail")return adminResponse({mode,recordId:a.id,revision:String(a.revision),state:a.stage,title:a.product?.title??a.connection?.name??"未提供名称",fileIds:mode==="publication"?[]:fileIds,details:{kind:a.kind,disclosure:a.disclosure,cooperationConfirmed:a.cooperationConfirmed,createdAt:a.createdAt,product:a.product?{title:a.product.title,description:a.product.description??"",brand:a.product.brand??"",attributes:a.product.attributes??{},imageCount:a.product.images.length,images:a.product.images,variants:(a.product.variants??[]).map(v=>({title:v.title??"",sku:v.sku??"",stock:v.stock,price:v.price??null,currency:v.currency??"",attributes:v.attributes??{}}))}:null,supply:a.supply??null,connection:a.connection?{name:a.connection.name,categories:a.connection.categories}:null}});
    if(operation==="releases"){
     if(a.kind==="connection")return fail(400,"record_has_no_publication");
     const params=new URLSearchParams({limit:"20"});if(after)params.set("after",after);

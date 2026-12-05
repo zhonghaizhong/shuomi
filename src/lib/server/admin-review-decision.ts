@@ -32,7 +32,7 @@ export async function submitAdminReview(request:Request,domain:Domain){
   const parsed=marketCommandSchema.safeParse(input);
   if(!parsed.success)return failure(400,"invalid_review_action");
   const a=parsed.data.action;
-  if(domain==="supply-publication"?!(a==="publish"||a==="revoke"):!(a==="approve"||a==="reject"||a==="request_supplement"))return failure(400,"invalid_review_action");
+  if(domain==="supply-publication"?!(a==="publish"||a==="revoke"):!(a==="approve"||a==="reject"||a==="request_supplement"||a==="evaluate"||a==="confirm_plan"||a==="close"))return failure(400,"invalid_review_action");
   if(!("id" in parsed.data)||!("expectedRevision" in parsed.data))return failure(400,"invalid_review_action");
   const decision=parsed.data;
   if(revision!=='"'+decision.expectedRevision+'"')return failure(400,"invalid_review_precondition");

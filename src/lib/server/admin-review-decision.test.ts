@@ -88,3 +88,10 @@ it("separates publication privilege and preserves original version/key",async()=
  }
  expect((await publish(req())).status).toBe(400);
 });
+
+it("allows original evaluation and catalog plan actions only through supply review",async()=>{
+ for(const action of ["evaluate","confirm_plan","close"]){
+  const response=await supply(req("supply",{...decision,action}));expect(response.status).toBe(200);expect(mocks.guard).toHaveBeenLastCalledWith("admin.supply.review");
+ }
+ expect((await publish(req("supply",{...decision,action:"evaluate"}))).status).toBe(400);
+});

@@ -36,3 +36,38 @@ export function isMatchingReceipt(row:ReviewRow,value:unknown){
  const p=confirmedReceipt.safeParse(value);
  return p.success&&p.data.recordId===row.id&&BigInt(p.data.revision)>BigInt(row.revision)?p.data:null;
 }
+
+export type FormalAction="evaluate"|"request_supplement"|"approve"|"reject"|"confirm_plan"|"close"|"publish";
+export type VerifiedReview={mode:ReviewMode;recordId:string;revision:string;state:string;fileIds:string[];details:Record<string,unknown>};
+export type VerifiedReleases={recordId:string;revision:string;nextCursor:string|null;total:number;items:{active:boolean}[]};
+export function availableReviewActions(mode:ReviewMode,row:ReviewRow,detail:VerifiedReview|null,releases:VerifiedReleases|null=null,cursor=""):FormalAction[]{
+ if(!detail||detail.mode!==mode||detail.recordId!==row.id||detail.revision!==row.revision||detail.state!==row.state)return [];
+ if(mode==="ecology")return !("kind" in row)&&row.state==="SUBMITTED"?["approve","reject"]:[];
+ if(!("kind" in row)||detail.details.kind!==row.kind||!Number.isSafeInteger(Number(row.revision)))return [];
+ if(mode==="supply"){
+  if(row.state==="SUBMITTED"&&(row.kind==="selected"||row.kind==="connection"))return ["evaluate"];
+  if(row.state==="EVALUATING"&&row.kind==="selected")return ["request_supplement","approve","reject"];
+  if(row.state==="EVALUATING"&&row.kind==="connection")return ["confirm_plan","close"];
+  return [];
+ }
+ if(cursor||!releases||releases.recordId!==row.id||releases.revision!==row.revision||releases.nextCursor||releases.total!==releases.items.length||releases.items.some(v=>v.active))return [];
+ return (row.kind==="selected"&&row.state==="APPROVED"&&detail.details.cooperationConfirmed===true||row.kind==="official"&&row.state==="DRAFT")&&!!detail.details.product&&!!detail.details.supply?["publish"]:[];
+}
+export function formalCommand(mode:ReviewMode,row:ReviewRow,action:FormalAction,note:string,confirmed:boolean,cooperation:boolean){
+ const clean=note.trim();
+ if(!confirmed||!clean||new TextEncoder().encode(clean).length>2000)return null;
+ if(mode==="ecology")return action==="approve"||action==="reject"?{id:row.id,action,reason:clean}:null;
+ if(!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<=0)return null;
+ if(mode==="publication"&&action!=="publish"||mode==="supply"&&action==="publish")return null;
+ if(action==="approve"&&!cooperation)return null;
+ return {id:row.id,action,expectedRevision:Number(row.revision),note:clean,...(action==="approve"?{cooperationConfirmed:true as const}:{})};
+}
+export const ecologyReceipt=z.object({recordId:reviewID,revision,state:z.enum(["APPROVED","REJECTED"])}).strict();
+export function matchFormalReceipt(mode:ReviewMode,row:ReviewRow,action:FormalAction,value:unknown){
+ if(mode==="ecology"){
+  const p=ecologyReceipt.safeParse(value);
+  return p.success&&p.data.recordId===row.id&&BigInt(p.data.revision)>BigInt(row.revision)&&p.data.state===(action==="approve"?"APPROVED":"REJECTED")?{description:"生态申请已"+(action==="approve"?"批准":"驳回")+"，版本 "+p.data.revision}:null;
+ }
+ const p=(mode==="publication"?confirmedReceipt.extend({releaseId:reviewID}):confirmedReceipt).safeParse(value);
+ return p.success&&p.data.recordId===row.id&&BigInt(p.data.revision)>BigInt(row.revision)?{description:"原业务服务已确认，回执："+p.data.operationId}:null;
+}
