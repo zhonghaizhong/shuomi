@@ -15,7 +15,7 @@ import {ledgerTime,ledgerDay,ledgerCategory,usagePresentation,usageBalancePresen
 import {initializeMeterDemo} from "./showcase-metering";
 import {formatMeterBytes,GIB} from "./showcase-meter-state";
 import {wantsWorkbenchFixtures} from "./admin-eight-project-workspace";
-import {readDemoPurchases,writeDemoPurchases,useDemoPurchases,commitDemoPurchase,type DemoPurchase} from "./showcase-purchases";
+import {readDemoPurchases,writeDemoPurchases,useDemoPurchases,commitDemoPurchase,commitDemoPurchaseItems,demoStoragePeriods,type DemoPurchaseItem,type DemoPurchase} from "./showcase-purchases";
 import {useShowcaseSuite} from "./account/showcase-account-state";
 import {useDemoStoreBindings,countConsumedStorePeriods,countPoolConsumedStorePeriods,demoStoreServiceActive} from "./store-binding-demo";
 import {getDemoMembership} from "../../../showcase/demo-identity";
@@ -250,7 +250,7 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
   const meteredStorage=organizationAdmin?metered.storageBytes:0;
   const physicalStorageRemaining=Math.max(0,demoTotals.storageGiB-meteredStorage/GIB);
   const purchaseSubmitting=useRef(false);
-  const [requestReview,setRequestReview]=useState<{type:string;quantity:number;quote:string;requestId:string}|null>(null);
+  const [requestReview,setRequestReview]=useState<{type:string;quantity:number;quote:string;requestId:string;items?:DemoPurchaseItem[]}|null>(null);
   const [walletAmount,setWalletAmount]=useState("");
   const [invoiceOpen,setInvoiceOpen]=useState(false);
   const [requestNotice,setRequestNotice]=useState("");
@@ -277,16 +277,26 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
    if(type!=="账户充值"&&priceOf(type,quantity)>currentWallet){setRequestNotice("演示钱包余额不足，请调整购买数量。");return}
    setRequestReview({type,quantity,quote,requestId:crypto.randomUUID()});
   };
+  const purchaseDetail=(type:string,quantity:number)=>type==="店铺服务"?quantity+" 期（每期 "+plansDemoRates.storePeriodDays+" 天）":type==="token 积分"?Math.round(quantity*plansDemoRates.aiPointsPerCny).toLocaleString("zh-CN")+" 积分":type==="数据资源"?Math.round(quantity/plansDemoRates.dataCnyPerRow).toLocaleString("zh-CN")+" 条":type==="企业存储"?quantity+" GiB / "+plansDemoRates.storagePeriodDays+" 天":"模拟钱包充值";
+  const bundleItems=Object.entries(purchaseAmounts).filter(([type,value])=>["店铺服务","token 积分","数据资源","企业存储"].includes(type)&&value.trim()!=="").map(([type,value])=>({type,quantity:Number(value),detail:purchaseDetail(type,Number(value))}));
+  const bundleTotal=Math.round(bundleItems.reduce((sum,item)=>sum+priceOf(item.type,item.quantity),0)*100)/100;
+  const openBundle=()=>{
+   setRequestNotice("");
+   if(!organizationAdmin){setRequestNotice("只有当前组织管理员才能确认企业模拟交易。");return}
+   if(bundleItems.length<2||bundleItems.some(({type,quantity})=>!Number.isFinite(quantity)||quantity<=0||Math.abs(quantity*100-Math.round(quantity*100))>0.000001||(["店铺服务","企业存储"].includes(type)&&!Number.isInteger(quantity)))){setRequestNotice("请至少填写两类有效资源数量或金额。");return}
+   if(bundleTotal>currentWallet){setRequestNotice("演示钱包余额不足，请调整购买数量。");return}
+   setRequestReview({type:"资源组合",quantity:bundleTotal,quote:bundleItems.map(item=>item.type+"："+item.detail+" · ¥"+priceOf(item.type,item.quantity).toFixed(2)).join("；"),requestId:crypto.randomUUID(),items:bundleItems});
+  };
   const confirmPurchase=async()=>{
    if(!requestReview||purchaseSubmitting.current)return;
    if(!organizationAdmin){setRequestNotice("只有当前组织管理员才能确认企业模拟交易。");setRequestReview(null);return;}
    const {type,quantity,requestId}=requestReview;
-   const detail=type==="店铺服务"?quantity+" 期（每期 "+plansDemoRates.storePeriodDays+" 天）":type==="token 积分"?Math.round(quantity*plansDemoRates.aiPointsPerCny).toLocaleString("zh-CN")+" 积分":type==="数据资源"?Math.round(quantity/plansDemoRates.dataCnyPerRow).toLocaleString("zh-CN")+" 条":type==="企业存储"?quantity+" GiB / "+plansDemoRates.storagePeriodDays+" 天":"模拟钱包充值";
+   const detail=purchaseDetail(type,quantity);
    purchaseSubmitting.current=true;
    try{
-    const next=await commitDemoPurchase(organizationId,type,quantity,detail,requestId);
+    const next=requestReview.items?await commitDemoPurchaseItems(organizationId,requestReview.items,requestId):await commitDemoPurchase(organizationId,type,quantity,detail,requestId);
     setDemoPurchases(next);setRequestReview(null);setRequestNotice(type==="账户充值"?"模拟充值已到账（非真实付款）。":"模拟购买成功，权益已更新（非真实付款）。");
-    setPurchaseAmounts(v=>({...v,[type]:""}));if(type==="账户充值")setWalletAmount("");
+    setPurchaseAmounts(v=>requestReview.items?{}:({...v,[type]:""}));if(type==="账户充值")setWalletAmount("");
    }catch(e){setRequestNotice(e instanceof Error?e.message:"模拟交易失败，未扣款。");setRequestReview(null);}
    finally{purchaseSubmitting.current=false}
   };
@@ -440,7 +450,7 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
  {name:"token 积分",type:"资源兑换",rate:"¥1 = 10,000 积分",description:"按金额兑换 · 积分余额长期有效",unit:"使用金额（元）",placeholder:"请输入使用金额（元）",action:"使用充值余额"},
  {name:"数据资源",type:"资源兑换",rate:"¥0.01 / 条",description:"按成功调用的数据条数扣减",unit:"使用金额（元）",placeholder:"请输入使用金额（元）",action:"使用充值余额"},
  {name:"企业存储",type:"独立扩容",rate:"¥1 / GiB / 30天",description:"默认免费 5 GiB · 扩容包独立计时",unit:"扩容容量（GiB）",placeholder:"请输入扩容容量（GiB）",action:"购买扩容"}
-] as const).map(({name,type,rate,description,unit,placeholder,action},i)=><article className={styles.card} data-tone={i} key={name}><div className={styles.cardTitle}><h3>{name}</h3><span>{type}</span></div><div className={styles.planPurchaseOffer}><span className={styles.planPurchaseEyebrow}>计费标准</span><strong className={styles.planPurchaseRate}>{rate}</strong><p className={styles.planPurchaseIntro}>{description}</p></div><div className={styles.planPurchaseAction}><label>{unit}<input aria-label={unit+" · "+name} placeholder={placeholder} type="number" min="0.01" step={name==="店铺服务"?"1":name==="企业存储"?"1":"0.01"} value={purchaseAmounts[name]||""} onChange={e=>setPurchaseAmounts(v=>({...v,[name]:e.target.value}))}/></label><small role="status">{purchaseEstimate(name)}</small><button className={styles.primary} disabled={!positivePurchase(name)||(name==="店铺服务"&&!Number.isInteger(purchaseValue(name)))||(name==="企业存储"&&!Number.isInteger(purchaseValue(name)))} onClick={()=>openReview(name,purchaseValue(name),purchaseEstimate(name))}>{action}</button></div></article>)}</section>
+] as const).map(({name,type,rate,description,unit,placeholder,action},i)=><article className={styles.card} data-tone={i} key={name}><div className={styles.cardTitle}><h3>{name}</h3><span>{type}</span></div><div className={styles.planPurchaseOffer}><span className={styles.planPurchaseEyebrow}>计费标准</span><strong className={styles.planPurchaseRate}>{rate}</strong><p className={styles.planPurchaseIntro}>{description}</p></div><div className={styles.planPurchaseAction}><label>{unit}<input aria-label={unit+" · "+name} placeholder={placeholder} type="number" min="0.01" step={name==="店铺服务"?"1":name==="企业存储"?"1":"0.01"} value={purchaseAmounts[name]||""} onChange={e=>setPurchaseAmounts(v=>({...v,[name]:e.target.value}))}/></label><small role="status">{purchaseEstimate(name)}</small><button className={styles.primary} disabled={!positivePurchase(name)||(name==="店铺服务"&&!Number.isInteger(purchaseValue(name)))||(name==="企业存储"&&!Number.isInteger(purchaseValue(name)))} onClick={()=>openReview(name,purchaseValue(name),purchaseEstimate(name))}>{action}</button></div></article>)}</section>{bundleItems.length>=2&&<section className={styles.noticeBar}><b>资源组合购买</b><span>按现行单价合计 ¥{bundleTotal.toFixed(2)}，一次确认、逐项到账，不另加费用。</span><button type="button" className={styles.primary} onClick={openBundle}>合并购买</button></section>}
  <section className={styles.table} aria-label="模拟钱包充值流水">
   <header><div><h2>钱包充值流水</h2><small>北京时间（UTC+8） · 演示资金流水，不代表真实交易</small></div></header>
   <div className={styles.planTableScroll}>
