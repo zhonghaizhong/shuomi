@@ -886,3 +886,43 @@ test("warehouse ownership is pinned to the purchase snapshot and unknown orders 
  expect(supplierMayFulfill({providerPurchase:{...b,warehouse:undefined}})).toBe(false);
  expect(a.price.supplierCents).toBe(2800);expect(b.price.supplierCents).toBe(6500);
 });
+
+test("platform warehouse replenishment requires supplier dispatch and accepted inbound quantity, not requested quantity",async({page,context})=>{
+ const base="/shuomi/#/workbench";
+ await page.goto(base+"/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
+ await row.getByRole("button",{name:"补货",exact:true}).click();
+ const detail=root.getByRole("dialog",{name:"供应记录详情"});
+ await detail.getByLabel("补货数量 SMYX-001-BK-M",{exact:true}).fill("10");
+ await detail.getByLabel("预计发货日期").fill("2099-01-01");
+ await detail.getByRole("button",{name:"提交补货申请"}).click();
+ await expect(detail).toContainText("待硕米确认");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/replenishment");
+  const arow=admin.getByRole("row").filter({hasText:"纯棉圆领短袖T恤"});
+  await expect(arow).toHaveCount(1);
+  await arow.getByRole("button",{name:"去确认"}).click();
+  await admin.getByRole("button",{name:"确认补货",exact:true}).click();
+  await expect(detail).toContainText("待供应商发货");
+  await detail.getByLabel("补货物流商").fill("演示物流");
+  await detail.getByLabel("补货运单号").fill("DEMO-INBOUND-001");
+  await detail.getByRole("button",{name:"确认补货发货"}).click();
+  await expect(arow).toContainText("运输中");
+  await arow.getByRole("button",{name:"去收货"}).click();
+  await admin.getByRole("button",{name:"确认收货"}).click();
+  await expect(arow).toContainText("待入库验收");
+  await arow.getByRole("button",{name:"去验收"}).click();
+  await admin.getByLabel("合格数量 SMYX-001-BK-M").fill("8");
+  await admin.locator("#whNote").fill("两件质检不合格");
+  await admin.getByRole("button",{name:"确认验收入库"}).click();
+  await expect(arow).toContainText("已入库");
+  await expect(detail).toContainText("合格 8");
+  await expect(detail.getByRole("table").filter({hasText:"累计合格入库"}).getByRole("row").filter({hasText:"SMYX-001-BK-M"})).toContainText("8 件");
+  await expect(detail.getByRole("button",{name:"申请补货",exact:true})).toBeVisible();
+  await page.reload();
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button",{name:"管理",exact:true}).click();
+  await expect(detail).toContainText("合格 8");
+ }finally{await admin.close()}
+});
