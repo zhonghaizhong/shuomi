@@ -182,7 +182,13 @@ test("V6 admin commercial projection follows existing topup and purchase without
   const read=()=>page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
   await expect.poll(async()=>(await read()).summary.wallet).toBe(8093);
   const projection=await read();
-  expect(projection.summary).toMatchObject({wallet:8093,topups:10100,spent:2007});
+  expect(projection.summary).toMatchObject({wallet:8093,topups:10100,spent:2007,reconciled:true,reconciliationIssues:0});
+  await admin.goto("/shuomi/admin/#plans/pricing");
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(4);
+  await expect(admin.locator("#tablearea")).toContainText("¥168/期");
+  await expect(admin.locator("#add")).toHaveCount(0);
+  await admin.goto("/shuomi/admin/#finance/cost");
+  await expect(admin.locator("#tablearea")).toContainText("对账一致");
   await admin.goto("/shuomi/admin/#finance/consumption");
   await expect(admin.locator("#tablearea")).toContainText("¥168.00");
   await admin.goto("/shuomi/admin/#plans/grants");
@@ -212,4 +218,24 @@ test("V6 admin commercial projection follows existing topup and purchase without
   await expect.poll(async()=>(await read()).summary.wallet).toBe(8093);
 
  }finally{await admin.close()}
+});
+
+
+test("V6 competing demo wallet purchases cannot overdraw or lose committed entries",async({page,context})=>{
+ const second=await context.newPage();
+ const key="shuomi-showcase-plans-direct-purchases-v1";
+ try{
+  for(const client of [page,second]){
+   await client.goto(base+"/plans/top-up");
+   const card=client.locator("article").filter({has:client.getByRole("heading",{name:"token 积分",exact:true})});
+   await card.getByRole("spinbutton",{name:"使用金额（元） · token 积分"}).fill("5000");
+   await card.getByRole("button",{name:"使用充值余额",exact:true}).click();
+  }
+  await Promise.all([page,second].map(client=>client.getByRole("button",{name:"确认购买并扣除演示余额",exact:true}).click()));
+  await Promise.all([page,second].map(client=>expect(client.getByRole("dialog",{name:"确认模拟购买"})).toHaveCount(0)));
+  const rows=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({amountCny:5000,balanceAfter:3161,tariffVersion:"V1"});
+  await expect.poll(async()=>{const texts=await Promise.all([page,second].map(client=>client.locator("body").innerText()));return texts.some(t=>t.includes("钱包余额不足，未执行购买"))}).toBe(true);
+ }finally{await second.close()}
 });
