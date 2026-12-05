@@ -61,7 +61,7 @@ describe("V8 review privilege separation",()=>{
 });
 
 describe("V8 new independent privileges",()=>{
- it.each([["SUPPLY_PUBLISHER","admin.supply.publish"],["FINANCE_READER","admin.finance.read"],["AUDIT_READER","admin.audit.read"],["SUPPLY_RECEIPT_READER","admin.supply.receipt.read"]] as const)("explicit privilege %s",(key,permission)=>{
+ it.each([["SUPPLY_PUBLISHER","admin.supply.publish"],["FINANCE_READER","admin.finance.read"],["AUDIT_READER","admin.audit.read"],["SUPPLY_RECEIPT_READER","admin.supply.receipt.read"],["ECOLOGY_AFTERSALE_READER","admin.ecology.aftersale.read"]] as const)("explicit privilege %s",(key,permission)=>{
   const configured=readAdminAccessConfig({...env,["SHUOMI_ADMIN_"+key+"_IDS"]:"actor"})!;
   expect(resolveAdminActor(valid(),session,configured,100)?.permissions).toEqual(["admin.access.read",permission]);
   expect(readAdminAccessConfig({...env,["SHUOMI_ADMIN_"+key+"_IDS"]:"outside"})).toBeNull();
