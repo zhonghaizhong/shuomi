@@ -16,6 +16,7 @@ import {initializeMeterDemo} from "./showcase-metering";
 import {formatMeterBytes,GIB} from "./showcase-meter-state";
 import {wantsWorkbenchFixtures} from "./admin-eight-project-workspace";
 import {readDemoPurchases,writeDemoPurchases,useDemoPurchases,type DemoPurchase} from "./showcase-purchases";
+import {useAdminCommercialProjection} from "./admin-commercial-projection";
 import {useShowcaseSuite} from "./account/showcase-account-state";
 import {useDemoStoreBindings,countConsumedStorePeriods,countPoolConsumedStorePeriods,demoStoreServiceActive} from "./store-binding-demo";
 import {getDemoMembership} from "../../../showcase/demo-identity";
@@ -228,6 +229,7 @@ function LedgerPagination({name,total,page,size,onPage,onSize}:{name:string;tota
 function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filters, setFilter, resetFilters, router, organizationId,memberId }: DetailState & { pathname: string; router: ReturnType<typeof useRouter>;organizationId:string;memberId:string }) {
   const [purchaseAmounts,setPurchaseAmounts]=useState<Record<string,string>>({});
   const {purchases:demoPurchases,setPurchases:setDemoPurchases,totals:demoTotals,meter,usage:metered,gross:demoGross}=useDemoPurchases(organizationId);
+  useAdminCommercialProjection(organizationId,memberId,demoPurchases,meter,demoGross.storageGiB);
   const {state:enterpriseSuite}=useShowcaseSuite();
   const organizationAdmin=memberId==="admin"||getDemoMembership({organizationId,memberId})?.role==="管理员";
   const bindingSummary=useDemoStoreBindings(organizationId,memberId,organizationAdmin);
