@@ -7,10 +7,11 @@ vi.mock("@/app/api/admin/operations/summary/route",()=>({GET:m.ops}));
 vi.mock("@/app/api/admin/finance/summary/route",()=>({GET:m.finance}));
 vi.mock("@/app/api/admin/audit/summary/route",()=>({GET:m.audit}));
 vi.mock("@/app/api/admin/security/route",()=>({GET:m.security}));
+vi.mock("@/components/admin-console/review-workspace",()=>({ReviewWorkspace:({mode}:{mode:string})=><div>review workspace {mode}</div>}));
 import AdminConsole from "./page";
 import {normalizeReturnTo} from "@/lib/server/login-entry";
 const page=async(section?:string)=>renderToStaticMarkup(await AdminConsole({searchParams:Promise.resolve({section})}));
-beforeEach(()=>{for(const f of Object.values(m))f.mockReset();m.auth.mockResolvedValue({actor:{permissions:["admin.access.read","admin.operations.read"]},token:"secret-fixture"});m.ops.mockResolvedValue(Response.json({scope:"platform-aggregate",mode:"read-only",ecology:{status:"available",total:"7"},supplyMarket:{status:"unavailable"}}))});
+beforeEach(()=>{for(const f of Object.values(m))f.mockReset();m.auth.mockResolvedValue({actor:{userId:"actor-fixture",permissions:["admin.access.read","admin.operations.read"]},token:"secret-fixture"});m.ops.mockResolvedValue(Response.json({scope:"platform-aggregate",mode:"read-only",ecology:{status:"available",total:"7"},supplyMarket:{status:"unavailable"}}))});
 describe("protected formal management page",()=>{
  it("does not dispatch business data for unauthenticated or forbidden users",async()=>{
   m.auth.mockResolvedValueOnce({response:new Response(null,{status:401})});expect(await page()).toContain("请先登录");
@@ -25,6 +26,10 @@ describe("protected formal management page",()=>{
  });
  it("handles revocation during data retrieval without rendering stale data",async()=>{
   m.ops.mockResolvedValueOnce(new Response(null,{status:403}));expect(await page()).toContain("当前授权已失效");
+ });
+ it("shows only granted review workspace and never dispatches an aggregate read",async()=>{
+  m.auth.mockResolvedValueOnce({actor:{userId:"actor-fixture",permissions:["admin.access.read","admin.supply.review"]},token:"secret-fixture"});
+  const html=await page("supply");expect(html).toContain("供应链审核");expect(html).toContain("review workspace supply");expect(html).not.toContain("生态服务商审核");expect(html).not.toContain("发布管理");expect(html).not.toContain("secret-fixture");expect(m.ops).not.toHaveBeenCalled();
  });
  it("allows only the exact new login return path",()=>{
   expect(normalizeReturnTo("/admin-console?section=finance")).toBe("/admin-console?section=finance");

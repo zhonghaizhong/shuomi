@@ -1,13 +1,14 @@
 name: Verify V8 server admin security
 on:
   push:
-    branches: [admin-v8-server-security]
+    branches: [admin-v8-server-security, admin-v8-review-queue-followup]
   pull_request:
-    branches: [main]
+    branches: [main, admin-v8-server-security]
     paths:
       - 'src/lib/server/admin-access*.ts'
       - 'src/lib/server/admin-operations-summary*.ts'
       - 'src/lib/server/admin-review-decision*.ts'
+      - 'src/lib/server/admin-review-queue*.ts'
       - 'src/lib/server/admin-domain-reads*.ts'
       - 'src/app/api/admin/**'
       - 'src/app/admin-console/**'
@@ -31,6 +32,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts src/lib/server/admin-operations-summary.test.ts src/lib/server/admin-review-decision.test.ts src/lib/server/admin-domain-reads.test.ts src/components/admin-console/console-panels.test.tsx src/app/admin-console/page.test.tsx src/components/application-frame.test.tsx src/lib/server/ecoservices-proxy.test.ts src/lib/server/supply-market-proxy.test.ts
+      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts src/lib/server/admin-operations-summary.test.ts src/lib/server/admin-review-decision.test.ts src/lib/server/admin-domain-reads.test.ts src/components/admin-console/console-panels.test.tsx src/components/admin-console/review-model.test.ts src/app/admin-console/page.test.tsx src/components/application-frame.test.tsx src/lib/server/ecoservices-proxy.test.ts src/lib/server/supply-market-proxy.test.ts
       - run: pnpm run build
       - run: pnpm run build:pages
