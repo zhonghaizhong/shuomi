@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {ReviewDetail} from "./review-detail";
-import {reviewSections,parseReviewPage,stateLabel,formalCommand,matchFormalReceipt,isMatchingReceipt,historyPage,receiptLookup,type ReviewMode,type ReviewPage,type ReviewRow,type FormalAction} from "./review-model";
+import {reviewSections,parseReviewPage,stateLabel,formalCommand,matchFormalReceipt,historyPage,receiptLookup,type ReviewMode,type ReviewPage,type ReviewRow,type FormalAction} from "./review-model";
 type History=ReturnType<typeof historyPage.parse>;
 type Pending={row:ReviewRow;key:string;action:FormalAction};
 const button="rounded-md border border-border bg-card px-3 py-2 text-sm disabled:opacity-50";
@@ -65,9 +65,9 @@ export function ReviewWorkspace({mode,actorId,canHistory,canReceipt}:{mode:Revie
    const response=await fetch("/api/admin/receipts/supply?"+q,{headers,credentials:"same-origin",cache:"no-store"});
    if(!response.ok)throw Error("receipt unavailable");
    const p=receiptLookup.safeParse(await readJSON(response));
-   const receipt=p.success?isMatchingReceipt(pending.row,{recordId:p.data.receipt.value.recordId,revision:p.data.receipt.value.revision,operationId:p.data.receipt.value.operationId,replayed:p.data.receipt.value.replayed}):null;
+   const receipt=p.success?matchFormalReceipt(mode,pending.row,pending.action,mode==="publication"?p.data.receipt.value:{recordId:p.data.receipt.value.recordId,revision:p.data.receipt.value.revision,operationId:p.data.receipt.value.operationId,replayed:p.data.receipt.value.replayed}):null;
    if(!receipt)throw Error("receipt unavailable");
-   setResult("原操作回执已确认："+receipt.operationId);setPending(null);refresh();
+   setResult(receipt.description);setPending(null);refresh();
   }catch{setResult("暂未核验到原操作回执，不代表操作失败，请保留核验编号。")}finally{lock.current=false;setBusy(false)}
  };
  const blocked=busy||pending!==null;
