@@ -695,3 +695,38 @@ test("closed procurement metric reflects real records and filters using the exis
  await closed.click();
  await expect(tabs.getByRole("button",{name:/全部采购/})).toHaveAttribute("aria-pressed","true");
 });
+
+
+test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page})=>{
+ const base="/shuomi/#/workbench";
+ const first="/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png",second="/shuomi/assets/selected-market/SMYX-DEMO-001/white-02.png",changed="/shuomi/assets/selected-market/SMYX-DEMO-002/gray-01.png";
+ await page.addInitScript(({first,second,changed})=>{
+  const key="shuomi:preferred-applications-demo-v2:SM-ENT-000001:admin";
+  const product={sourceProductId:"APPROVED-GALLERY",sku:"LOCKED-1",name:"审核锁定测试商品",image:first,category:"服装",batchId:"GALLERY",versionId:"V1",versionName:"V1",platform:"硕米平台",site:"自有商品库",description:"审核前商品说明",skuCount:1,skuSnapshots:[{id:1,skuCode:"LOCKED-1",name:"审核前变体",images:[first,second]}]};
+  sessionStorage.setItem(key,JSON.stringify([{id:"SQ-DEMO-GALLERY",createdAt:"2026-12-01T00:00:00Z",updatedAt:"2026-12-02T00:00:00Z",status:"已通过",reviewNote:"测试",reviewOrigin:"仅演示",secondaryOptimization:"已完成",products:[product],supply:{stock:"20",moq:"1",dispatch:"2天",origin:"中国",pricing:"25",returns:"按规则",currency:"CNY",skuPrices:{"APPROVED-GALLERY:1":{price:"25",quantity:"20",moq:"1"}}}}]));
+  localStorage.setItem("shuomi:own-product-records-v1:SM-ENT-000001:admin",JSON.stringify([{id:"APPROVED-GALLERY",batchId:"GALLERY",name:"未经审核的新名称",status:"已入库",skus:[{id:1,skuCode:"UNAPPROVED-1",name:"未经审核的新名称",description:"未经审核",images:[changed]}]}]));
+ },{first,second,changed});
+ await page.goto(base+"/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"审核锁定测试商品"});
+ await expect(row).toBeVisible();
+ await expect(row.getByRole("img")).toHaveAttribute("src",first);
+ await row.getByRole("button",{name:"放大查看审核锁定测试商品"}).click();
+ const gallery=root.getByRole("dialog",{name:"商品图片预览"});
+ await expect(gallery).toContainText("1 / 2");
+ await gallery.getByRole("button",{name:"下一张"}).click();
+ await expect(gallery.getByRole("img",{name:"审核锁定测试商品 2"})).toHaveAttribute("src",second);
+ await gallery.getByRole("button",{name:"放大图片"}).click();
+ await expect(gallery.getByRole("button",{name:"缩小图片"})).toBeVisible();
+ await gallery.getByRole("button",{name:"关闭",exact:true}).click();
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const detail=root.getByRole("dialog",{name:"供应记录详情"});
+ await expect(detail).toContainText("LOCKED-1");
+ await expect(detail).toContainText("审核前商品说明");
+ await expect(detail).not.toContainText("未经审核的新名称");
+ await detail.getByRole("button",{name:"关闭",exact:true}).click();
+ await page.goto(base+"/supply/selected");
+ await page.getByRole("textbox",{name:"搜索优选商品"}).fill("审核锁定测试商品");
+ await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
+ await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveAttribute("src",first);
+ await expect(page.getByText("未经审核的新名称",{exact:true})).toHaveCount(0);
+});
