@@ -196,5 +196,20 @@ test("V6 admin commercial projection follows existing topup and purchase without
   await admin.goto("/shuomi/admin/#plans/storage");
   await expect(admin.locator("#tablearea")).toContainText("实际演示副本占用");
   await expect(admin.locator("#tablearea")).toContainText("8.00");
+  await admin.goto("/shuomi/admin/#stores/renewal");
+  await expect(admin.locator("#tablearea")).toContainText("已购 3 期");
+  await admin.goto("/shuomi/admin/#customers/enterpriseResources");
+  await expect(admin.locator("#tablearea")).toContainText("店铺续费期数");
+  await expect(admin.locator("#tablearea")).toContainText("总量 3 / 分配");
+  await page.goto(base+"/plans/options");
+  await page.evaluate(()=>{const name="V6验收套餐";const release={id:"packages-test-v6",section:"packages",name,description:"仅测试发布目录，不修改计费",fields:["30天","店铺服务","168元"],version:1,updated:new Date().toISOString()};localStorage.setItem("shuomi-admin-public-catalog-v1",JSON.stringify({schema:1,entries:[{id:release.id,section:"packages",active:true,current:release,history:[release]}]}))});
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"V6验收套餐",exact:true})).toBeVisible();
+  await expect(page.getByText("方案标示售价：168元",{exact:true})).toBeVisible();
+  await page.evaluate(()=>{const key="shuomi-admin-public-catalog-v1",data=JSON.parse(localStorage.getItem(key)!);data.entries[0].active=false;localStorage.setItem(key,JSON.stringify(data))});
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"V6验收套餐",exact:true})).toHaveCount(0);
+  await expect.poll(async()=>(await read()).summary.wallet).toBe(8093);
+
  }finally{await admin.close()}
 });
