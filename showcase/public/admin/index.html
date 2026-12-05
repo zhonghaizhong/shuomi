@@ -99,7 +99,7 @@ function syncCommercialProjection(){
   commercialUpdated=envelope.updatedAt;state.records=[...rows,...state.records];
  }catch{/* invalid or missing source is shown as unavailable, not fake zero */}
 }
-const operationsKey="shuomi:admin-operations-demo-v1:SM-ENT-000001",operationsSections=new Set(["projects","tasks","listing","orders","recovery","delivery","calls","shops"]);
+const operationsKey="shuomi:admin-operations-demo-v1:SM-ENT-000001",operationsSections=new Set(["projects","tasks","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"]);
 let operationsUpdated="";
 function syncOperationsProjection(){
  state.records=state.records.filter(r=>!r.operationsProjection&&!operationsSections.has(r.section));operationsUpdated="";
