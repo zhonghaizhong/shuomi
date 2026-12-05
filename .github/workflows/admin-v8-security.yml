@@ -26,6 +26,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts
+      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts
       - run: pnpm run build
       - run: pnpm run build:pages
