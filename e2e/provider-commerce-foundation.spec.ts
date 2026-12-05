@@ -992,3 +992,18 @@ test("platform warehouse replenishment requires supplier dispatch and accepted i
   await expect(detail).toContainText("合格 8");
  }finally{await admin.close()}
 });
+
+test("warehouse inventory projection separates reservations and physical stock from accepted receipts",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ const key="shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01";
+ await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").some((r:{id:string})=>r.id==="SIM-APPAREL-ORDER-01-002"),key)).toBe(true);
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const dialog=root.getByRole("dialog",{name:"供应记录详情"}),table=dialog.getByRole("table").filter({hasText:"累计合格入库"});
+ await expect(table).toContainText("订单占用");await expect(table).toContainText("可售库存");
+ const sku=table.getByRole("row").filter({hasText:"SMYX-001-BK-L"});
+ await expect(sku).toHaveCount(1);
+ const actual=Number(await sku.locator("td").nth(2).textContent()),reserved=Number(await sku.locator("td").nth(3).textContent()),available=Number(await sku.locator("td").nth(4).textContent());
+ expect(actual).toBeLessThanOrEqual(900);expect(reserved).toBeGreaterThanOrEqual(0);expect(available).toBe(Math.max(0,actual-reserved));
+});
