@@ -100,9 +100,9 @@ function syncCommercialProjection(){
  }catch{/* invalid or missing source is shown as unavailable, not fake zero */}
 }
 const operationsKey="shuomi:admin-operations-demo-v1:SM-ENT-000001",operationsSections=new Set(["projects","tasks","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"]);
-let operationsUpdated="";
+let operationsUpdated="",operationsSession="";
 function syncOperationsProjection(){
- state.records=state.records.filter(r=>!r.operationsProjection&&!operationsSections.has(r.section));operationsUpdated="";
+ state.records=state.records.filter(r=>!r.operationsProjection&&!operationsSections.has(r.section));operationsUpdated="";operationsSession="";
  try{
   const envelope=JSON.parse(localStorage.getItem(operationsKey)||"null");
   if(typeof envelope?.payload!=="string"||envelope.payload.length>2000000||typeof envelope.updatedAt!=="string"||!Number.isFinite(Date.parse(envelope.updatedAt)))return;
@@ -110,9 +110,9 @@ function syncOperationsProjection(){
   const seen=new Set(),rows=[];
   for(const r of data.rows){
    if(!r||!operationsSections.has(r.section)||typeof r.id!=="string"||r.id.length>220||seen.has(r.id)||typeof r.name!=="string"||typeof r.status!=="string"||!Array.isArray(r.fields)||r.fields.length!==3||r.fields.some(x=>typeof x!=="string")||typeof r.description!=="string")continue;
-   seen.add(r.id);rows.push({id:"operations:"+r.id,section:r.section,name:r.name.slice(0,220),fields:r.fields.map(x=>x.slice(0,200)),status:r.status.slice(0,40),description:r.description.slice(0,800),version:1,updated:envelope.updatedAt,operationsProjection:true});
+   seen.add(r.id);rows.push({id:"operations:"+r.id,section:r.section,name:r.name.slice(0,220),fields:r.fields.map(x=>x.slice(0,200)),status:r.status.slice(0,40),description:r.description.slice(0,800),version:1,updated:envelope.updatedAt,operationsProjection:true,locatable:r.locatable===true});
   }
-  operationsUpdated=envelope.updatedAt;state.records=[...rows,...state.records];
+  operationsUpdated=envelope.updatedAt;operationsSession=typeof envelope.sessionId==="string"&&/^[a-zA-Z0-9-]{1,80}$/.test(envelope.sessionId)?envelope.sessionId:"";state.records=[...rows,...state.records];
  }catch{/* no fabricated monitor records on invalid source */}
 }
 function save(){try{localStorage.setItem(key,JSON.stringify({...state,records:state.records.filter(r=>!r.bridgeKey&&!r.commercialProjection&&!r.operationsProjection)}));localStorage.setItem(catalogKey,JSON.stringify({schema:1,entries:Object.values(state.catalog)}))}catch{notify("本地存储不可用；本次更改仅在当前页面有效")}}
@@ -169,7 +169,23 @@ function close(){$("dialog").close()}
 $("closeDialog").onclick=close;
 function details(r){const s=sections.find(t=>t[0]===r.section),l=labels(s),release=releaseEntry(r);return '<section class="detail-summary"><h2>'+esc(r.name)+'</h2>'+badge(r.status)+'</section><div class="detail-section"><h3>业务信息</h3><dl>'+values(r).map((v,i)=>'<dt>'+esc(l[i+1])+'</dt><dd>'+esc(v||"—")+'</dd>').join("")+'<dt>更新时间</dt><dd>'+esc(r.updated)+'</dd></dl></div><div class="detail-section"><h3>业务说明</h3><p>'+esc(r.description||"暂无说明")+'</p>'+(r.reviewNote?'<h3>审核意见</h3><p>'+esc(r.reviewNote)+'</p>':"")+'</div>'+(s[2]==="publish"?'<div class="detail-section"><h3>发布与版本记录</h3><p>'+esc(release?.active?'当前已发布 V'+release.current.version:release?'已下架':'尚未显式发布到演示目录')+'</p>'+((release?.history||[]).map(v=>'<div class="line"><span>V'+esc(v.version)+' · '+esc(v.name)+'</span><small class="muted">'+esc(v.updated)+'</small></div>').join(''))+'</div>':'')}
 const cancel='<button type="button" id="cancel">关闭</button>';
-function viewer(r){modal("查看详情",details(r),cancel);$("cancel").onclick=close}
+function viewer(r){
+ const canLocate=r.operationsProjection&&r.locatable&&operationsSession&&typeof BroadcastChannel==="function";
+ modal("查看详情",details(r)+(canLocate?'<div class="detail-section"><h3>原业务定位</h3><p id="locate-status" role="status">定位请求发送至产生当前快照的客户端标签页，仅打开原记录，不执行或修改业务。</p></div>':""),cancel+(canLocate?'<button type="button" class="primary" id="locate-source">前往原会话处理</button>':""));
+ $("cancel").onclick=close;
+ if(!canLocate)return;
+ const sessionId=operationsSession,rowId=r.id.slice("operations:".length),button=$("locate-source"),status=$("locate-status");
+ button.onclick=()=>{
+  let envelope;try{envelope=JSON.parse(localStorage.getItem(operationsKey)||"null")}catch{}
+  if(envelope?.sessionId!==sessionId){status.textContent="快照已切换，请关闭详情并重新查看。";button.disabled=true;return}
+  const requestId=crypto.randomUUID(),channel=new BroadcastChannel("shuomi:admin-operations-locate-v1");
+  button.disabled=true;status.textContent="正在核对原客户端记录…";
+  let done=false;const finish=message=>{if(done)return;done=true;clearTimeout(timeout);channel.close();if(status.isConnected){status.textContent=message;button.disabled=false}};
+  const timeout=setTimeout(()=>finish("原会话未响应，可能已关闭或切换账号。请打开原客户端后重新核对，未进行任何业务操作。"),5000);
+  channel.onmessage=({data})=>{if(data?.kind==="located"&&data.requestId===requestId&&data.sessionId===sessionId)finish(data.ok?"原会话已接收定位请求，请切换至该客户端标签页核对详情。尚未执行或恢复业务。":"原记录已失效、状态变化或不可定位，请刷新后核对。")};
+  channel.postMessage({kind:"locate",requestId,sessionId,organizationId:"SM-ENT-000001",memberId:"admin",rowId});
+ };
+}
 function editor(r,s){modal(r?"编辑配置":"新建记录",'<label>'+esc(labels(s)[0])+'<input id="nameInput" required maxlength="100" value="'+esc(r?.name||"")+'"></label><div class="field-grid">'+labels(s).slice(1).map((l,i)=>'<label>'+esc(l)+'<input id="field'+i+'" maxlength="200" '+(/版本/.test(l)?'readonly ':'')+'value="'+esc(/版本/.test(l)?'V'+((r?.version||0)+1):r?values(r)[i]||'':'')+'"></label>').join("")+'</div><label>说明<textarea id="descInput" maxlength="1000">'+esc(r?.description||"")+'</textarea></label><p class="muted">仅保存本地演示草稿；发布后才进入共享演示目录。正式服务不受影响。</p>',cancel+'<button class="primary" type="submit">保存</button>');$("cancel").onclick=close;$("dialogForm").onsubmit=e=>{e.preventDefault();const name=$("nameInput").value.trim();if(!name)return;const record={id:r?.id||s[0]+"-"+Date.now(),section:s[0],name,description:$("descInput").value.trim(),fields:[0,1,2].map(i=>$("field"+i).value.trim()),status:s[2]==="publish"?"草稿":r?.status||"已停用",version:(r?.version||0)+1,updated:stamp()};if(r)state.records=state.records.map(x=>x.id===r.id?record:x);else state.records.unshift(record);log(r?(s[2]==="publish"?"保存新版本草稿":"修改配置"):"新建记录",record);close();render();notify("演示记录已保存")}}
 function toggle(r,s,withdraw=false){const next=s[2]==="publish"?(withdraw||r.status==="已发布"?"已下架":"已发布"):(r.status==="已启用"?"已停用":"已启用");modal("确认状态变更",details(r)+'<p>变更为：'+esc(next)+'。仅影响本浏览器的演示目录，已保存的历史引用不会被覆盖。</p>',cancel+'<button id="confirm" type="button" class="primary">确认</button>');$("cancel").onclick=close;$("confirm").onclick=()=>{if(s[2]==="publish"&&next==="已发布"&&(!r.name.trim()||!r.description.trim())){notify("请先填写名称与完整业务说明");return}r.status=withdraw?"草稿":next;r.updated=stamp();if(s[2]==="publish"){if(next==="已发布")publishSnapshot(r);else unpublishSnapshot(r)}log(next,r);close();render();notify("演示状态已更新")}}
 function review(r){modal("审核申请",details(r)+'<label>审核意见<textarea id="reason" maxlength="500" placeholder="请输入审核意见"></textarea></label>',cancel+'<button type="button" id="reject">驳回</button><button type="button" id="approve" class="primary">通过</button>');$("cancel").onclick=close;const run=async status=>{const reason=$("reason").value.trim();if(status==="已驳回"&&!reason){notify("驳回时请填写审核意见");return}if(r.bridgeKey){
