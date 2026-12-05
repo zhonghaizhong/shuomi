@@ -9,8 +9,11 @@ import {inheritedTaskLifecycle} from "./task-project-lifecycle";
 import {projectSequentialProgress} from "./project-step-order";
 import {readMeter,METER_EVENT,meterKey} from "./showcase-meter-state";
 import {readDemoStoreBindings,demoStoreServiceActive} from "./store-binding-demo";
+import {readShowcaseEnabledTools,showcaseToolsChanged,showcaseToolId,tools} from "./showcase-tool-resource-state";
+import {readShowcaseEnabledAgents,showcaseAgentStateChanged,showcaseAgentId} from "./showcase-agent-demo-state";
+import {readEcologyOrderMonitor,ecologyOrdersChanged} from "./showcase-ecology-services";
 export const ADMIN_OPERATIONS_KEY="shuomi:admin-operations-demo-v1:SM-ENT-000001";
-type Section="projects"|"tasks"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops";
+type Section="projects"|"tasks"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops"|"toolGrants"|"agentGrants"|"serviceOrders";
 type Row={id:string;section:Section;name:string;fields:[string,string,string];status:string;description:string};
 const idSafe=(value:string)=>typeof value==="string"&&/^[a-zA-Z0-9:_.%-]{1,200}$/.test(value);
 const taskLabels={pending:"待确认",running:"进行中",completed:"已完成",errors:"异常",scheduled:"定时计划",revision:"待处理"} as const;
@@ -61,6 +64,17 @@ export function readAdminOperationsProjection(org:string,member:string){
  for(const source of sources){
   if(source.kind==="podPrint"&&source.state==="revision"&&idSafe(source.id))add("recovery",source.id,"印花审核 "+source.id,["审核退回","POD素材管理","原会话处理"],"需处理","依据原印花版本审核状态；不代替产品图审核。");
  }
+ for(const name of readShowcaseEnabledTools(org,member)){
+  const tool=tools.find(t=>t.name===name&&t.status==="ready"),id=showcaseToolId(name);
+  if(tool&&idSafe(id))add("toolGrants",id,"工具 "+id,[tool.name,"指定演示成员","未配置正式有效期"],"已启用（演示）","来源：当前会话已启用工具；仅演示配置，不代表正式授权或运行成功。");
+ }
+ for(const name of readShowcaseEnabledAgents(org)){
+  const id=showcaseAgentId(name);
+  if(["pod.design.agent","product.content.agent"].includes(id))add("agentGrants",id,"智能体 "+id,[name,"指定演示企业","未配置正式有效期"],"已启用（演示）","来源：当前企业会话已启用智能体；不代表模型或执行服务正常。");
+ }
+ for(const row of readEcologyOrderMonitor(org,member)){
+  if(idSafe(row.id))add("serviceOrders",row.id,"服务 "+row.id,["演示需求",row.status,row.updated],row.status,"来源：指定企业及成员已保存的生态服务订单。预置案例及归属不明的历史记录不计入；无真实服务交付或资金证明。");
+ }
  return {schema:1,organizationId:org,memberId:member,rows};
 }
 /** Source readers use the established scoped workspace. Export only opaque IDs and derived status. */
@@ -79,7 +93,7 @@ export function useAdminOperationsProjection(org:string,member:string,pathname:s
    }catch{/* monitoring cannot interrupt original execution */}
   };
   const schedule=()=>{if(timer===undefined)timer=window.setTimeout(refresh,100)};
-  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT])];
+  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT,showcaseToolsChanged,showcaseAgentStateChanged,ecologyOrdersChanged])];
   for(const event of events)window.addEventListener(event,schedule);
   schedule();const clock=window.setInterval(schedule,60000);
   return()=>{if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);for(const event of events)window.removeEventListener(event,schedule)};
