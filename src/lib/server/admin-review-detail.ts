@@ -43,7 +43,8 @@ export async function readAdminReviewDetail(request:Request,mode:Mode,operation:
    fileIds=a.fileIds??[];
    if(operation==="detail")return adminResponse({mode,recordId:a.id,revision:String(a.revision),state:a.stage,title:a.product?.title??a.connection?.name??"未提供名称",fileIds:mode==="publication"?[]:fileIds,details:{kind:a.kind,disclosure:a.disclosure,cooperationConfirmed:a.cooperationConfirmed,createdAt:a.createdAt,product:a.product?{title:a.product.title,description:a.product.description??"",brand:a.product.brand??"",attributes:a.product.attributes??{},imageCount:a.product.images.length,variants:(a.product.variants??[]).map(v=>({title:v.title??"",sku:v.sku??"",stock:v.stock,price:v.price??null,currency:v.currency??"",attributes:v.attributes??{}}))}:null,supply:a.supply??null,connection:a.connection?{name:a.connection.name,categories:a.connection.categories}:null}});
    if(operation==="releases"){
-    const params=new URLSearchParams({limit:"20",ended:"true"});if(after)params.set("after",after);
+    if(a.kind==="connection")return fail(400,"record_has_no_publication");
+    const params=new URLSearchParams({limit:"20"});if(after)params.set("after",after);
     const response=await supply("/api/admin/supply-market/records/"+record+"/releases?"+params);
     if(!response.ok)return fail(downstreamStatus(response),"release_source_unavailable");
     const releases=marketReleasesSchema.safeParse(await response.json());
