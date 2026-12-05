@@ -9,13 +9,13 @@ import styles from "./route-detail-preview.module.css";
 import dataCustomStyles from "./showcase-data-customization-dialog.module.css";
 import {customDeliveryDemo,canSeeCustomDelivery,customDeliveryUrl} from "./showcase-custom-delivery-demo";
 import {WorkbenchDateRange} from "./workbench-date-picker";
-import { plansDemoDisplay, plansDemoFacts, plansDemoWalletCredit, plansDemoPurchases, plansDemoRates } from "./plans-demo-facts";
+import { plansDemoDisplay, plansDemoFacts, plansDemoWalletCredit, plansDemoPurchases, plansDemoRates, demoPriceCny } from "./plans-demo-facts";
 import {buildShowcaseResourceLedger} from "./showcase-resource-ledger";
 import {ledgerTime,ledgerDay,ledgerCategory,usagePresentation,usageBalancePresentation,orderPresentation} from "@/lib/workbench/business-ledger-display";
 import {initializeMeterDemo} from "./showcase-metering";
 import {formatMeterBytes,GIB} from "./showcase-meter-state";
 import {wantsWorkbenchFixtures} from "./admin-eight-project-workspace";
-import {readDemoPurchases,writeDemoPurchases,useDemoPurchases,type DemoPurchase} from "./showcase-purchases";
+import {readDemoPurchases,writeDemoPurchases,useDemoPurchases,commitDemoPurchase,type DemoPurchase} from "./showcase-purchases";
 import {useShowcaseSuite} from "./account/showcase-account-state";
 import {useDemoStoreBindings,countConsumedStorePeriods,countPoolConsumedStorePeriods,demoStoreServiceActive} from "./store-binding-demo";
 import {getDemoMembership} from "../../../showcase/demo-identity";
@@ -214,7 +214,7 @@ function OrderFulfillmentPage({ active, setActive, query, setQuery, submit, filt
 }
 
 function priceOf(type:string,quantity:number):number{
- return Math.round((type==="店铺服务"?quantity*168:type==="企业存储"?quantity:quantity)*100)/100;
+ return demoPriceCny(type,quantity);
 }
 type TablePageState={page:number;size:number};
 function LedgerPagination({name,total,page,size,onPage,onSize}:{name:string;total:number;page:number;size:number;onPage:(page:number)=>void;onSize:(size:number)=>void}){
@@ -250,7 +250,7 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
   const meteredStorage=organizationAdmin?metered.storageBytes:0;
   const physicalStorageRemaining=Math.max(0,demoTotals.storageGiB-meteredStorage/GIB);
   const purchaseSubmitting=useRef(false);
-  const [requestReview,setRequestReview]=useState<{type:string;quantity:number;quote:string}|null>(null);
+  const [requestReview,setRequestReview]=useState<{type:string;quantity:number;quote:string;requestId:string}|null>(null);
   const [walletAmount,setWalletAmount]=useState("");
   const [invoiceOpen,setInvoiceOpen]=useState(false);
   const [requestNotice,setRequestNotice]=useState("");
@@ -275,23 +275,20 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
    if(!Number.isSafeInteger(Math.round(quantity*100))||Math.abs(Math.round(quantity*100)-quantity*100)>0.000001){setRequestNotice("金额最多保留两位小数。");return}
    if((type==="店铺服务"||type==="企业存储")&&!Number.isInteger(quantity)){setRequestNotice("店铺续费期数和扩容 GiB 必须为整数。");return}
    if(type!=="账户充值"&&priceOf(type,quantity)>currentWallet){setRequestNotice("演示钱包余额不足，请调整购买数量。");return}
-   setRequestReview({type,quantity,quote});
+   setRequestReview({type,quantity,quote,requestId:crypto.randomUUID()});
   };
-  const confirmPurchase=()=>{
+  const confirmPurchase=async()=>{
    if(!requestReview||purchaseSubmitting.current)return;
    if(!organizationAdmin){setRequestNotice("只有当前组织管理员才能确认企业模拟交易。");setRequestReview(null);return;}
-   const {type,quantity}=requestReview;
-   const amount=priceOf(type,quantity);
-   const fresh=readDemoPurchases(organizationId);
-   const freshBalance=fresh.length?fresh[0].balanceAfter:(organizationId==="SM-ENT-000001"?plansDemoFacts.walletBalanceCny:0);
-   if(type!=="账户充值"&&amount>freshBalance){setRequestNotice("钱包余额不足，未执行购买。");setRequestReview(null);return}
-   const detail=type==="店铺服务"?quantity+" 期（每期 30 天）":type==="token 积分"?Math.round(quantity*plansDemoRates.aiPointsPerCny).toLocaleString("zh-CN")+" 积分":type==="数据资源"?Math.round(quantity/plansDemoRates.dataCnyPerRow).toLocaleString("zh-CN")+" 条":type==="企业存储"?quantity+" GiB / 30 天":"模拟钱包充值";
-   const entry:DemoPurchase={id:crypto.randomUUID(),at:new Date().toISOString(),type,quantity,amountCny:amount,detail,balanceAfter:Math.round((freshBalance+(type==="账户充值"?amount:-amount))*100)/100,status:type==="账户充值"?"模拟充值成功":"模拟购买成功"};
-   const next=[entry,...fresh].slice(0,200);
+   const {type,quantity,requestId}=requestReview;
+   const detail=type==="店铺服务"?quantity+" 期（每期 "+plansDemoRates.storePeriodDays+" 天）":type==="token 积分"?Math.round(quantity*plansDemoRates.aiPointsPerCny).toLocaleString("zh-CN")+" 积分":type==="数据资源"?Math.round(quantity/plansDemoRates.dataCnyPerRow).toLocaleString("zh-CN")+" 条":type==="企业存储"?quantity+" GiB / "+plansDemoRates.storagePeriodDays+" 天":"模拟钱包充值";
    purchaseSubmitting.current=true;
-   if(!writeDemoPurchases(next,organizationId)){purchaseSubmitting.current=false;setRequestNotice("当前浏览器无法保存交易，未扣款。");return}
-   setDemoPurchases(next);setRequestReview(null);setRequestNotice(type==="账户充值"?"模拟充值已到账（非真实付款）。":"模拟购买成功，权益已更新（非真实付款）。");
-   setPurchaseAmounts(v=>({...v,[type]:""}));if(type==="账户充值")setWalletAmount("");
+   try{
+    const next=await commitDemoPurchase(organizationId,type,quantity,detail,requestId);
+    setDemoPurchases(next);setRequestReview(null);setRequestNotice(type==="账户充值"?"模拟充值已到账（非真实付款）。":"模拟购买成功，权益已更新（非真实付款）。");
+    setPurchaseAmounts(v=>({...v,[type]:""}));if(type==="账户充值")setWalletAmount("");
+   }catch(e){setRequestNotice(e instanceof Error?e.message:"模拟交易失败，未扣款。");setRequestReview(null);}
+   finally{purchaseSubmitting.current=false}
   };
   const [planDetail,setPlanDetail]=useState<{kind:"usage"|"order"|"wallet";row:string[]}|null>(null);
   const [walletPage,setWalletPage]=useState<TablePageState>({page:1,size:10});
