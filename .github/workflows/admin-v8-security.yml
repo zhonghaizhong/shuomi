@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'src/lib/server/admin-access*.ts'
+      - 'src/lib/server/admin-operations-summary*.ts'
       - 'src/app/api/admin/**'
       - '.github/workflows/admin-v8-security.yml'
 permissions:
@@ -26,6 +27,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts
+      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts src/lib/server/admin-operations-summary.test.ts
       - run: pnpm run build
       - run: pnpm run build:pages
