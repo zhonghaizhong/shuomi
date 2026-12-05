@@ -326,8 +326,8 @@ test("V7 monitor shows unavailable source before merchant session and replaces p
   await expect(admin.locator("#main")).toContainText("指定客户端会话快照");
   const snapshot=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
   expect(snapshot).toMatchObject({schema:1,organizationId:"SM-ENT-000001",memberId:"admin"});
-  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery","delivery","calls","shops"].includes(r.section)&&r.fields.length===3)).toBe(true);
-  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"]]){
+  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"].includes(r.section)&&r.fields.length===3)).toBe(true);
+  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"],["tools","toolGrants"],["agents","agentGrants"],["ecosystem","serviceOrders"]]){
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    await expect(admin.locator("#tablearea tbody tr")).toHaveCount(snapshot.rows.filter((r:{section:string})=>r.section===section).length);
    await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
@@ -362,5 +362,47 @@ test("V7 monitors meter receipts and copy retention without exposing payload",as
   await admin.goto("/shuomi/admin/#data/delivery");
   await expect(admin.locator("#tablearea")).toContainText("副本未保留");
   await expect(admin.locator("#tablearea")).toContainText("V7-DATA-TEST");
+ }finally{await admin.close()}
+});
+
+
+test("V7 scoped ecology order progress reaches admin and private or foreign records stay hidden",async({page,context})=>{
+ const admin=await context.newPage();
+ try{
+  await page.goto(base+"/services/market");
+  await page.locator("article").filter({has:page.getByRole("heading",{name:"公司注册",exact:true})}).getByRole("button",{name:"查看详情",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"提交需求",exact:true}).click();
+  await page.getByLabel("服务地区").fill("美国");
+  await page.getByLabel("需求说明").fill("PRIVATE-V7-DETAIL");
+  await page.getByLabel("联系人").fill("PRIVATE-V7-CONTACT");
+  await page.getByLabel("联系方式").fill("private@example.invalid");
+  await page.getByRole("button",{name:"确认提交需求",exact:true}).click();
+  const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
+  await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").length,key)).toBe(1);
+  const id=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0].id,key);
+  await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");
+  const row=admin.locator("#tablearea tr").filter({hasText:id});
+  await expect(row).toContainText("待确认");
+  for(const state of ["服务中","待验收","已完成"]){
+   await page.getByRole("dialog").getByRole("button",{name:"模拟推进至下一阶段"}).click();
+   await expect(row).toContainText(state);
+  }
+  await page.evaluate(()=>{
+   const foreign={id:"FOREIGN-V7-ORDER",service:"foreign",status:"待确认",updated:"2026-12-05"};
+   localStorage.setItem("shuomi:eco-demo-requests-v2:OTHER:admin",JSON.stringify([foreign]));
+   localStorage.setItem("shuomi:eco-demo-requests-v1",JSON.stringify([{...foreign,id:"LEGACY-UNSCOPED"}]));
+   window.dispatchEvent(new Event("shuomi:ecology-orders-changed"));
+  });
+  await admin.reload();
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(1);
+  await expect(admin.locator("#tablearea")).not.toContainText("FOREIGN-V7-ORDER");
+  await expect(admin.locator("#tablearea")).not.toContainText("LEGACY-UNSCOPED");
+  const snapshot=await page.evaluate(()=>localStorage.getItem("shuomi:admin-operations-demo-v1:SM-ENT-000001"));
+  expect(snapshot).not.toContain("PRIVATE-V7");
+  expect(snapshot).not.toContain("private@example.invalid");
+  await admin.goto("/shuomi/admin/#tools/toolGrants");
+  await expect(admin.locator("#tablearea")).toContainText("POD素材管理工具");
+  await admin.goto("/shuomi/admin/#agents/agentGrants");
+  await expect(admin.locator("#tablearea")).toContainText("POD刊登智能体");
  }finally{await admin.close()}
 });
