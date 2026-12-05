@@ -1,8 +1,8 @@
 /** Deny-by-default policy for the first production admin access endpoint.
  * Explicit deployment configuration is required; browser demo identity is never accepted.
  */
-export type AdminAccessConfig={platformTenantId:string;projectId:string;allowedUserIds:ReadonlySet<string>;securityReaderIds?:ReadonlySet<string>};
-export type AdminPermission="admin.access.read"|"admin.security.read";
+export type AdminAccessConfig={platformTenantId:string;projectId:string;allowedUserIds:ReadonlySet<string>;securityReaderIds?:ReadonlySet<string>;operationsReaderIds?:ReadonlySet<string>};
+export type AdminPermission="admin.access.read"|"admin.security.read"|"admin.operations.read";
 export type AdminActor={tenantId:string;userId:string;permissions:readonly AdminPermission[]};
 export function hasAdminPermission(actor:AdminActor,permission:AdminPermission){return actor.permissions.includes(permission)}
 const canonical=(value:unknown)=>typeof value==="string"&&value.length>0&&value.length<=200&&value.trim()===value&&!/[\x00-\x1f\x7f]/.test(value)?value:null;
@@ -12,7 +12,9 @@ export function readAdminAccessConfig(env:Record<string,string|undefined>):Admin
  if(!platformTenantId||!projectId||!allowedUserIds.size||[...allowedUserIds].some(id=>!canonical(id)))return null;
  const securityReaderIds=new Set((env.SHUOMI_ADMIN_SECURITY_READER_IDS??"").split(",").map(s=>s.trim()).filter(Boolean));
  if([...securityReaderIds].some(id=>!canonical(id)||!allowedUserIds.has(id)))return null;
- return {platformTenantId,projectId,allowedUserIds,securityReaderIds};
+ const operationsReaderIds=new Set((env.SHUOMI_ADMIN_OPERATIONS_READER_IDS??"").split(",").map(s=>s.trim()).filter(Boolean));
+ if([...operationsReaderIds].some(id=>!canonical(id)||!allowedUserIds.has(id)))return null;
+ return {platformTenantId,projectId,allowedUserIds,securityReaderIds,operationsReaderIds};
 }
 /** Only fresh introspection claims for the explicitly configured project qualify.
  * Never infer platform authority from generic roles, tenant admin or client headers.
@@ -29,5 +31,8 @@ export function resolveAdminActor(claims:unknown,sessionIdentity:{tenantId?:stri
  if(!roles||typeof roles!=="object"||Array.isArray(roles)||!Object.hasOwn(roles,"platform_admin"))return null;
  const grant=(roles as Record<string,unknown>).platform_admin;
  if(!grant||typeof grant!=="object"||Array.isArray(grant)||!Object.hasOwn(grant,tenantId)||typeof (grant as Record<string,unknown>)[tenantId]!=="string")return null;
- return {tenantId,userId,permissions:config.securityReaderIds?.has(userId)?["admin.access.read","admin.security.read"]:["admin.access.read"]};
+ const permissions:AdminPermission[]=["admin.access.read"];
+ if(config.securityReaderIds?.has(userId))permissions.push("admin.security.read");
+ if(config.operationsReaderIds?.has(userId))permissions.push("admin.operations.read");
+ return {tenantId,userId,permissions};
 }
