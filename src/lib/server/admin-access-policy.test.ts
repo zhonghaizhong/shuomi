@@ -46,3 +46,16 @@ describe("V8 least privilege",()=>{
   expect(readAdminAccessConfig({...env,SHUOMI_ADMIN_SECURITY_READER_IDS:"other"})).toBeNull();
  });
 });
+
+describe("V8 review privilege separation",()=>{
+ it("requires separately assigned review privilege for each domain",()=>{
+  const additional=readAdminAccessConfig({...env,SHUOMI_ADMIN_SUPPLY_REVIEWER_IDS:"actor"})!;
+  const actor=resolveAdminActor(valid(),session,additional,100)!;
+  expect(hasAdminPermission(actor,"admin.supply.review")).toBe(true);
+  expect(hasAdminPermission(actor,"admin.ecology.review")).toBe(false);
+  expect(hasAdminPermission(actor,"admin.operations.read")).toBe(false);
+ });
+ it("rejects unlisted reviewer",()=>{
+  expect(readAdminAccessConfig({...env,SHUOMI_ADMIN_ECOLOGY_REVIEWER_IDS:"other"})).toBeNull();
+ });
+});
