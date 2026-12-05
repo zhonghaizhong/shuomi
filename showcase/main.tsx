@@ -41,7 +41,7 @@ function Showcase() {
   const supply=useMySupply(identity);
   useAdminAftercareCommands(identity,!!member&&!restricted);
   useSettlementReconcile(identity,!!member&&!restricted);
-  const mySupplyAvailable=!!member&&!restricted&&(supply.preferred.length>0||supply.purchases.length>0||!!supply.ecology);
+  const mySupplyAvailable=!!member&&!restricted&&(supply.preferred.length>0||supply.fixtureSupplies.length>0||supply.purchases.length>0||!!supply.ecology);
   const canView=isMySupplyPath(router.pathname)?mySupplyAvailable: !restricted||router.pathname==="/workbench/notifications"||ownReferralPreview||permissions.includes(permissionKey(router.pathname,"view"));
   const changeIdentity=(next:typeof identity)=>{switchIdentity(next);router.push("/workbench");};
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

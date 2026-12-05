@@ -36,10 +36,10 @@ test("ecology service access requires approval independently of preferred suppli
  const base="/shuomi/#/workbench";
  await page.goto(base+"/my-supply");
  const nav=page.getByRole("navigation",{name:"工作台导航"});
- await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toHaveCount(0);
- await expect(page.getByText("当前子账号没有该页面的访问权限")).toBeVisible();
+ await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  await page.goto(base+"/my-supply/ecology");
- await expect(page.getByText("当前子账号没有该页面的访问权限")).toBeVisible();
+ await expect(page.getByText("当前账号未开通生态服务商资格。")).toBeVisible();
+ await expect(page.getByRole("button",{name:"前往申请加入",exact:true})).toBeVisible();
  await page.goto(base+"/services/join");
  await page.getByRole("button",{name:"提交入驻申请",exact:true}).click();
  const dialog=page.getByRole("dialog");
@@ -745,4 +745,40 @@ test("purchase detail opens associated sale in place and returns without resetti
  await search.fill("SIM-PURCHASE-SIM-AFTERCARE-DEMO-SHIP");
  await page.getByRole("button",{name:"确认",exact:true}).click();
  await expect(page.getByRole("row").filter({hasText:"SIM-PURCHASE-SIM-AFTERCARE-DEMO-SHIP"})).toBeVisible();
+});
+
+
+test("the two existing apparel fixtures belong only to the scoped demo supplier without creating duplicate catalog items or approvals",async({page})=>{
+ const {readOwnedApparelSupplyFixtures}=await import("../src/components/workbench/showcase-selected-catalog-fixtures");
+ const {fixedCatalogDemoSnapshot}=await import("../src/components/workbench/showcase-procurement-model");
+ const owned=readOwnedApparelSupplyFixtures("SM-ENT-000001","admin");
+ expect(owned.map(x=>x.product.id)).toEqual(["SMYX-DEMO-001","SMYX-DEMO-002"]);
+ expect(readOwnedApparelSupplyFixtures("SM-ENT-000002","admin")).toEqual([]);
+ expect(readOwnedApparelSupplyFixtures("SM-ENT-000001","other")).toEqual([]);
+ for(const row of owned){
+  expect(row.product.skus).toHaveLength(4);
+  for(const sku of row.product.skus){
+   const snapshot=fixedCatalogDemoSnapshot("SM-ENT-000001","admin",row.product.id,sku.id,"美国",1);
+   expect(snapshot).toMatchObject({applicationId:row.applicationId,productId:row.product.id,skuId:sku.id,price:{supplierCents:sku.price*100}});
+  }
+ }
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await expect(root.getByRole("heading",{name:"硕米优选",exact:true})).toBeVisible();
+ for(const {product} of owned){
+  const row=root.getByRole("row").filter({hasText:product.name});
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(product.id);
+  await expect(row).toContainText("4 个 SKU");
+  await expect(row).toContainText("¥"+product.price.toFixed(2));
+  await expect(row.getByRole("img",{name:product.name})).toBeVisible();
+  await row.getByRole("button",{name:"管理",exact:true}).click();
+  const detail=root.getByRole("dialog",{name:"供应记录详情"});
+  await expect(detail).toContainText(product.skus[0].id);
+  await expect(detail).toContainText(product.skus[3].id);
+  await detail.getByRole("button",{name:"关闭",exact:true}).click();
+ }
+ await expect(root.getByRole("row").filter({hasText:"SMYX-DEMO-003"})).toHaveCount(0);
+ await page.reload();
+ await expect(root.getByRole("row").filter({hasText:"SMYX-DEMO-001"})).toHaveCount(1);
 });
