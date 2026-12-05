@@ -18,6 +18,7 @@ beforeEach(()=>{
  vi.stubEnv("SHUOMI_ADMIN_ZITADEL_PROJECT_ID",project);
  vi.stubEnv("SHUOMI_ADMIN_ALLOWED_USER_IDS","actor");
  vi.stubEnv("SHUOMI_ADMIN_SECURITY_READER_IDS","");
+ vi.stubEnv("SHUOMI_ADMIN_OPERATIONS_READER_IDS","");
  mock.auth.mockReset().mockResolvedValue(session());
  mock.options.mockReset().mockReturnValue({issuerUrl:issuer,clientId:"client",clientSecret:"test-only-secret",projectId:project});
  fetchMock=vi.fn().mockResolvedValueOnce(Response.json(discovery())).mockResolvedValueOnce(Response.json(claims()));
