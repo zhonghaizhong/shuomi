@@ -271,3 +271,35 @@ test("V6 bundle checkout is atomic and storage expiry preserves original receipt
  const admin=await context.newPage();
  try{await admin.goto("/shuomi/admin/#plans/storage");await expect(admin.locator("#tablearea")).toContainText("已到期");await expect(admin.locator("#tablearea")).toContainText("5.00")}finally{await admin.close()}
 });
+
+
+test("V6 finance boundaries preserve existing simulated withdrawals and do not invent refunds or settlement",async({page,context})=>{
+ const admin=await context.newPage();
+ const key="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
+ try{
+  await page.goto(base+"/plans/top-up");
+  await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k)!==null,key)).toBe(true);
+  const before=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
+  const withdrawals=before.rows.filter((r:{section:string})=>r.section==="withdrawal");
+  expect(withdrawals).toHaveLength(2);
+  expect(withdrawals.every((r:{fields:string[];status:string})=>r.fields[1]==="¥50.00"&&r.status==="模拟审核通过")).toBe(true);
+  expect(JSON.stringify(before)).not.toContain("ADMIN-DEMO-PAYOUT");
+  await admin.goto("/shuomi/admin/#finance/withdrawal");
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(2);
+  await expect(admin.locator("#tablearea")).toContainText("模拟审核通过");
+  await expect(admin.locator("#main")).toContainText("不涉及真实打款");
+  for(const [section,description] of [["refund","尚未接入退款数据来源"],["settlement","尚未接入服务结算数据来源"]]){
+   await admin.goto("/shuomi/admin/#finance/"+section);
+   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(0);
+   await expect(admin.locator("#tablearea")).toContainText(description);
+   await expect(admin.locator("#add")).toHaveCount(0);
+  }
+  await admin.goto("/shuomi/admin/#finance/payment");
+  await expect(admin.locator("#tablearea")).toContainText("无外部支付接口");
+  await expect(admin.locator("#add")).toHaveCount(0);
+  await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
+  await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
+  const after=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
+  expect(after.summary.wallet).toBe(before.summary.wallet);
+ }finally{await admin.close()}
+});
