@@ -1,6 +1,6 @@
 "use client";
 import {readDemoStoreBindings} from "./store-binding-demo";
-import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,type PurchaseServiceProgress} from "./showcase-procurement-model";
+import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,supplierMayFulfill,type PurchaseServiceProgress} from "./showcase-procurement-model";
 import {deliveryFeeKeys,type DeliveryFeeKey} from "@/lib/workbench/provider-commerce";
 import type {Order} from "./stores/showcase-order-demo";
 import {aftercareKey,readAftercare,sameSource,caseOpen,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
@@ -23,6 +23,7 @@ export async function shipProviderPurchase(org:string,member:string,storeId:stri
  await navigator.locks.request(aftercareKey+":write",()=>navigator.locks.request(key(org,storeId)+":write",()=>{
   const rows=readRows(org,storeId),r=rows.find(x=>x.id===orderId&&x.purchaseId===purchaseId);
   if(!r||!paid(r,org,member)||purchaseStatusOf(r)!=="待发货"||r.stage>=3||r.platformOrderClosed)throw Error("采购单未付款或状态已变化");
+  if(!supplierMayFulfill(r))throw Error("此订单不是已认证自有仓履约，供应商无权发货或确认配送服务");
   const scope={organizationId:org,memberId:member},source={kind:"preferred" as const,id:purchaseId,storeId,originalId:orderId};
   const order=readAftercareOrder(scope,source);
   if(!order||refundableCents(order)===0||readAftercare(scope).some(c=>sameSource(c.source,source)&&caseOpen(c)))throw Error("售后处理中或商品款已全退，禁止发货");
@@ -39,6 +40,7 @@ export async function confirmProviderPurchaseServices(org:string,member:string,s
  await navigator.locks.request(aftercareKey+":write",()=>navigator.locks.request(key(org,storeId)+":write",()=>{
   const rows=readRows(org,storeId),r=rows.find(x=>x.id===orderId&&x.purchaseId===purchaseId);
   if(!r||!paid(r,org,member)||purchaseStatusOf(r)!=="待发货"||r.stage>=3||r.platformOrderClosed)throw Error("采购单状态已变化");
+  if(!supplierMayFulfill(r))throw Error("此订单不是已认证自有仓履约，供应商无权发货或确认配送服务");
   const scope={organizationId:org,memberId:member},source={kind:"preferred" as const,id:purchaseId,storeId,originalId:orderId},order=readAftercareOrder(scope,source);
   if(!order||refundableCents(order)===0||readAftercare(scope).some(c=>sameSource(c.source,source)&&caseOpen(c)))throw Error("售后处理中，暂停修改服务进度");
   const now=new Date().toISOString(),progress:PurchaseServiceProgress={};

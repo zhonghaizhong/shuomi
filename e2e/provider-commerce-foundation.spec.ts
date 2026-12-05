@@ -355,7 +355,7 @@ test("physical procurement browser: pending shipment hold, rejection, return log
   const now=new Date().toISOString();
   for(let i=0;i<ids.length;i++){
    if(rows.some((r:{purchaseId?:string})=>r.purchaseId===ids[i]))throw Error("测试编号重复");
-   rows.push({...original,id:"SIM-E2E-SALE-"+i,purchaseId:ids[i],stage:i===0?2:4,purchaseStatus:i===0?"待发货":"已完成",purchaseCreatedAt:now,purchaseCompletedAt:i===0?undefined:now,shippedAt:i===0?undefined:now,carrier:i===0?undefined:"演示物流",trackingNumber:i===0?undefined:"SIM-OUTBOUND-01",platformSync:i===0?undefined:"模拟同步成功",purchaseAmountCny:totalCents/100,purchaseCost:cost,purchasePayment:{id:ids[i],method:"支付宝",paidAt:now,amountCny:totalCents/100,status:"模拟支付成功",demo:true},providerPurchase:{schema:1,applicationId:"E2E-FIXTURE",productId:original.supplyProductId,skuId:original.supplySkuId,price,delivery,deliveryCents,totalCents,ownerMemberId:"admin"}});
+   rows.push({...original,id:"SIM-E2E-SALE-"+i,purchaseId:ids[i],stage:i===0?2:4,purchaseStatus:i===0?"待发货":"已完成",purchaseCreatedAt:now,purchaseCompletedAt:i===0?undefined:now,shippedAt:i===0?undefined:now,carrier:i===0?undefined:"演示物流",trackingNumber:i===0?undefined:"SIM-OUTBOUND-01",platformSync:i===0?undefined:"模拟同步成功",purchaseAmountCny:totalCents/100,purchaseCost:cost,purchasePayment:{id:ids[i],method:"支付宝",paidAt:now,amountCny:totalCents/100,status:"模拟支付成功",demo:true},providerPurchase:{schema:1,applicationId:"E2E-FIXTURE",productId:original.supplyProductId,skuId:original.supplySkuId,price,delivery,deliveryCents,totalCents,ownerMemberId:"admin",warehouse:{kind:"supplier",id:"E2E-WH",name:"测试认证自有仓",revision:"E2E-V1"}}});
   }
   localStorage.setItem(key,JSON.stringify(rows));
   window.dispatchEvent(new Event("shuomi:demo-orders-updated"));
@@ -873,4 +873,16 @@ test("existing apparel demo account opens the ecology provider once with approve
  await page.goto(base+"/services/market");
  await expect(page.getByRole("heading",{name:"SHEIN 店铺运营诊断",exact:true})).toBeVisible();
  await expect(page.getByText("服务价：¥360.00 / 次",{exact:true})).toBeVisible();
+});
+
+
+test("warehouse ownership is pinned to the purchase snapshot and unknown orders fail closed",async()=>{
+ const {fixedCatalogDemoSnapshot,purchaseWarehouse,supplierMayFulfill}=await import("../src/components/workbench/showcase-procurement-model");
+ const a=fixedCatalogDemoSnapshot("SM-ENT-000001","admin","SMYX-DEMO-001","SMYX-001-BK-M","美国",1)!;
+ const b=fixedCatalogDemoSnapshot("SM-ENT-000001","admin","SMYX-DEMO-002","SMYX-002-BK-M","美国",1)!;
+ expect(purchaseWarehouse({providerPurchase:a})?.kind).toBe("platform");
+ expect(supplierMayFulfill({providerPurchase:a})).toBe(false);
+ expect(supplierMayFulfill({providerPurchase:b})).toBe(true);
+ expect(supplierMayFulfill({providerPurchase:{...b,warehouse:undefined}})).toBe(false);
+ expect(a.price.supplierCents).toBe(2800);expect(b.price.supplierCents).toBe(6500);
 });
