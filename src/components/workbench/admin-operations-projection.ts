@@ -7,14 +7,17 @@ import {resolveProjectOperation} from "./project-operation-router";
 import {isPreStartProject,isPreStartTask,evaluationPhase} from "./pre-start-status";
 import {inheritedTaskLifecycle} from "./task-project-lifecycle";
 import {projectSequentialProgress} from "./project-step-order";
+import {readMeter,METER_EVENT,meterKey} from "./showcase-meter-state";
+import {readDemoStoreBindings,demoStoreServiceActive} from "./store-binding-demo";
 export const ADMIN_OPERATIONS_KEY="shuomi:admin-operations-demo-v1:SM-ENT-000001";
-type Section="projects"|"tasks"|"listing"|"orders"|"recovery";
+type Section="projects"|"tasks"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops";
 type Row={id:string;section:Section;name:string;fields:[string,string,string];status:string;description:string};
 const idSafe=(value:string)=>typeof value==="string"&&/^[a-zA-Z0-9:_.%-]{1,200}$/.test(value);
 const taskLabels={pending:"待确认",running:"进行中",completed:"已完成",errors:"异常",scheduled:"定时计划",revision:"待处理"} as const;
 const progress=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n)))+"%":"未记录";
 export function readAdminOperationsProjection(org:string,member:string){
  if(org!=="SM-ENT-000001"||member!=="admin")return null;
+ const meter=readMeter(org);
  const projects=readPreviewProjects(org,member),tasks=readShowcaseTaskCenterTasks(org,member),sources=readBusinessSourceRecords(org,member),rows:Row[]=[],seen=new Set<string>();
  const add=(section:Section,id:string,name:string,fields:Row["fields"],status:string,description:string)=>{
   if(!idSafe(id)||seen.has(section+":"+id))return;seen.add(section+":"+id);
@@ -44,6 +47,20 @@ export function readAdminOperationsProjection(org:string,member:string){
   if(source.kind==="order")add("orders",source.id,"订单 "+source.id,["店铺订单",["待处理","待采购 / 收货","待装箱 / 发货","物流运输中","已完成"][source.orderStage??-1]??"待核对",progress(source.progress)],taskLabels[source.state],"来源：原订单履约演示记录；不包含买家资料、运单或地址。记录编号："+source.id);
   if(source.kind==="inventory"&&source.state==="errors")add("recovery",source.id,"库存预警 "+source.id,["库存异常","店铺商品","原会话处理"],"需处理","来源：原演示库存记录；请在原会话店铺商品核对，未执行真实库存变更。");
  }
+ for(const event of meter.events){
+  if(!idSafe(event.id))continue;
+  if(event.kind==="data"&&event.delta<0)add("delivery",event.id,"交付 "+event.id,["演示数据","已交付 "+(-event.delta)+" 条",meter.copies[event.id]!==undefined?"本地副本保留":"副本未保留"],"模拟交付成功","来源：已存在的数据交付计量回执；无第三方实时交付证明。");
+  if(event.kind==="ai"&&event.delta<0)add("calls",event.id,"调用 "+event.id,["模拟 AI 调用","积分",String(-event.delta)],"模拟调用成功","来源：原计量回执；按演示估算扣减，不代表真实模型调用或供应商费用。");
+ }
+ for(const store of readDemoStoreBindings(org)){
+  if(!idSafe(store.id)||store.archived)continue;
+  const status=store.connectionIssue?"连接异常":!store.platformStoreId?"待核验":demoStoreServiceActive(store)?"服务有效":"未开通或已到期";
+  add("shops",store.id,"店铺 "+store.id,["SHEIN","已绑定",status],status,"来源：当前演示会话店铺绑定；不共享账号、密码、代理配置或授权凭证。");
+  if(store.connectionIssue||!store.platformStoreId)add("recovery","store:"+store.id,"店铺异常 "+store.id,["连接或绑定核验","店铺中心","原会话处理"],"需处理","当前演示绑定记录存在连接或身份问题；在原店铺中心核对。");
+ }
+ for(const source of sources){
+  if(source.kind==="podPrint"&&source.state==="revision"&&idSafe(source.id))add("recovery",source.id,"印花审核 "+source.id,["审核退回","POD素材管理","原会话处理"],"需处理","依据原印花版本审核状态；不代替产品图审核。");
+ }
  return {schema:1,organizationId:org,memberId:member,rows};
 }
 /** Source readers use the established scoped workspace. Export only opaque IDs and derived status. */
@@ -62,7 +79,7 @@ export function useAdminOperationsProjection(org:string,member:string,pathname:s
    }catch{/* monitoring cannot interrupt original execution */}
   };
   const schedule=()=>{if(timer===undefined)timer=window.setTimeout(refresh,100)};
-  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change"])];
+  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT])];
   for(const event of events)window.addEventListener(event,schedule);
   schedule();const clock=window.setInterval(schedule,60000);
   return()=>{if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);for(const event of events)window.removeEventListener(event,schedule)};
