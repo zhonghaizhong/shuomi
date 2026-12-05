@@ -9,7 +9,7 @@ import {meterUsage,formatMeterBytes,readMeter,meterKey,METER_EVENT,GIB,type Mete
 /** Read-only projection of the existing demonstration ledger, not a second ledger.
  * No raw store data, payloads, contacts, credentials or free-text AI content. */
 export const ADMIN_COMMERCIAL_KEY="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
-export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing"|"renewal"|"enterpriseResources"|"pricing"|"entitlements"|"cost";
+export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing"|"renewal"|"enterpriseResources"|"pricing"|"entitlements"|"cost"|"withdrawal"|"refund"|"settlement"|"payment";
 type Row={id:string;section:CommercialSection;name:string;fields:[string,string,string];status:string;at:string;description:string};
 const money=(n:number)=>"¥"+n.toFixed(2);
 const count=(n:number)=>n.toLocaleString("zh-CN");
@@ -67,6 +67,11 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
  const gross=demoResourceTotals(purchases,"SM-ENT-000001");
  const sum=(items:Record<string,number>)=>Object.values(items).filter(n=>Number.isFinite(n)&&n>=0).reduce((a,b)=>a+b,0);
  if(suite){
+  for(const item of suite.withdrawals){
+   if(!safeId(item.id)||!Number.isFinite(item.at)||!Number.isFinite(item.amount)||item.amount<=0||item.status!=="模拟审核通过")continue;
+   const at=new Date(item.at);if(!Number.isFinite(at.getTime()))continue;
+   add("withdrawal",item.id,"提现 "+item.id,["推广佣金",money(item.amount),"模拟审核通过"],"模拟审核通过",at.toISOString(),"来源：指定演示企业已记录的推广佣金提现；不表示真实打款，不计入充值钱包，不共享收款账户。");
+  }
   const resources=[["store","店铺续费期数",gross.renewalPeriods,sum(suite.storeAllocations),countPoolConsumedStorePeriods(stores),"期"],["ai","AI积分",gross.aiPoints,sum(suite.pointAllocations),usage.aiPoints,"积分"],["data","数据额度",gross.dataRows,sum(suite.dataAllocations),usage.dataRows,"条"],["storage","企业存储",gross.storageGiB,sum(suite.allocations),usage.storageBytes/GIB,"GiB"]] as const;
   for(const [id,label,total,allocated,used,unit] of resources){
    const fmt=(v:number)=>unit==="GiB"?v.toFixed(3):count(v);
@@ -81,6 +86,8 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   }
  }
  add("renewal","summary","店铺服务期数汇总",["SHEIN","已购 "+count(gross.renewalPeriods)+" 期","池内已扣减 "+count(countPoolConsumedStorePeriods(stores))+" 期"],"当前会话","", "当前演示会话有效店铺 "+count(stores.filter(s=>demoStoreServiceActive(s)).length)+" 家；不同标签页的店铺记录可能不同。");
+ // No refund or service settlement source exists. Do not create speculative cash movements.
+ add("payment","demo-wallet","演示钱包",["本地模拟","CNY","无外部支付接口"],"仅模拟","","本地演示交易不调用支付渠道、不保存支付密钥、不支持真实退款或结算。");
  const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
  const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
  const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
