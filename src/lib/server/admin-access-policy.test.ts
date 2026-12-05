@@ -1,0 +1,32 @@
+import {describe,it,expect} from "vitest";
+import {readAdminAccessConfig,resolveAdminActor} from "./admin-access-policy";
+const env={SHUOMI_ADMIN_PLATFORM_TENANT_ID:"platform",SHUOMI_ADMIN_ZITADEL_PROJECT_ID:"project",SHUOMI_ADMIN_ALLOWED_USER_IDS:"actor"};
+const config=readAdminAccessConfig(env)!;
+const session={tenantId:"platform",userId:"actor"};
+const key="urn:zitadel:iam:org:project:project:roles";
+const valid=()=>({active:true,sub:"actor","urn:zitadel:iam:user:resourceowner:id":"platform",exp:200,aud:["project"],[key]:{platform_admin:{platform:"example.invalid"}}});
+describe("V8 admin policy",()=>{
+ it("fails closed without all deployment settings",()=>{
+  for(const k of Object.keys(env))expect(readAdminAccessConfig({...env,[k]:""})).toBeNull();
+  expect(readAdminAccessConfig({})).toBeNull();
+ });
+ it("permits only capability read for a configured actor with fresh project and tenant grant",()=>{
+  expect(resolveAdminActor(valid(),session,config,100)).toEqual({tenantId:"platform",userId:"actor",permissions:["admin.access.read"]});
+ });
+ it.each([
+  {active:false},{exp:100},{exp:"200"},{aud:["other"]},{sub:"other"},
+  {"urn:zitadel:iam:user:resourceowner:id":"other"},
+  {[key]:{listingkit_admin:{platform:"example.invalid"}}},
+  {[key]:{platform_admin:{other:"example.invalid"}}},
+  {[key]:["platform_admin"]},
+  {[key]:undefined,roles:["platform_admin"]},
+  {[key]:undefined,"urn:zitadel:iam:org:project:other:roles":{platform_admin:{platform:"example.invalid"}}}
+ ])("rejects invalid or unrelated token claim %j",patch=>{
+  expect(resolveAdminActor({...valid(),...patch},session,config,100)).toBeNull();
+ });
+ it("rejects mismatched session and non-allowlisted actor even with role",()=>{
+  expect(resolveAdminActor(valid(),{...session,userId:"other"},config,100)).toBeNull();
+  expect(resolveAdminActor(valid(),{...session,tenantId:"other"},config,100)).toBeNull();
+  expect(resolveAdminActor(valid(),session,{...config,allowedUserIds:new Set(["other"])},100)).toBeNull();
+ });
+});
