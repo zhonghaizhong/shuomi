@@ -38,6 +38,8 @@ test("ecology service access requires approval independently of preferred suppli
  const nav=page.getByRole("navigation",{name:"工作台导航"});
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toHaveCount(0);
  await expect(page.getByText("当前子账号没有该页面的访问权限")).toBeVisible();
+ await page.goto(base+"/my-supply/ecology");
+ await expect(page.getByText("当前子账号没有该页面的访问权限")).toBeVisible();
  await page.goto(base+"/services/join");
  await page.getByRole("button",{name:"提交入驻申请",exact:true}).click();
  const dialog=page.getByRole("dialog");
@@ -63,8 +65,12 @@ test("ecology service access requires approval independently of preferred suppli
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await nav.getByRole("link",{name:"我的供应",exact:true}).click();
  const root=page.locator("[data-my-supply]");
- await expect(root.getByRole("heading",{name:/硕米优选|生态服务/})).toBeVisible();
- if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
+ const ecologyNav=nav.locator('a[href*="/workbench/my-supply/ecology"]');
+ const preferredNav=nav.locator('a[href*="/workbench/my-supply/preferred"]');
+ await expect(preferredNav).toBeVisible();
+ await ecologyNav.click();
+ await expect(page).toHaveURL(/\/my-supply\/ecology(?:\?|$)/);
+ await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"服务管理",exact:true}).click();
  await expect(root.getByText("供应验收海外仓",{exact:true})).toBeVisible();
  await expect(root.getByText("¥ 980 / 次",{exact:true})).toBeVisible();
@@ -106,10 +112,11 @@ test("ecology service access requires approval independently of preferred suppli
  expect(orderId).toBeTruthy();
  const supplier=await context.newPage();
  try{
-  await supplier.goto(base+"/my-supply");
+  await supplier.goto(base+"/my-supply/ecology");
   const workspace=supplier.locator("[data-my-supply]");
   await expect(workspace).toBeVisible();
-  if(await workspace.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await workspace.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
+  await expect(workspace.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
+  await workspace.getByRole("button",{name:"订单管理",exact:true}).click();
   await expect(workspace.getByText(orderId,{exact:true})).toHaveCount(0);
   await dialog.getByRole("button",{name:"模拟支付成功",exact:true}).click();
   await expect(dialog).toContainText("模拟支付成功");
@@ -182,13 +189,24 @@ test("ecology service access requires approval independently of preferred suppli
  }finally{await supplier.close()}
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await nav.getByRole("link",{name:"我的供应",exact:true}).click();
- if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
+ await ecologyNav.click();
+ await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"服务管理",exact:true}).click();
  await expect(root.getByText("¥ 980 / 次",{exact:true})).toBeVisible();
  await expect(root.getByText("已上线",{exact:true})).toBeVisible();
+ const serviceRow=root.getByRole("row").filter({hasText:"供应验收海外仓"});
+ await serviceRow.getByRole("button",{name:"管理",exact:true}).click();
+ const management=root.getByRole("dialog",{name:"供应记录详情"});
+ await expect(management.getByText("当前已审核资料 · 不可直接修改")).toBeVisible();
+ await expect(management.getByRole("button",{name:"保存修改"})).toHaveCount(0);
+ await management.getByRole("button",{name:"申请变更",exact:true}).click();
+ await management.getByLabel("拟变更名称").fill("不应生效的服务名称");
+ await expect(management.getByText(/本预览不提交、不修改在售资料/)).toBeVisible();
+ await management.getByRole("button",{name:"关闭",exact:true}).click();
+ await expect(serviceRow).toContainText("供应验收海外仓");
  await page.reload();
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
- if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
+ await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
  await expect(root.getByText("¥-60.00",{exact:true})).toBeVisible();
