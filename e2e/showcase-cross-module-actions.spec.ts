@@ -239,3 +239,35 @@ test("V6 competing demo wallet purchases cannot overdraw or lose committed entri
   await expect.poll(async()=>{const texts=await Promise.all([page,second].map(client=>client.locator("body").innerText()));return texts.some(t=>t.includes("钱包余额不足，未执行购买"))}).toBe(true);
  }finally{await second.close()}
 });
+
+
+test("V6 bundle checkout is atomic and storage expiry preserves original receipts",async({page,context})=>{
+ const key="shuomi-showcase-plans-direct-purchases-v1",projectionKey="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
+ await page.clock.setFixedTime(new Date("2026-12-05T00:00:00Z"));
+ await page.goto(base+"/plans/top-up");
+ await page.getByRole("spinbutton",{name:"购买期数 · 店铺服务",exact:true}).fill("1");
+ await page.getByRole("spinbutton",{name:"扩容容量（GiB） · 企业存储",exact:true}).fill("2");
+ await page.getByRole("button",{name:"合并购买",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"确认模拟购买"});
+ await expect(dialog).toContainText("¥170.00");
+ await dialog.getByRole("button",{name:"确认购买并扣除演示余额"}).click();
+ await expect(dialog).toHaveCount(0);
+ const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
+ const original=await read();
+ expect(original).toHaveLength(2);
+ expect(original[0].bundleId).toBeTruthy();
+ expect(original[0].bundleId).toBe(original[1].bundleId);
+ expect(original[0].balanceAfter).toBe(7991);
+ const projection=()=>page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),projectionKey);
+ await expect.poll(async()=>(await projection()).summary.wallet).toBe(7991);
+ await expect.poll(async()=>(await projection()).rows.find((r:{id:string})=>r.id==="storage:capacity")?.fields[2]).toBe("10.00");
+ await page.clock.setFixedTime(new Date("2027-01-05T00:00:00Z"));
+ await page.reload();
+ await expect.poll(async()=>(await projection()).rows.find((r:{id:string})=>r.id==="storage:capacity")?.fields[2]).toBe("5.00");
+ const expired=(await projection()).rows.filter((r:{section:string;status:string})=>r.section==="storage"&&r.status==="已到期");
+ expect(expired).toHaveLength(2);
+ expect(await read()).toEqual(original);
+ expect((await projection()).summary).toMatchObject({wallet:7991,reconciled:true});
+ const admin=await context.newPage();
+ try{await admin.goto("/shuomi/admin/#plans/storage");await expect(admin.locator("#tablearea")).toContainText("已到期");await expect(admin.locator("#tablearea")).toContainText("5.00")}finally{await admin.close()}
+});
