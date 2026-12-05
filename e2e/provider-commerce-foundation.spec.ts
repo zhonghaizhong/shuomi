@@ -37,9 +37,6 @@ test("ecology service access requires approval independently of preferred suppli
  await page.goto(base+"/my-supply");
  const nav=page.getByRole("navigation",{name:"工作台导航"});
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
- await page.goto(base+"/my-supply/ecology");
- await expect(page.getByText("当前账号未开通生态服务商资格。")).toBeVisible();
- await expect(page.getByRole("button",{name:"前往申请加入",exact:true})).toBeVisible();
  await page.goto(base+"/services/join");
  await page.getByRole("button",{name:"提交入驻申请",exact:true}).click();
  const dialog=page.getByRole("dialog");
@@ -49,6 +46,8 @@ test("ecology service access requires approval independently of preferred suppli
  await dialog.getByRole("textbox",{name:/资质与服务能力说明/}).fill("供应验收服务");
  await dialog.getByRole("button",{name:"提交入驻申请",exact:true}).click();
  await expect(dialog.getByText(/后台审核编号：DEMO-/)).toBeVisible();
+ const pendingPage=await context.newPage();
+ try{await pendingPage.goto(base+"/my-supply/ecology");await expect(pendingPage.getByText("当前账号未开通生态服务商资格。")).toBeVisible();await expect(pendingPage.getByRole("button",{name:"前往申请加入",exact:true})).toBeVisible()}finally{await pendingPage.close()}
  await dialog.getByRole("button",{name:"模拟审核通过",exact:true}).click();
  await expect(dialog.getByRole("button",{name:"确认签署协议"})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")||"null")?.status)).not.toBe("已入驻");
@@ -762,8 +761,11 @@ test("platform status cards are independent of unchanged fulfillment dropdown",a
  await expect(filter).toHaveValue("全部状态");
  await filter.selectOption("待支付");
  await expect(row).toBeVisible();
- await expect(cards.getByRole("button",{name:/全部订单/})).toHaveAttribute("aria-pressed","true");
+ await expect(cards.getByRole("button",{name:/待发货/})).toHaveAttribute("aria-pressed","true");
+ await expect(row.locator("td").nth(6)).toHaveText("待发货");
+ await expect(row.locator("td").nth(7)).toContainText("待支付");
  await filter.selectOption("全部状态");
+ await cards.getByRole("button",{name:/全部订单/}).click();
  row=await find("SIM-AFTERCARE-DEMO-CANCEL");
  await expect(metric("待发货")).toHaveText("1");
  await expect(metric("已关闭")).toHaveText("0");
@@ -774,7 +776,7 @@ test("platform status cards are independent of unchanged fulfillment dropdown",a
  await expect(row).toBeVisible();
  await cards.getByRole("button",{name:/已完成/}).click();
  await expect(row).toBeVisible();
- await expect(filter).toHaveValue("全部状态");
+ await expect(filter).toHaveValue("售后中");
  // Explicit platform state is independent even when the purchase remains complete.
  await page.evaluate(()=>{const k="shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01";const rows=JSON.parse(localStorage.getItem(k)||"[]");localStorage.setItem(k,JSON.stringify(rows.map((o:{id:string})=>o.id==="SIM-AFTERCARE-DEMO-RECEIPT"?{...o,platformOrderStatus:"售后中"}:o)));window.dispatchEvent(new Event("shuomi:demo-orders-updated"))});
  await expect(metric("售后中")).toHaveText("1");
@@ -782,6 +784,70 @@ test("platform status cards are independent of unchanged fulfillment dropdown",a
  await cards.getByRole("button",{name:/售后中/}).click();
  await expect(row).toBeVisible();
 });
+
+test("order fulfillment reuses the existing store switch dialog, preserves columns and combines both filters",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ const cards=page.getByRole("region",{name:"订单状态统计"}),filter=page.getByLabel("订单状态",{exact:true});
+ const table=page.getByRole("table"),search=page.getByLabel("搜索订单"),switcher=page.getByRole("button",{name:"切换店铺",exact:true});
+ await expect(table.getByRole("columnheader")).toHaveText(["订单编号 / 时间","商品信息","所属店铺","供货来源","数量","订单金额","平台订单状态","履约状态","操作"]);
+ await expect(page.getByLabel("当前订单店铺")).toContainText("全部店铺");
+ await expect(page.getByRole("button",{name:"管理我的店铺",exact:true})).toHaveCount(0);
+ const before=Number(await cards.getByRole("button",{name:/全部订单/}).locator("strong").innerText());
+ await switcher.click();
+ const picker=page.getByRole("dialog",{name:"选择已绑定店铺"});
+ const storeSearch=picker.getByLabel("搜索店铺名称或平台 ID");
+ await storeSearch.fill("SIM-SHEIN-ADMIN-02");
+ const choice=picker.getByRole("button").filter({hasText:"平台 ID：SIM-SHEIN-ADMIN-02"});
+ await expect(choice).toHaveCount(1);
+ await choice.click();
+ await expect(picker).not.toBeVisible();
+ await expect(page).toHaveURL(/store-orders/);
+ await expect(page.getByLabel("当前订单店铺")).toContainText("管理员演示店铺02");
+ await expect.poll(async()=>Number(await cards.getByRole("button",{name:/全部订单/}).locator("strong").innerText())).toBeLessThan(before);
+ await expect(table.getByRole("row").filter({hasText:"管理员演示店铺01"})).toHaveCount(0);
+ await switcher.click();
+ await picker.getByRole("button",{name:/全部店铺/}).click();
+ await expect(page.getByLabel("当前订单店铺")).toContainText("全部店铺");
+ await search.fill("SIM-AFTERCARE-DEMO-PAY");
+ await page.getByRole("button",{name:"确认",exact:true}).click();
+ const row=table.getByRole("row").filter({hasText:"SIM-AFTERCARE-DEMO-PAY"});
+ await filter.selectOption("待支付");
+ await cards.getByRole("button",{name:/待发货/}).click();
+ await expect(row).toBeVisible();
+ await expect(filter).toHaveValue("待支付");
+ await cards.getByRole("button",{name:/已完成/}).click();
+ await expect(row).toHaveCount(0);
+ await expect(filter).toHaveValue("待支付");
+ await cards.getByRole("button",{name:/待发货/}).click();
+ await expect(row.getByRole("button",{name:"去支付"})).toBeVisible();
+ await filter.selectOption("待采购");
+ await expect(row).toHaveCount(0);
+ await expect(cards.getByRole("button",{name:/待发货/})).toHaveAttribute("aria-pressed","true");
+ await page.getByRole("button",{name:"重置",exact:true}).click();
+ await expect(filter).toHaveValue("全部状态");
+ await expect(cards.getByRole("button",{name:/全部订单/})).toHaveAttribute("aria-pressed","true");
+});
+
+ test("product sync card keeps store information and actions without duplicate store summary",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-products");
+ const panel=page.getByRole("region",{name:"店铺商品同步"});
+ await expect(panel.getByRole("heading",{name:"选择店铺与同步商品"})).toBeVisible();
+ await expect(panel.getByText("管理员演示店铺01",{exact:true})).toHaveCount(1);
+ await expect(panel.getByText(/平台店铺 ID：SIM-SHEIN-ADMIN-01/)).toBeVisible();
+ await expect(panel.getByText(/最近商品同步：/)).toBeVisible();
+ await expect(panel.getByRole("button",{name:"同步商品",exact:true})).toBeEnabled();
+ await panel.getByRole("button",{name:/选择店铺/}).click();
+ const picker=page.getByRole("dialog",{name:"选择已绑定店铺"});
+ await picker.getByLabel("搜索店铺名称或平台 ID").fill("SIM-SHEIN-ADMIN-02");
+ await picker.getByRole("button").filter({hasText:"平台 ID：SIM-SHEIN-ADMIN-02"}).click();
+ await expect(picker).not.toBeVisible();
+ await expect(panel.getByText("管理员演示店铺02",{exact:true})).toHaveCount(1);
+ await expect(panel.getByText(/平台店铺 ID：SIM-SHEIN-ADMIN-02/)).toBeVisible();
+ await panel.getByRole("button",{name:"同步商品",exact:true}).click();
+ await expect(panel.getByRole("status")).toContainText(/模拟同步成功|已保留上次同步记录/);
+ await expect(page).toHaveURL(/store-products/);
+});
+
 
 
 test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page})=>{
