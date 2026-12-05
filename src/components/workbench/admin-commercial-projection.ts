@@ -1,7 +1,7 @@
 "use client";
 import {useEffect} from "react";
-import {plansDemoFacts,plansDemoPurchases,plansDemoWalletCredit,plansDemoRates} from "./plans-demo-facts";
-import {readDemoPurchases,demoResourceTotals,DEMO_PURCHASES_EVENT,demoPurchaseKey,type DemoPurchase} from "./showcase-purchases";
+import {plansDemoFacts,plansDemoPurchases,plansDemoWalletCredit,plansDemoRates,demoTariffs,demoTariffVersion} from "./plans-demo-facts";
+import {readDemoPurchases,demoResourceTotals,reconcileDemoPurchases,DEMO_PURCHASES_EVENT,demoPurchaseKey,type DemoPurchase} from "./showcase-purchases";
 import {readSuite,type SuiteState} from "./account/showcase-account-state";
 import {readDemoStoreBindings,countPoolConsumedStorePeriods,demoStoreServiceActive,demoStoreKey,type DemoStoreBinding} from "./store-binding-demo";
 import {meterUsage,formatMeterBytes,readMeter,meterKey,METER_EVENT,GIB,type MeterState} from "./showcase-meter-state";
@@ -9,7 +9,7 @@ import {meterUsage,formatMeterBytes,readMeter,meterKey,METER_EVENT,GIB,type Mete
 /** Read-only projection of the existing demonstration ledger, not a second ledger.
  * No raw store data, payloads, contacts, credentials or free-text AI content. */
 export const ADMIN_COMMERCIAL_KEY="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
-export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing"|"renewal"|"enterpriseResources";
+export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing"|"renewal"|"enterpriseResources"|"pricing"|"entitlements"|"cost";
 type Row={id:string;section:CommercialSection;name:string;fields:[string,string,string];status:string;at:string;description:string};
 const money=(n:number)=>"¥"+n.toFixed(2);
 const count=(n:number)=>n.toLocaleString("zh-CN");
@@ -34,6 +34,10 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   }
   add("billing",id,name,[topup?"账户充值":type,money(amount),"模拟成功"],"模拟成功",at,description);
  };
+ for(const tariff of demoTariffs){
+  add("pricing",tariff.id,tariff.name,[tariff.object,tariff.unit,tariff.price],"生效 "+demoTariffVersion,"","统一现行演示计费；修改价格须单独确认和版本化，不使用自由文本直接扣费。");
+  add("entitlements",tariff.id,tariff.name,[tariff.object,tariff.price,tariff.validity],"现行规则","",tariff.validity+"；仅演示。");
+ }
  const seed=plansDemoWalletCredit;payment(seed.id,seed.occurredAt,"账户充值",seed.amountCny,seed.amountCny,true);
  for(const p of plansDemoPurchases)payment(p.id,p.at,p.type,p.amountCny,p.quantity,false);
  for(const p of purchases){
@@ -75,7 +79,10 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
  const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
  const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
  const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
- return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes}};
+ const reconciliation=reconcileDemoPurchases(purchases);
+ add("cost","wallet-reconcile","演示钱包对账",["模拟钱包","累计至当前快照",money(wallet)],reconciliation.ok?"对账一致":"对账异常","","累计充值 "+money(topups)+" · 累计支出 "+money(spent)+" · 应有余额 "+money(reconciliation.expectedBalance)+"；"+(reconciliation.ok?"逐笔余额校验一致":reconciliation.issues.length+" 条异常；暂停新增模拟交易"));
+ add("cost","gross-purchases","模拟购买支出",["资源购买","累计至当前快照",money(spent)],"仅模拟","","不计为平台真实收入、成本或利润；退款和结算未接入。");
+ return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes,reconciled:reconciliation.ok,reconciliationIssues:reconciliation.issues.length}};
 }
 export function useAdminCommercialProjection(org:string,member:string,revision:string){
  useEffect(()=>{
