@@ -1,0 +1,37 @@
+import "server-only";
+import {NextResponse} from "next/server";
+import {serverAuth} from "@/auth";
+import {getZitadelAuthOptions,readZitadelIdentityFromSession,readZitadelSessionError,readZitadelSessionIssuerURL,readZitadelSessionClientID,fetchZitadelDiscovery} from "@/lib/server/zitadel-auth";
+import {readZitadelServerAccessToken} from "@/lib/server/zitadel-server-token";
+import {readAdminAccessConfig,resolveAdminActor,type AdminActor} from "@/lib/server/admin-access-policy";
+
+export type AdminAccessResult={actor:AdminActor;response?:never}|{actor?:never;response:NextResponse};
+export function adminResponse(body:unknown,status=200){
+ return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+}
+const denied=(status:number,code:string):AdminAccessResult=>({response:adminResponse({error:code},status)});
+/** Reads the server's encrypted Auth.js session. No request-controlled tenant,
+ * actor, role or bearer override is accepted at this admin boundary.
+ */
+export async function requireAdminReadAccess():Promise<AdminAccessResult>{
+ try{
+  const config=readAdminAccessConfig(process.env),options=getZitadelAuthOptions();
+  if(!config||!options?.clientSecret||!options.projectId||options.projectId!==config.projectId)return denied(503,"admin_access_not_configured");
+  const issuer=new URL(options.issuerUrl);
+  if(issuer.protocol!=="https:"||issuer.username||issuer.password)return denied(503,"admin_access_not_configured");
+  const session=await serverAuth();
+  const identity=readZitadelIdentityFromSession(session),token=readZitadelServerAccessToken(session);
+  if(!identity||!token||readZitadelSessionError(session)||readZitadelSessionIssuerURL(session)!==options.issuerUrl||readZitadelSessionClientID(session)!==options.clientId)return denied(401,"admin_authentication_required");
+  if(String(identity.tenantId)!==config.platformTenantId||!config.allowedUserIds.has(String(identity.userId)))return denied(403,"admin_access_denied");
+  const discovery=await fetchZitadelDiscovery(options);
+  if(!discovery.introspection_endpoint)return denied(503,"admin_identity_unavailable");
+  const endpoint=new URL(discovery.introspection_endpoint);
+  if(endpoint.protocol!=="https:"||endpoint.origin!==issuer.origin||endpoint.username||endpoint.password)return denied(503,"admin_identity_unavailable");
+  const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Authorization:"Basic "+Buffer.from(options.clientId+":"+options.clientSecret).toString("base64")},body:new URLSearchParams({token,token_type_hint:"access_token"}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});
+  if(!response.ok)return denied(503,"admin_identity_unavailable");
+  const claims:unknown=await response.json();
+  if(!claims||typeof claims!=="object"||Reflect.get(claims,"active")!==true)return denied(401,"admin_authentication_required");
+  const actor=resolveAdminActor(claims,identity,config);
+  return actor?{actor}:denied(403,"admin_access_denied");
+ }catch{return denied(503,"admin_identity_unavailable")}
+}
