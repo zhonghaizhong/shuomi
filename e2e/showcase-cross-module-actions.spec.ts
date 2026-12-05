@@ -326,12 +326,41 @@ test("V7 monitor shows unavailable source before merchant session and replaces p
   await expect(admin.locator("#main")).toContainText("指定客户端会话快照");
   const snapshot=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
   expect(snapshot).toMatchObject({schema:1,organizationId:"SM-ENT-000001",memberId:"admin"});
-  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery"].includes(r.section)&&r.fields.length===3)).toBe(true);
-  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"]]){
+  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery","delivery","calls","shops"].includes(r.section)&&r.fields.length===3)).toBe(true);
+  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"]]){
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    await expect(admin.locator("#tablearea tbody tr")).toHaveCount(snapshot.rows.filter((r:{section:string})=>r.section===section).length);
    await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
    await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
   }
+ }finally{await admin.close()}
+});
+
+
+test("V7 monitors meter receipts and copy retention without exposing payload",async({page,context})=>{
+ const admin=await context.newPage();
+ try{
+  await page.goto(base+"/plans/usage");
+  await page.evaluate(()=>{
+   const at=new Date().toISOString(),member="admin";
+   const events=[{id:"V7-DATA-TEST",at,member,kind:"data",object:"test",detail:"fixture",sourceId:"V7-DATA-TEST",delta:-3,balance:49997},{id:"V7-AI-TEST",at,member,kind:"ai",object:"test",detail:"fixture",sourceId:"V7-AI-TEST",delta:-20,balance:9999980}];
+   localStorage.setItem("shuomi:demo-meter-v1:SM-ENT-000001",JSON.stringify({events,copies:{"V7-DATA-TEST":"PRIVATE-FIXTURE-PAYLOAD"}}));
+   window.dispatchEvent(new Event("shuomi:demo-meter-changed"));
+  });
+  await admin.goto("/shuomi/admin/#data/delivery");
+  await expect(admin.locator("#tablearea")).toContainText("V7-DATA-TEST");
+  await expect(admin.locator("#tablearea")).toContainText("已交付 3 条");
+  await expect(admin.locator("#tablearea")).toContainText("本地副本保留");
+  await expect(admin.locator("#tablearea")).not.toContainText("PRIVATE-FIXTURE-PAYLOAD");
+  await admin.goto("/shuomi/admin/#ai/calls");
+  await expect(admin.locator("#tablearea")).toContainText("V7-AI-TEST");
+  await expect(admin.locator("#tablearea")).toContainText("模拟调用成功");
+  await page.evaluate(()=>{
+   const key="shuomi:demo-meter-v1:SM-ENT-000001",meter=JSON.parse(localStorage.getItem(key)!);
+   delete meter.copies["V7-DATA-TEST"];localStorage.setItem(key,JSON.stringify(meter));window.dispatchEvent(new Event("shuomi:demo-meter-changed"));
+  });
+  await admin.goto("/shuomi/admin/#data/delivery");
+  await expect(admin.locator("#tablearea")).toContainText("副本未保留");
+  await expect(admin.locator("#tablearea")).toContainText("V7-DATA-TEST");
  }finally{await admin.close()}
 });
