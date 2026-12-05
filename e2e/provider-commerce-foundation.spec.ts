@@ -1007,3 +1007,25 @@ test("warehouse inventory projection separates reservations and physical stock f
  const actual=Number(await sku.locator("td").nth(2).textContent()),reserved=Number(await sku.locator("td").nth(3).textContent()),available=Number(await sku.locator("td").nth(4).textContent());
  expect(actual).toBeLessThanOrEqual(900);expect(reserved).toBeGreaterThanOrEqual(0);expect(available).toBe(Math.max(0,actual-reserved));
 });
+
+test("platform warehouse outbound is processed through original paid purchase, never supplier dispatch",async({page,context})=>{
+ const base="/shuomi/#/workbench";await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/preferred");
+ await page.getByRole("button",{name:"订单管理",exact:true}).click();
+ await page.getByLabel("订单履约状态").selectOption("待硕米发货");
+ const seller=page.locator("[data-my-supply]"),r=seller.getByRole("row").filter({hasText:"硕米仓库"}).first();
+ await expect(r).toBeVisible();await expect(r.getByRole("button",{name:"去发货"})).toHaveCount(0);
+ const id=(await r.locator("td").first().textContent())!.trim();
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/platformOutbound");
+  const ar=admin.getByRole("row").filter({hasText:id});
+  await ar.getByRole("button",{name:"去出库",exact:true}).click();
+  await admin.getByLabel("出库物流商").fill("硕米演示物流");
+  await admin.getByLabel("出库运单号").fill("SIM-PLATFORM-OUT-001");
+  await admin.getByRole("button",{name:"确认出库发货"}).click();
+  await expect(ar).toContainText("运输中");
+  await page.getByLabel("订单履约状态").selectOption("全部订单");
+  const sr=seller.getByRole("row").filter({hasText:id});await expect(sr).toContainText("运输中");
+  await expect(ar.getByRole("button",{name:"去出库"})).toHaveCount(0);
+ }finally{await admin.close()}
+});

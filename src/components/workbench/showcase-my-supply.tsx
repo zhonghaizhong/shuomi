@@ -9,7 +9,7 @@ import {readPreferredApplications,preferredApplicationChanged,preferredApprovedI
 import {readOwnedApparelSupplyFixtures} from "./showcase-selected-catalog-fixtures";
 import {readApprovedEcologyProvider,readProviderDemoRequests,advanceProviderDemoRequest,ecologyProviderChanged,ecologyRequestChanged,seedExistingApparelEcologyDemo} from "./showcase-ecology-services";
 import {makeDemoProviderQuote,preferredDemoQuotes,projectDemoProviderQuotes,readDemoProviderSale,providerPricingChanged} from "./provider-demo-pricing";
-import {readProviderPurchases,shipProviderPurchase,confirmProviderPurchaseServices} from "./provider-demo-purchases";
+import {readProviderPurchases,shipProviderPurchase,confirmProviderPurchaseServices,syncDemoPlatformOutbound} from "./provider-demo-purchases";
 import {apparelWarehouse,warehouseLabel,readDemoReplenishments,requestDemoReplenishment,replenishmentChanged,replenishmentActive,dispatchDemoReplenishment,demoInboundAccepted} from "./provider-demo-warehouse";
 import {apparelInventory,inventoryCatalogProduct} from "./provider-demo-inventory";
 import {purchaseStatusOf,purchaseServiceLabels,purchaseWarehouse,supplierMayFulfill} from "./showcase-procurement-model";
@@ -33,7 +33,7 @@ export function useMySupply(scope:Scope){
  const [revision,setRevision]=useState(0);
  useEffect(()=>{
   const refresh=()=>setRevision(r=>r+1);
-  const events=[preferredApplicationChanged,ecologyProviderChanged,ecologyRequestChanged,providerPricingChanged,replenishmentChanged,"shuomi:demo-orders-updated","shuomi:admin-review-demo-changed","storage","focus"];
+  const events=[preferredApplicationChanged,ecologyProviderChanged,ecologyRequestChanged,providerPricingChanged,replenishmentChanged,"shuomi:demo-orders-updated","shuomi:provider-aftercare-changed","shuomi:admin-review-demo-changed","storage","focus"];
   events.forEach(e=>window.addEventListener(e,refresh));refresh();
   return()=>events.forEach(e=>window.removeEventListener(e,refresh));
  },[organizationId,memberId]);
@@ -43,6 +43,7 @@ export function useMySupply(scope:Scope){
   const ecology=data.ecology;
   const q=ecology?makeDemoProviderQuote(organizationId,memberId,"ecology",ecology.applicationId,ecology.quoteItemId,ecology.price):null;
   projectDemoProviderQuotes(q?[...quotes,q]:quotes);
+  void syncDemoPlatformOutbound(organizationId,memberId).catch(()=>{});
  },[organizationId,memberId,revision]);
  // Read on every render, including identity switches. Never retain another tenant's rows.
  return readSupply(scope);
