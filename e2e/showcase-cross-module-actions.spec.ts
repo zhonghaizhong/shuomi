@@ -34,6 +34,15 @@ test("task and project creation produce visible local drafts",async({page})=>{
  const projectLink=page.getByRole("link",{name:"查看项目",exact:true});
  const createdId=new URLSearchParams((await projectLink.getAttribute("href"))?.split("?")[1]).get("projectId");
  expect(createdId).toBeTruthy();
+ const monitor=await page.context().newPage();
+ try{
+  await monitor.goto("/shuomi/admin/#workbench/projects");
+  const monitored=monitor.locator("#tablearea tr").filter({hasText:"项目 "+createdId});
+  await expect(monitored).toContainText("待启动");
+  await monitored.getByRole("button",{name:"查看",exact:true}).click();
+  await expect(monitor.locator("#dialog")).toContainText("projectId="+encodeURIComponent(createdId!));
+  await expect(monitor.locator("#dialog")).not.toContainText("演示增长项目");
+ }finally{await monitor.close()}
  const startTasks=()=>page.evaluate(id=>JSON.parse(sessionStorage.getItem("shuomi-task-center-clean-v1:SM-ENT-000001:admin")||"[]").filter((t:{projectId?:string;id:string})=>t.projectId===id&&t.id.startsWith("project-step:"+id+":")),createdId);
  expect(await startTasks()).toHaveLength(0);
  await expect(page.getByRole("button",{name:"启动项目",exact:true})).toHaveCount(0);
@@ -301,5 +310,28 @@ test("V6 finance boundaries preserve existing simulated withdrawals and do not i
   await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
   const after=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
   expect(after.summary.wallet).toBe(before.summary.wallet);
+ }finally{await admin.close()}
+});
+
+
+test("V7 monitor shows unavailable source before merchant session and replaces placeholder records",async({page,context})=>{
+ const admin=await context.newPage();
+ const key="shuomi:admin-operations-demo-v1:SM-ENT-000001";
+ try{
+  await admin.goto("/shuomi/admin/#workbench/projects");
+  await expect(admin.locator("#main")).toContainText("尚无客户端运行快照");
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(0);
+  await page.goto(base+"/ai/tasks");
+  await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k)!==null,key)).toBe(true);
+  await expect(admin.locator("#main")).toContainText("指定客户端会话快照");
+  const snapshot=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
+  expect(snapshot).toMatchObject({schema:1,organizationId:"SM-ENT-000001",memberId:"admin"});
+  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery"].includes(r.section)&&r.fields.length===3)).toBe(true);
+  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"]]){
+   await admin.goto("/shuomi/admin/#"+module+"/"+section);
+   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(snapshot.rows.filter((r:{section:string})=>r.section===section).length);
+   await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
+   await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
+  }
  }finally{await admin.close()}
 });
