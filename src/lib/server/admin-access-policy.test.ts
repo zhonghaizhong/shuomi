@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {readAdminAccessConfig,resolveAdminActor} from "./admin-access-policy";
+import {readAdminAccessConfig,resolveAdminActor,hasAdminPermission} from "./admin-access-policy";
 const env={SHUOMI_ADMIN_PLATFORM_TENANT_ID:"platform",SHUOMI_ADMIN_ZITADEL_PROJECT_ID:"project",SHUOMI_ADMIN_ALLOWED_USER_IDS:"actor"};
 const config=readAdminAccessConfig(env)!;
 const session={tenantId:"platform",userId:"actor"};
@@ -28,5 +28,21 @@ describe("V8 admin policy",()=>{
   expect(resolveAdminActor(valid(),{...session,userId:"other"},config,100)).toBeNull();
   expect(resolveAdminActor(valid(),{...session,tenantId:"other"},config,100)).toBeNull();
   expect(resolveAdminActor(valid(),session,{...config,allowedUserIds:new Set(["other"])},100)).toBeNull();
+ });
+});
+
+describe("V8 least privilege",()=>{
+ it("does not grant security inspection by default",()=>{
+  const actor=resolveAdminActor(valid(),session,config,100)!;
+  expect(hasAdminPermission(actor,"admin.security.read")).toBe(false);
+ });
+ it("grants security inspection only to explicitly configured verified actors",()=>{
+  const additional=readAdminAccessConfig({...env,SHUOMI_ADMIN_SECURITY_READER_IDS:"actor"})!;
+  const actor=resolveAdminActor(valid(),session,additional,100)!;
+  expect(actor.permissions).toEqual(["admin.access.read","admin.security.read"]);
+  expect(hasAdminPermission(actor,"admin.security.read")).toBe(true);
+ });
+ it("rejects a security reader outside the explicit admin allowlist",()=>{
+  expect(readAdminAccessConfig({...env,SHUOMI_ADMIN_SECURITY_READER_IDS:"other"})).toBeNull();
  });
 });
