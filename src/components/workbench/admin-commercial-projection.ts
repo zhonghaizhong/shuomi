@@ -1,7 +1,7 @@
 "use client";
 import {useEffect} from "react";
 import {plansDemoFacts,plansDemoPurchases,plansDemoWalletCredit,plansDemoRates,demoTariffs,demoTariffVersion} from "./plans-demo-facts";
-import {readDemoPurchases,demoResourceTotals,reconcileDemoPurchases,DEMO_PURCHASES_EVENT,demoPurchaseKey,type DemoPurchase} from "./showcase-purchases";
+import {readDemoPurchases,demoResourceTotals,reconcileDemoPurchases,demoStoragePeriods,DEMO_PURCHASES_EVENT,demoPurchaseKey,type DemoPurchase} from "./showcase-purchases";
 import {readSuite,type SuiteState} from "./account/showcase-account-state";
 import {readDemoStoreBindings,countPoolConsumedStorePeriods,demoStoreServiceActive,demoStoreKey,type DemoStoreBinding} from "./store-binding-demo";
 import {meterUsage,formatMeterBytes,readMeter,meterKey,METER_EVENT,GIB,type MeterState} from "./showcase-meter-state";
@@ -59,6 +59,11 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   add("storage","capacity","企业存储容量",["SM-ENT-000001","GiB",capacityGiB.toFixed(2)],"当前容量","", "来源：默认容量及已购买扩容，不推断真实账单。");
   add("storage","used","实际演示副本占用",["SM-ENT-000001","字节",count(usage.storageBytes)],"当前用量","", "实际 JSON UTF-8 副本占用："+formatMeterBytes(usage.storageBytes)+"；不包含远程图片。");
  }
+ for(const period of demoStoragePeriods(purchases)){
+  if(!safeId(period.id)||!Number.isFinite(period.expiresAt))continue;
+  add("storage",period.id,"扩容 "+period.id,["SM-ENT-000001","GiB",count(period.quantity)],period.active?"有效":"已到期",new Date(period.expiresAt).toISOString(),"扩容到期："+new Date(period.expiresAt).toISOString()+"；到期仅收回容量，保留原文件及历史记录。");
+ }
+ if(usage.storageBytes>capacityGiB*GIB)add("storage","over-limit","存储超额",["SM-ENT-000001","字节",count(usage.storageBytes-capacityGiB*GIB)],"需处理","","保留文件；不得新增占用，需扩容或主动释放。");
  const gross=demoResourceTotals(purchases,"SM-ENT-000001");
  const sum=(items:Record<string,number>)=>Object.values(items).filter(n=>Number.isFinite(n)&&n>=0).reduce((a,b)=>a+b,0);
  if(suite){
@@ -99,6 +104,7 @@ export function useAdminCommercialProjection(org:string,member:string,revision:s
   const changed=(e:StorageEvent)=>{if(e.key===null||e.key===meterKey(org)||e.key===demoPurchaseKey(org)||e.key===demoStoreKey(org)||e.key==="shuomi-demo-account-suite-SM-ENT-000001-v1")refresh()};
   refresh();
   window.addEventListener("storage",changed);window.addEventListener(DEMO_PURCHASES_EVENT,refresh);window.addEventListener(METER_EVENT,refresh);window.addEventListener("shuomi-suite-updated",refresh);window.addEventListener("focus",refresh);
-  return()=>{window.removeEventListener("storage",changed);window.removeEventListener(DEMO_PURCHASES_EVENT,refresh);window.removeEventListener(METER_EVENT,refresh);window.removeEventListener("shuomi-suite-updated",refresh);window.removeEventListener("focus",refresh)};
+  const clock=window.setInterval(refresh,60000);
+  return()=>{window.clearInterval(clock);window.removeEventListener("storage",changed);window.removeEventListener(DEMO_PURCHASES_EVENT,refresh);window.removeEventListener(METER_EVENT,refresh);window.removeEventListener("shuomi-suite-updated",refresh);window.removeEventListener("focus",refresh)};
  },[org,member,revision]);
 }
