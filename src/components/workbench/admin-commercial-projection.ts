@@ -1,0 +1,71 @@
+"use client";
+import {useEffect} from "react";
+import {plansDemoFacts,plansDemoPurchases,plansDemoWalletCredit,plansDemoRates} from "./plans-demo-facts";
+import type {DemoPurchase} from "./showcase-purchases";
+import {meterUsage,formatMeterBytes,type MeterState} from "./showcase-meter-state";
+
+/** Read-only projection of the existing demonstration ledger, not a second ledger.
+ * No raw store data, payloads, contacts, credentials or free-text AI content. */
+export const ADMIN_COMMERCIAL_KEY="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
+export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing";
+type Row={id:string;section:CommercialSection;name:string;fields:[string,string,string];status:string;at:string;description:string};
+const money=(n:number)=>"¥"+n.toFixed(2);
+const count=(n:number)=>n.toLocaleString("zh-CN");
+const knownTypes=new Set(["店铺服务","token 积分","数据资源","企业存储","账户充值"]);
+const safeId=(id:string)=>/^[A-Za-z0-9:_-]{1,160}$/.test(id)?id:null;
+const validTime=(at:string)=>typeof at==="string"&&at.length<=40&&Number.isFinite(Date.parse(at.replace(" ","T")));
+function grant(type:string,quantity:number){
+ return type==="店铺服务"?count(quantity)+" 期（30 天/期）":type==="token 积分"?count(quantity)+" 积分":type==="数据资源"?count(quantity)+" 条":count(quantity)+" GiB / 30 天";
+}
+export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number){
+ const rows:Row[]=[],seen=new Set<string>();
+ const add=(section:CommercialSection,id:string,name:string,fields:Row["fields"],status:string,at:string,description:string)=>{
+  const key=section+":"+id;if(seen.has(key))return;seen.add(key);rows.push({id:key,section,name,fields,status,at,description});
+ };
+ const payment=(id:string,at:string,type:string,amount:number,quantity:number,topup:boolean)=>{
+  if(!safeId(id)||!validTime(at)||!knownTypes.has(type)||!Number.isFinite(amount)||amount<=0||!Number.isFinite(quantity)||quantity<=0)return;
+  const name=(topup?"充值 ":"购买 ")+id,description="来源：客户端原有模拟交易；非真实资金。";
+  if(topup)add("topup",id,name,["模拟钱包",money(amount),"模拟已到账"],"模拟已到账",at,description);
+  else{
+   add("grants",id,name,[type,grant(type,quantity),"已发放（演示）"],"已发放",at,description);
+   add("consumption",id,name,[type,"一次购买",money(amount)],"模拟扣款",at,description);
+  }
+  add("billing",id,name,[topup?"账户充值":type,money(amount),"模拟成功"],"模拟成功",at,description);
+ };
+ const seed=plansDemoWalletCredit;payment(seed.id,seed.occurredAt,"账户充值",seed.amountCny,seed.amountCny,true);
+ for(const p of plansDemoPurchases)payment(p.id,p.at,p.type,p.amountCny,p.quantity,false);
+ for(const p of purchases){
+  if(p.status==="模拟充值成功"&&p.type==="账户充值")payment(p.id,p.at,p.type,p.amountCny,p.quantity,true);
+  else if(p.status==="模拟购买成功"&&p.type!=="账户充值"){
+   const q=p.type==="token 积分"?Math.round(p.quantity*plansDemoRates.aiPointsPerCny):p.type==="数据资源"?Math.round(p.quantity/plansDemoRates.dataCnyPerRow):p.quantity;
+   payment(p.id,p.at,p.type,p.amountCny,q,false);
+  }
+ }
+ for(const e of meter.events){
+  if(!safeId(e.id)||!validTime(e.at)||!Number.isSafeInteger(e.delta))continue;
+  const kind=e.kind==="ai"?"AI积分":e.kind==="data"?"数据交付":"存储";
+  const unit=e.kind==="ai"?"积分":e.kind==="data"?"条":"字节";
+  const delta=(e.delta>0?"+":"")+count(e.delta);
+  add("metering",e.id,kind+" "+e.id,[kind,unit,delta],"已计量",e.at,"来源：客户端已有计量事件，不产生额外扣费。");
+ }
+ const usage=meterUsage(meter);
+ if(Number.isFinite(capacityGiB)&&capacityGiB>=0){
+  add("storage","capacity","企业存储容量",["SM-ENT-000001","GiB",capacityGiB.toFixed(2)],"当前容量","", "来源：默认容量及已购买扩容，不推断真实账单。");
+  add("storage","used","实际演示副本占用",["SM-ENT-000001","字节",count(usage.storageBytes)],"当前用量","", "实际 JSON UTF-8 副本占用："+formatMeterBytes(usage.storageBytes)+"；不包含远程图片。");
+ }
+ const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
+ const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
+ const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
+ return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes}};
+}
+export function useAdminCommercialProjection(org:string,member:string,purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number){
+ const payload=org==="SM-ENT-000001"&&member==="admin"?JSON.stringify(buildAdminCommercialProjection(purchases,meter,capacityGiB)):null;
+ useEffect(()=>{
+  if(!payload)return;
+  try{
+   const old=JSON.parse(localStorage.getItem(ADMIN_COMMERCIAL_KEY)||"null");
+   if(old?.payload===payload)return;
+   localStorage.setItem(ADMIN_COMMERCIAL_KEY,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
+  }catch{/* Read-only monitor must not interfere with the merchant transaction. */}
+ },[payload]);
+}
