@@ -1,13 +1,15 @@
 "use client";
 import {useEffect} from "react";
 import {plansDemoFacts,plansDemoPurchases,plansDemoWalletCredit,plansDemoRates} from "./plans-demo-facts";
-import type {DemoPurchase} from "./showcase-purchases";
-import {meterUsage,formatMeterBytes,type MeterState} from "./showcase-meter-state";
+import {readDemoPurchases,demoResourceTotals,DEMO_PURCHASES_EVENT,demoPurchaseKey,type DemoPurchase} from "./showcase-purchases";
+import {readSuite,type SuiteState} from "./account/showcase-account-state";
+import {readDemoStoreBindings,countPoolConsumedStorePeriods,demoStoreServiceActive,demoStoreKey,type DemoStoreBinding} from "./store-binding-demo";
+import {meterUsage,formatMeterBytes,readMeter,meterKey,METER_EVENT,GIB,type MeterState} from "./showcase-meter-state";
 
 /** Read-only projection of the existing demonstration ledger, not a second ledger.
  * No raw store data, payloads, contacts, credentials or free-text AI content. */
 export const ADMIN_COMMERCIAL_KEY="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
-export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing";
+export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption"|"billing"|"renewal"|"enterpriseResources";
 type Row={id:string;section:CommercialSection;name:string;fields:[string,string,string];status:string;at:string;description:string};
 const money=(n:number)=>"¥"+n.toFixed(2);
 const count=(n:number)=>n.toLocaleString("zh-CN");
@@ -17,7 +19,7 @@ const validTime=(at:string)=>typeof at==="string"&&at.length<=40&&Number.isFinit
 function grant(type:string,quantity:number){
  return type==="店铺服务"?count(quantity)+" 期（30 天/期）":type==="token 积分"?count(quantity)+" 积分":type==="数据资源"?count(quantity)+" 条":count(quantity)+" GiB / 30 天";
 }
-export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number){
+export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number,stores:readonly DemoStoreBinding[]=[],suite?:SuiteState){
  const rows:Row[]=[],seen=new Set<string>();
  const add=(section:CommercialSection,id:string,name:string,fields:Row["fields"],status:string,at:string,description:string)=>{
   const key=section+":"+id;if(seen.has(key))return;seen.add(key);rows.push({id:key,section,name,fields,status,at,description});
@@ -53,19 +55,43 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   add("storage","capacity","企业存储容量",["SM-ENT-000001","GiB",capacityGiB.toFixed(2)],"当前容量","", "来源：默认容量及已购买扩容，不推断真实账单。");
   add("storage","used","实际演示副本占用",["SM-ENT-000001","字节",count(usage.storageBytes)],"当前用量","", "实际 JSON UTF-8 副本占用："+formatMeterBytes(usage.storageBytes)+"；不包含远程图片。");
  }
+ const gross=demoResourceTotals(purchases,"SM-ENT-000001");
+ const sum=(items:Record<string,number>)=>Object.values(items).filter(n=>Number.isFinite(n)&&n>=0).reduce((a,b)=>a+b,0);
+ if(suite){
+  const resources=[["store","店铺续费期数",gross.renewalPeriods,sum(suite.storeAllocations),countPoolConsumedStorePeriods(stores),"期"],["ai","AI积分",gross.aiPoints,sum(suite.pointAllocations),usage.aiPoints,"积分"],["data","数据额度",gross.dataRows,sum(suite.dataAllocations),usage.dataRows,"条"],["storage","企业存储",gross.storageGiB,sum(suite.allocations),usage.storageBytes/GIB,"GiB"]] as const;
+  for(const [id,label,total,allocated,used,unit] of resources){
+   const fmt=(v:number)=>unit==="GiB"?v.toFixed(3):count(v);
+   add("enterpriseResources",id,label,["企业资源 · "+unit,"总量 "+fmt(total)+" / 分配 "+fmt(allocated),"可分配 "+fmt(Math.max(0,total-allocated-used))],"当前额度","", "指定演示会话汇总：已消耗 "+fmt(used)+" "+unit+"；不是实时生产授权。");
+  }
+ }
+ for(const store of stores){
+  if(!safeId(store.id))continue;
+  for(const event of store.serviceEvents??[]){
+   if(!safeId(event.id)||!validTime(event.at)||!["开通","续费"].includes(event.kind))continue;
+   add("renewal",event.id,"店铺 "+store.id+" · "+event.kind,["SHEIN","30 天 / 期","已扣减 1 期"],"已记录",event.at,"消耗已购期数，不产生第二笔钱包扣款。");
+  }
+ }
+ add("renewal","summary","店铺服务期数汇总",["SHEIN","已购 "+count(gross.renewalPeriods)+" 期","池内已扣减 "+count(countPoolConsumedStorePeriods(stores))+" 期"],"当前会话","", "当前演示会话有效店铺 "+count(stores.filter(s=>demoStoreServiceActive(s)).length)+" 家；不同标签页的店铺记录可能不同。");
  const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
  const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
  const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
  return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes}};
 }
-export function useAdminCommercialProjection(org:string,member:string,purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number){
- const payload=org==="SM-ENT-000001"&&member==="admin"?JSON.stringify(buildAdminCommercialProjection(purchases,meter,capacityGiB)):null;
+export function useAdminCommercialProjection(org:string,member:string,revision:string){
  useEffect(()=>{
-  if(!payload)return;
-  try{
-   const old=JSON.parse(localStorage.getItem(ADMIN_COMMERCIAL_KEY)||"null");
-   if(old?.payload===payload)return;
-   localStorage.setItem(ADMIN_COMMERCIAL_KEY,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
-  }catch{/* Read-only monitor must not interfere with the merchant transaction. */}
- },[payload]);
+  if(org!=="SM-ENT-000001"||member!=="admin")return;
+  const refresh=()=>{
+   try{
+    const purchases=readDemoPurchases(org),meter=readMeter(org),gross=demoResourceTotals(purchases,org);
+    const payload=JSON.stringify(buildAdminCommercialProjection(purchases,meter,gross.storageGiB,readDemoStoreBindings(org),readSuite()));
+    const old=JSON.parse(localStorage.getItem(ADMIN_COMMERCIAL_KEY)||"null");
+    if(old?.payload===payload)return;
+    localStorage.setItem(ADMIN_COMMERCIAL_KEY,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
+   }catch{/* read-only projection never interrupts a merchant transaction */}
+  };
+  const changed=(e:StorageEvent)=>{if(e.key===null||e.key===meterKey(org)||e.key===demoPurchaseKey(org)||e.key===demoStoreKey(org)||e.key==="shuomi-demo-account-suite-SM-ENT-000001-v1")refresh()};
+  refresh();
+  window.addEventListener("storage",changed);window.addEventListener(DEMO_PURCHASES_EVENT,refresh);window.addEventListener(METER_EVENT,refresh);window.addEventListener("shuomi-suite-updated",refresh);window.addEventListener("focus",refresh);
+  return()=>{window.removeEventListener("storage",changed);window.removeEventListener(DEMO_PURCHASES_EVENT,refresh);window.removeEventListener(METER_EVENT,refresh);window.removeEventListener("shuomi-suite-updated",refresh);window.removeEventListener("focus",refresh)};
+ },[org,member,revision]);
 }
