@@ -1,16 +1,18 @@
 // @vitest-environment node
 import {beforeEach,describe,it,expect,vi} from "vitest";
-const m=vi.hoisted(()=>({guard:vi.fn(),billing:vi.fn(),overview:vi.fn(),audit:vi.fn(),supply:vi.fn()}));
+const m=vi.hoisted(()=>({guard:vi.fn(),billing:vi.fn(),overview:vi.fn(),audit:vi.fn(),supply:vi.fn(),eco:vi.fn()}));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/server/admin-access",()=>({requireAdminReadAccess:m.guard,adminResponse:(body:unknown,status=200)=>Response.json(body,{status})}));
 vi.mock("@/lib/server/commercial-billing-proxy",()=>({proxyCommercialBilling:m.billing}));
 vi.mock("@/lib/server/commercial-proxy",()=>({proxyCommercialRead:m.overview}));
 vi.mock("@/lib/server/account-audit-proxy",()=>({proxyAccountAuditSummary:m.audit}));
 vi.mock("@/lib/server/supply-market-proxy",()=>({proxySupplyMarket:m.supply}));
+vi.mock("@/lib/server/ecoservices-proxy",()=>({proxyEcoservices:m.eco}));
 vi.mock("@/lib/server/workbench-proxy",()=>({WORKBENCH_COOKIE_NAME:"shuomi_effective_organization"}));
 import {GET as finance} from "@/app/api/admin/finance/summary/route";
 import {GET as audit} from "@/app/api/admin/audit/summary/route";
 import {GET as receipt} from "@/app/api/admin/receipts/supply/route";
+import {readAdminReviewQueue} from "@/lib/server/admin-review-queue";
 const actor={tenantId:"platform",userId:"actor"},key="22222222-2222-4222-8222-222222222222",recordId="11111111-1111-4111-8111-111111111111",operationId="33333333-3333-4333-8333-333333333333",now="2026-12-05T00:00:00Z";
 const req=(suffix="")=>new Request("https://app.example.invalid/api/admin/finance/summary"+suffix,{headers:{"X-Expected-User-ID":"actor","X-Expected-Organization-ID":"foreign",cookie:"shuomi_effective_organization=foreign",Authorization:"Bearer forged"}});
 const wallet=(org="platform")=>({organization_id:org,currency:"CNY",available_minor:"9007199254740993",reserved_minor:"0",debt_minor:"0",lifetime_topup_minor:"9007199254740993",lifetime_spend_minor:"0",version:"1",observed_at:now});
@@ -45,5 +47,43 @@ describe("V8 domain reads",()=>{
   const result=await receipt(req("?key="+key+"&recordId="+recordId));expect(result.status).toBe(200);expect(m.guard).toHaveBeenCalledWith("admin.supply.receipt.read");expect(m.supply.mock.calls[0][0].method).toBe("GET");expect(await result.json()).toMatchObject({receipt:{status:"available",value:{recordId,operationId}}});
   m.supply.mockResolvedValueOnce(Response.json({operationId,recordId:key,revision:3,replayed:true}));
   expect((await receipt(req("?key="+key+"&recordId="+recordId))).status).toBe(503);
+ });
+});
+
+describe("formal review queue read boundaries",()=>{
+ const listReq=(suffix="",actorId="actor")=>new Request("https://app.example.invalid/api/admin/reviews/supply"+suffix,{headers:{"X-Expected-User-ID":actorId,"Authorization":"Bearer forged","X-Expected-Organization-ID":"foreign"}});
+ it("does not dispatch if the reviewer lacks permission",async()=>{
+  m.guard.mockResolvedValueOnce({response:Response.json({error:"denied"},{status:403})});
+  expect((await readAdminReviewQueue(listReq(),"supply")).status).toBe(403);
+  expect(m.guard).toHaveBeenCalledWith("admin.supply.review");expect(m.supply).not.toHaveBeenCalled();
+ });
+ it("rejects stale identity, arbitrary tenant, repeated query and missing history target",async()=>{
+  expect((await readAdminReviewQueue(listReq("","other"),"supply")).status).toBe(409);
+  expect((await readAdminReviewQueue(listReq("?tenantId=foreign"),"supply")).status).toBe(400);
+  expect((await readAdminReviewQueue(listReq("?kind=selected&kind=official"),"supply")).status).toBe(400);
+  expect((await readAdminReviewQueue(listReq(),"history")).status).toBe(400);
+  expect(m.supply).not.toHaveBeenCalled();
+ });
+ it("reads original supply records and exposes only necessary fields",async()=>{
+  m.supply.mockResolvedValueOnce(Response.json({items:[{id:recordId,kind:"connection",connection:{name:"Fixture",website:"https://example.com",contact:"PRIVATE-CONTACT",telephone:"PRIVATE-PHONE",categories:"test"},disclosure:true,stage:"SUBMITTED",revision:2,cooperationConfirmed:false,createdAt:now}],total:1}));
+  const result=await readAdminReviewQueue(listReq("?kind=connection"),"supply");expect(result.status).toBe(200);
+  const body=await result.json();expect(body.items[0]).toMatchObject({id:recordId,title:"Fixture",revision:"2",state:"SUBMITTED"});
+  expect(JSON.stringify(body)).not.toContain("PRIVATE-");const [upstream,token]=m.supply.mock.calls[0];expect(upstream.method).toBe("GET");expect(upstream.headers.get("Authorization")).toBeNull();expect(token).toBe("PRIVATE-TOKEN");
+ });
+ it("enforces separate publication permission and fails closed on malformed data",async()=>{
+  m.supply.mockResolvedValueOnce(Response.json({items:[],total:0}));
+  expect((await readAdminReviewQueue(listReq(),"publication")).status).toBe(200);expect(m.guard).toHaveBeenCalledWith("admin.supply.publish");
+  m.supply.mockResolvedValueOnce(Response.json({unexpected:true}));expect((await readAdminReviewQueue(listReq(),"supply")).status).toBe(503);
+ });
+ it("reads matching history without replay and rejects a mismatched event",async()=>{
+  const event={id:key,recordId,actorId:"operator",action:"approve",note:"fixture",stage:"APPROVED",createdAt:now};
+  m.supply.mockResolvedValueOnce(Response.json({items:[event],total:1}));
+  const result=await readAdminReviewQueue(listReq("?recordId="+recordId),"history");expect(result.status).toBe(200);expect((await result.json()).items[0]).toMatchObject({recordId,action:"approve"});
+  m.supply.mockResolvedValueOnce(Response.json({items:[{...event,recordId:key}],total:1}));
+  expect((await readAdminReviewQueue(listReq("?recordId="+recordId),"history")).status).toBe(503);
+ });
+ it("reads only ecology applications rather than financial or identity data",async()=>{
+  m.eco.mockReset().mockResolvedValueOnce(Response.json({total:"1",applications:[{id:recordId,companyName:"Fixture",registrationNumber:"PRIVATE-REGISTRATION",categories:["STORE_OPENING"],regions:[],fileIds:[],state:"SUBMITTED",version:"2",agreementVersion:"v1",agreementAccepted:false,onboardingState:"",reviewReason:"",updatedAt:now}]}));
+  const result=await readAdminReviewQueue(listReq("?page=2"),"ecology");expect(result.status).toBe(200);expect(m.guard).toHaveBeenCalledWith("admin.ecology.review");const body=await result.json();expect(body.items[0]).toMatchObject({id:recordId,revision:"2",title:"Fixture"});expect(JSON.stringify(body)).not.toContain("PRIVATE-REGISTRATION");
  });
 });
