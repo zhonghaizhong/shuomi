@@ -227,6 +227,7 @@ function LedgerPagination({name,total,page,size,onPage,onSize}:{name:string;tota
 }
 function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filters, setFilter, resetFilters, router, organizationId,memberId }: DetailState & { pathname: string; router: ReturnType<typeof useRouter>;organizationId:string;memberId:string }) {
   const [purchaseAmounts,setPurchaseAmounts]=useState<Record<string,string>>({});
+  const publishedPackages=useAdminDemoReleases("packages");
   const {purchases:demoPurchases,setPurchases:setDemoPurchases,totals:demoTotals,meter,usage:metered,gross:demoGross}=useDemoPurchases(organizationId);
   const {state:enterpriseSuite}=useShowcaseSuite();
   const organizationAdmin=memberId==="admin"||getDemoMembership({organizationId,memberId})?.role==="管理员";
@@ -370,7 +371,7 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
   </div>:null;
   const draftAlert=requestNotice?<p className={styles.planEmpty} role="status">{requestNotice}</p>:null;
 
-  if (pathname.endsWith("options")) return <><section className={styles.noticeBar}><b>基础方案 · 按需使用</b><span>店铺服务按期购买，AI 积分、数据与企业存储扩容按需计费。</span></section><section className={`${styles.cards} ${styles.fourCards}`}>{[["店铺服务", "¥168 / 店 / 期", "每期为 30 天；各店铺独立计时，到期未续费停止使用。", "多店优惠按当前配置计算"], ["AI 积分", "¥1 = 10,000 积分", "充值后按模型与任务类型扣减，余额长期保留。", "按实际使用量扣除"], ["数据服务", "¥0.01 / 条", "按当前单价换算，按成功调用的数据条数扣减。", "余额长期保留"], ["企业存储", "¥1 / GiB / 30天", "默认共享 5 GiB；扩容按 GiB 计价，激活后独立计算 30 天。", "到期不自动续费"]].map(([title,price,description,note],i)=><article className={styles.card} data-tone={i} key={title}><h3>{title}</h3><h2>{price}</h2><p>{description}</p><small>{note}</small></article>)}</section></>;
+  if (pathname.endsWith("options")) return <><section className={styles.noticeBar}><b>基础方案 · 按需使用</b><span>店铺服务按期购买，AI 积分、数据与企业存储扩容按需计费。</span></section><section className={`${styles.cards} ${styles.fourCards}`}>{[["店铺服务", "¥168 / 店 / 期", "每期为 30 天；各店铺独立计时，到期未续费停止使用。", "多店优惠按当前配置计算"], ["AI 积分", "¥1 = 10,000 积分", "充值后按模型与任务类型扣减，余额长期保留。", "按实际使用量扣除"], ["数据服务", "¥0.01 / 条", "按当前单价换算，按成功调用的数据条数扣减。", "余额长期保留"], ["企业存储", "¥1 / GiB / 30天", "默认共享 5 GiB；扩容按 GiB 计价，激活后独立计算 30 天。", "到期不自动续费"]].map(([title,price,description,note],i)=><article className={styles.card} data-tone={i} key={title}><h3>{title}</h3><h2>{price}</h2><p>{description}</p><small>{note}</small></article>)}</section>{publishedPackages.length>0&&<><section className={styles.planSectionHeading}><h2>官方发布方案</h2><p>当前已发布的演示方案介绍；实际兑换仍按上方现行计费标准，不将描述字段用于自动扣款。</p></section><section className={`${styles.cards} ${styles.fourCards}`}>{publishedPackages.map((item,i)=><article className={styles.card} data-tone={i%4} key={item.id}><h3>{item.name}</h3><small>V{item.version} · 目录已发布</small><p>{item.description}</p>{item.fields.filter(Boolean).map((field,index)=><p key={index}>{["计费周期","权益范围","方案标示售价"][index]}：{field}</p>)}<button type="button" onClick={()=>router.push("/workbench/plans/top-up?preview=1")}>查看现行充值与兑换规则</button></article>)}</section></>}</>;
   if (pathname.endsWith("entitlements")) return <>
   <section className={`${styles.cards} ${styles.fourCards} ${styles.planEntitlementCards}`}>
     <article className={styles.card} data-tone={0}>
