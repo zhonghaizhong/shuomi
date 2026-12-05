@@ -9,6 +9,7 @@ on:
       - 'src/lib/server/admin-operations-summary*.ts'
       - 'src/lib/server/admin-review-decision*.ts'
       - 'src/lib/server/admin-review-queue*.ts'
+      - 'src/lib/server/admin-review-detail*.ts'
       - 'src/lib/server/admin-domain-reads*.ts'
       - 'src/app/api/admin/**'
       - 'src/app/admin-console/**'
