@@ -161,3 +161,40 @@ test("usage filters keep a stable toolbar as stores and dates grow",async({page}
  await expect(area.getByRole("group",{name:"用量快捷时间"}).getByRole("button",{name:"全部时间"})).toHaveAttribute("aria-pressed","true");
  await expect(area.getByRole("group",{name:"用量变动类型"}).getByRole("button",{name:"全部变动"})).toHaveAttribute("aria-pressed","true");
 });
+
+
+test("V6 admin commercial projection follows existing topup and purchase without duplicate charges",async({page,context})=>{
+ const admin=await context.newPage();
+ const key="shuomi:admin-commercial-demo-v1:SM-ENT-000001";
+ try{
+  await admin.goto("/shuomi/admin/#finance/topup");
+  await expect(admin.locator("#main")).toContainText("尚无客户端快照");
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(0);
+  await page.goto(base+"/plans/top-up");
+  await expect(admin.locator("#tablearea")).toContainText("SIM-WALLET-20261122-10000");
+  await page.getByRole("spinbutton",{name:"充值金额（元）",exact:true}).fill("100");
+  await page.getByRole("button",{name:"账户充值",exact:true}).click();
+  await page.getByRole("button",{name:"确认模拟充值",exact:true}).click();
+  await expect(admin.locator("#tablearea")).toContainText("¥100.00");
+  await page.getByRole("spinbutton",{name:"购买期数 · 店铺服务",exact:true}).fill("1");
+  await page.getByRole("button",{name:"购买续费期数",exact:true}).click();
+  await page.getByRole("button",{name:"确认购买并扣除演示余额",exact:true}).click();
+  const read=()=>page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
+  await expect.poll(async()=>(await read()).summary.wallet).toBe(8093);
+  const projection=await read();
+  expect(projection.summary).toMatchObject({wallet:8093,topups:10100,spent:2007});
+  await admin.goto("/shuomi/admin/#finance/consumption");
+  await expect(admin.locator("#tablearea")).toContainText("¥168.00");
+  await admin.goto("/shuomi/admin/#plans/grants");
+  await expect(admin.locator("#tablearea")).toContainText("1 期（30 天/期）");
+  await admin.goto("/shuomi/admin/#finance/billing");
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(7);
+  await page.reload();
+  await expect.poll(async()=>(await read()).summary.wallet).toBe(8093);
+  await expect.poll(async()=>(await read()).rows.filter((r:{section:string})=>r.section==="billing").length).toBe(7);
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(7);
+  await admin.goto("/shuomi/admin/#plans/storage");
+  await expect(admin.locator("#tablearea")).toContainText("实际演示副本占用");
+  await expect(admin.locator("#tablearea")).toContainText("8.00");
+ }finally{await admin.close()}
+});
