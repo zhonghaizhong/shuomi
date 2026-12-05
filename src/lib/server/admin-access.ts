@@ -5,7 +5,8 @@ import {getZitadelAuthOptions,readZitadelIdentityFromSession,readZitadelSessionE
 import {readZitadelServerAccessToken} from "@/lib/server/zitadel-server-token";
 import {readAdminAccessConfig,resolveAdminActor,hasAdminPermission,type AdminPermission,type AdminActor} from "@/lib/server/admin-access-policy";
 
-export type AdminAccessResult={actor:AdminActor;response?:never}|{actor?:never;response:NextResponse};
+/** Server-only result. Never serialize this object or its token to a response. */
+export type AdminAccessResult={actor:AdminActor;token:string;response?:never}|{actor?:never;token?:never;response:NextResponse};
 export function adminResponse(body:unknown,status=200){
  return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
 }
@@ -34,6 +35,6 @@ export async function requireAdminReadAccess(permission:AdminPermission="admin.a
   const claims:unknown=await response.json();
   if(!claims||typeof claims!=="object"||Reflect.get(claims,"active")!==true)return denied(401,"admin_authentication_required");
   const actor=resolveAdminActor(claims,identity,config);
-  return actor&&hasAdminPermission(actor,permission)?{actor}:denied(403,"admin_access_denied");
+  return actor&&hasAdminPermission(actor,permission)?{actor,token}:denied(403,"admin_access_denied");
  }catch{return denied(503,"admin_identity_unavailable")}
 }
