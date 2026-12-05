@@ -8,6 +8,7 @@ vi.mock("@/lib/server/ecoservices-proxy",()=>({proxyEcoservices:mocks.eco}));
 vi.mock("@/lib/server/same-origin-write",()=>({hasTrustedSameOriginWrite:mocks.sameOrigin}));
 vi.mock("@/lib/server/request-log",()=>({logRequestInfo:mocks.info,logRequestWarn:mocks.warn}));
 import {POST as supply} from "@/app/api/admin/reviews/supply/route";
+import {POST as publish} from "@/app/api/admin/publications/supply/route";
 import {POST as ecology} from "@/app/api/admin/reviews/ecology/route";
 const recordId="11111111-1111-4111-8111-111111111111",key="22222222-2222-4222-8222-222222222222",operationId="33333333-3333-4333-8333-333333333333";
 const decision={action:"reject",id:recordId,expectedRevision:2,note:"PRIVATE-REVIEW-NOTE"};
@@ -77,4 +78,13 @@ describe("V8 independently authorized review decisions",()=>{
   expect(new URL(mocks.eco.mock.calls[0][0].url).pathname).toBe("/api/admin/ecoservices/applications/"+recordId+"/approve");
   expect(JSON.stringify(mocks.info.mock.calls)).not.toContain("PRIVATE");
  });
+});
+
+it("separates publication privilege and preserves original version/key",async()=>{
+ for(const action of ["publish","revoke"]){
+  const result=await publish(req("supply",{action,id:recordId,expectedRevision:2}));
+  expect(result.status).toBe(200);expect(mocks.guard).toHaveBeenLastCalledWith("admin.supply.publish");
+  expect(mocks.supply.mock.calls.at(-1)?.[0].headers.get("Idempotency-Key")).toBe(key);
+ }
+ expect((await publish(req())).status).toBe(400);
 });
