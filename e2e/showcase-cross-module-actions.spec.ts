@@ -416,13 +416,22 @@ test("V7 scoped ecology order progress reaches admin and private or foreign reco
 
 test("V7 recovery requires evidence and retains missing records for review",async({page,context})=>{
  const admin=await context.newPage(),key="shuomi-task-center-clean-v1:SM-ENT-000001:admin";
+ const projectionKey="shuomi:admin-operations-demo-v1:SM-ENT-000001";
+ const readProjection=()=>page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)||"null")?.payload||"{}").rows||[],projectionKey);
  try{
+  // Initialize the normal workspace, then unmount the task editor before injecting
+  // isolated source fixtures. Its mounted state otherwise persists over fixture edits.
   await page.goto(base+"/ai/tasks");
+  await expect(page.getByRole("heading",{name:"任务中心",exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k)!==null,projectionKey)).toBe(true);
+  await page.goto(base+"/plans/usage");
+  await expect(page.getByRole("heading",{name:"流水明细",exact:true})).toBeVisible();
   await page.evaluate(k=>{
    const rows=JSON.parse(sessionStorage.getItem(k)||"[]");
    for(const id of ["V7-RECOVER-TEST","V7-MISSING-TEST"])rows.push({id,name:id,description:"isolated recovery fixture",scope:"通用业务",state:"errors",startedAt:new Date().toISOString(),time:"演示异常",progress:25});
    sessionStorage.setItem(k,JSON.stringify(rows));window.dispatchEvent(new Event("shuomi-project-tasks-changed"));
   },key);
+  await expect.poll(async()=>(await readProjection()).filter((r:{id:string;status:string})=>["recovery:task:V7-RECOVER-TEST","recovery:task:V7-MISSING-TEST"].includes(r.id)&&r.status==="需处理").length).toBe(2);
   await admin.goto("/shuomi/admin/#system/recovery");
   const recovered=admin.locator("#tablearea tr").filter({hasText:"任务异常 V7-RECOVER-TEST"});
   const missing=admin.locator("#tablearea tr").filter({hasText:"任务异常 V7-MISSING-TEST"});
@@ -432,6 +441,8 @@ test("V7 recovery requires evidence and retains missing records for review",asyn
    const rows=JSON.parse(sessionStorage.getItem(k)||"[]").filter((t:{id:string})=>t.id!=="V7-MISSING-TEST").map((t:{id:string})=>t.id==="V7-RECOVER-TEST"?{...t,state:"completed",progress:100,result:"隔离验收夹具：来源已完成"}:t);
    sessionStorage.setItem(k,JSON.stringify(rows));window.dispatchEvent(new Event("shuomi-project-tasks-changed"));
   },key);
+  await expect.poll(async()=>(await readProjection()).find((r:{id:string})=>r.id==="recovery:task:V7-RECOVER-TEST")?.status).toBe("已恢复");
+  await expect.poll(async()=>(await readProjection()).find((r:{id:string})=>r.id==="recovery:task:V7-MISSING-TEST")?.status).toBe("待核对");
   await expect(recovered).toContainText("已恢复");
   await expect(missing).toContainText("待核对");
   await recovered.getByRole("button",{name:"查看",exact:true}).click();
