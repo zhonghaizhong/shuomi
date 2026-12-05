@@ -1,5 +1,5 @@
 "use client";
-import {useEffect} from "react";
+import {useEffect,useRef} from "react";
 import {readPreviewProjects,summarizeProjectWorkflow} from "./showcase-project-data";
 import {readShowcaseTaskCenterTasks} from "./showcase-task-center";
 import {readBusinessSourceRecords,businessSourceEvents} from "./project-business-source";
@@ -14,7 +14,10 @@ import {readShowcaseEnabledAgents,showcaseAgentStateChanged,showcaseAgentId} fro
 import {readEcologyOrderMonitor,ecologyOrdersChanged} from "./showcase-ecology-services";
 export const ADMIN_OPERATIONS_KEY="shuomi:admin-operations-demo-v1:SM-ENT-000001";
 type Section="projects"|"tasks"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops"|"toolGrants"|"agentGrants"|"serviceOrders";
-type Row={id:string;section:Section;name:string;fields:[string,string,string];status:string;description:string};
+type Row={id:string;section:Section;name:string;fields:[string,string,string];status:string;description:string;locatable?:boolean};
+const CHANNEL="shuomi:admin-operations-locate-v1";
+let documentSessionId="";
+const recoveryKey="shuomi:admin-operations-recovery-v1:SM-ENT-000001:admin";
 const idSafe=(value:string)=>typeof value==="string"&&/^[a-zA-Z0-9:_.%-]{1,200}$/.test(value);
 const taskLabels={pending:"待确认",running:"进行中",completed:"已完成",errors:"异常",scheduled:"定时计划",revision:"待处理"} as const;
 const progress=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n)))+"%":"未记录";
@@ -75,27 +78,95 @@ export function readAdminOperationsProjection(org:string,member:string){
  for(const row of readEcologyOrderMonitor(org,member)){
   if(idSafe(row.id))add("serviceOrders",row.id,"服务 "+row.id,["演示需求",row.status,row.updated],row.status,"来源：指定企业及成员已保存的生态服务订单。预置案例及归属不明的历史记录不计入；无真实服务交付或资金证明。");
  }
- return {schema:1,organizationId:org,memberId:member,rows};
+ // Record only observed anomalies. A missing record or paused workflow is not proof of recovery.
+ const observed=rows.filter(r=>r.section==="recovery");
+ type RecoveryRecord={row:Row;firstSeen:string;lastChanged:string};
+ let history:RecoveryRecord[]=[];
+ try{const raw=JSON.parse(sessionStorage.getItem(recoveryKey)||"[]");if(Array.isArray(raw))history=raw.filter(x=>x&&x.row?.section==="recovery"&&typeof x.row.id==="string"&&typeof x.firstSeen==="string"&&typeof x.lastChanged==="string").slice(0,200)}catch{}
+ const at=new Date().toISOString(),past=new Map(history.map(x=>[x.row.id,x]));
+ const evidence=(id:string)=>{
+  const key=id.slice("recovery:".length);
+  if(key.startsWith("task:")){
+   const t=tasks.find(t=>t.id===key.slice(5));
+   return Boolean(t&&t.state==="completed"&&!t.evaluationRequired&&(!t.sourceKind||resolveProjectOperation(t,sources).mode==="business"));
+  }
+  if(key.startsWith("store:")){
+   const store=readDemoStoreBindings(org).find(x=>x.id===key.slice(6));
+   return Boolean(store&&!store.archived&&store.platformStoreId&&!store.connectionIssue);
+  }
+  const source=sources.find(x=>x.id===key&&(x.kind==="inventory"||x.kind==="podPrint"));
+  return Boolean(source&&source.state==="completed"&&(source.kind!=="inventory"||(source.inventoryStock??0)>3));
+ };
+ for(const row of observed){
+  const old=past.get(row.id);
+  past.set(row.id,{row,firstSeen:old?.firstSeen??at,lastChanged:old?.row.status===row.status?old.lastChanged:at});
+ }
+ for(const [id,old] of past){
+  if(observed.some(r=>r.id===id))continue;
+  const status=evidence(id)?"已恢复":old.row.status==="已恢复"?"已恢复":"待核对";
+  const lastChanged=old.row.status===status?old.lastChanged:at;
+  past.set(id,{...old,row:{...old.row,status,fields:[old.row.fields[0],old.row.fields[1],status==="已恢复"?"原业务状态已核实":"原异常未再次出现，需核对"],description:status==="已恢复"?"原业务记录已提供恢复证据；未自动执行修复。":"原异常未再次出现，但缺少明确恢复证据，不能认定恢复。"},lastChanged});
+ }
+ const next=[...past.values()].sort((a,b)=>b.lastChanged.localeCompare(a.lastChanged)).slice(0,200);
+ try{const serialized=JSON.stringify(next);if(sessionStorage.getItem(recoveryKey)!==serialized)sessionStorage.setItem(recoveryKey,serialized)}catch{}
+ const all=[...rows.filter(r=>r.section!=="recovery"),...next.map(x=>({...x.row,description:x.row.description+" 首次观察："+x.firstSeen+"；状态变更："+x.lastChanged}))];
+ const locations=new Map<string,string>();
+ for(const p of projects)if(idSafe(p.id))locations.set("projects:"+p.id,"/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id));
+ for(const t of tasks)if(idSafe(t.id)){
+  const path="/workbench/ai/tasks?preview=1&taskId="+encodeURIComponent(t.id);
+  locations.set("tasks:"+t.id,path);locations.set("recovery:task:"+t.id,path);
+ }
+ for(const source of sources){
+  const route=resolveProjectOperation({sourceKind:source.kind,sourceId:source.id,sourceStoreId:source.storeId},sources);
+  if(route.mode!=="business"||!route.path)continue;
+  const path=route.path+(route.path.includes("preview=1")?"":(route.path.includes("?")?"&":"?")+"preview=1");
+  if(source.kind==="listing")locations.set("listing:"+source.id,path);
+  if(source.kind==="order")locations.set("orders:"+source.id,path);
+  if(source.kind==="inventory"||source.kind==="podPrint")locations.set("recovery:"+source.id,path);
+ }
+ for(const store of readDemoStoreBindings(org))if(idSafe(store.id)&&!store.archived){
+  const path="/workbench/stores?preview=1&storeId="+encodeURIComponent(store.id);
+  locations.set("shops:"+store.id,path);locations.set("recovery:store:"+store.id,path);
+ }
+ return {snapshot:{schema:1,organizationId:org,memberId:member,rows:all.map(r=>({...r,locatable:locations.has(r.id)&&r.status!=="已恢复"}))},locations};
+
 }
 /** Source readers use the established scoped workspace. Export only opaque IDs and derived status. */
-export function useAdminOperationsProjection(org:string,member:string,pathname:string){
+export function useAdminOperationsProjection(org:string,member:string,pathname:string,navigate:(path:string)=>void){
+ const navigateRef=useRef(navigate);navigateRef.current=navigate;
  useEffect(()=>{
   if(org!=="SM-ENT-000001"||member!=="admin")return;
+  if(!documentSessionId)documentSessionId=crypto.randomUUID();
+  const sessionId=documentSessionId;
   let timer:number|undefined;
+  const handled=new Set<string>();
   const refresh=()=>{
    timer=undefined;
    try{
-    const snapshot=readAdminOperationsProjection(org,member);
-    if(!snapshot)return;
-    const payload=JSON.stringify(snapshot),prior=JSON.parse(localStorage.getItem(ADMIN_OPERATIONS_KEY)||"null");
-    if(prior?.payload===payload)return;
-    localStorage.setItem(ADMIN_OPERATIONS_KEY,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
+    const current=readAdminOperationsProjection(org,member);
+    if(!current)return;
+    const payload=JSON.stringify(current.snapshot),prior=JSON.parse(localStorage.getItem(ADMIN_OPERATIONS_KEY)||"null");
+    if(prior?.payload===payload&&prior.sessionId===sessionId)return;
+    localStorage.setItem(ADMIN_OPERATIONS_KEY,JSON.stringify({updatedAt:new Date().toISOString(),sessionId,payload}));
    }catch{/* monitoring cannot interrupt original execution */}
   };
   const schedule=()=>{if(timer===undefined)timer=window.setTimeout(refresh,100)};
   const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT,showcaseToolsChanged,showcaseAgentStateChanged,ecologyOrdersChanged])];
   for(const event of events)window.addEventListener(event,schedule);
+  const channel=typeof BroadcastChannel==="function"?new BroadcastChannel(CHANNEL):null;
+  if(channel)channel.onmessage=({data})=>{
+   if(data?.kind!=="locate"||data.sessionId!==sessionId||data.organizationId!==org||data.memberId!==member||!idSafe(data.requestId)||typeof data.rowId!=="string"||data.rowId.length>220||handled.has(data.requestId))return;
+   if(handled.size>=200)handled.clear();handled.add(data.requestId);
+   const reply=(ok:boolean)=>channel.postMessage({kind:"located",requestId:data.requestId,sessionId,ok});
+   try{
+    const envelope=JSON.parse(localStorage.getItem(ADMIN_OPERATIONS_KEY)||"null");
+    if(envelope?.sessionId!==sessionId){reply(false);return}
+    const current=readAdminOperationsProjection(org,member),row=current?.snapshot.rows.find(r=>r.id===data.rowId),path=current?.locations.get(data.rowId);
+    if(!row?.locatable||!path){reply(false);return}
+    navigateRef.current(path);reply(true);
+   }catch{reply(false)}
+  };
   schedule();const clock=window.setInterval(schedule,60000);
-  return()=>{if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);for(const event of events)window.removeEventListener(event,schedule)};
+  return()=>{channel?.close();if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);for(const event of events)window.removeEventListener(event,schedule)};
  },[org,member,pathname]);
 }
