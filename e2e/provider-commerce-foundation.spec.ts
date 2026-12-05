@@ -63,9 +63,9 @@ test("ecology service access requires approval independently of preferred suppli
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await nav.getByRole("link",{name:"我的供应",exact:true}).click();
  const root=page.locator("[data-my-supply]");
- await expect(root.getByRole("heading",{name:"我的供应"})).toBeVisible();
+ await expect(root.getByRole("heading",{name:/硕米优选|生态服务/})).toBeVisible();
  if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
- await root.getByRole("button",{name:"上线服务",exact:true}).click();
+ await root.getByRole("button",{name:"服务管理",exact:true}).click();
  await expect(root.getByText("供应验收海外仓",{exact:true})).toBeVisible();
  await expect(root.getByText("¥ 980 / 次",{exact:true})).toBeVisible();
  await expect(root.getByText("待平台核价",{exact:true})).toBeVisible();
@@ -150,7 +150,7 @@ test("ecology service access requires approval independently of preferred suppli
   await after.getByLabel("售后原因").fill("服务未满足约定");
   await after.getByRole("button",{name:"提交售后申请"}).click();
   await expect(after).toContainText("待供货商处理");
-  await workspace.getByRole("button",{name:"售后订单",exact:true}).click();
+  await workspace.getByRole("button",{name:"售后管理",exact:true}).click();
   const afterRow=workspace.getByRole("row").filter({hasText:orderId});
   await expect(afterRow).toContainText("待供货商处理");
   await afterRow.getByRole("button",{name:"去处理"}).click();
@@ -183,13 +183,13 @@ test("ecology service access requires approval independently of preferred suppli
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await nav.getByRole("link",{name:"我的供应",exact:true}).click();
  if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
- await root.getByRole("button",{name:"上线服务",exact:true}).click();
+ await root.getByRole("button",{name:"服务管理",exact:true}).click();
  await expect(root.getByText("¥ 980 / 次",{exact:true})).toBeVisible();
  await expect(root.getByText("已上线",{exact:true})).toBeVisible();
  await page.reload();
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  if(await root.getByRole("button",{name:"硕米生态服务商",exact:true}).count())await root.getByRole("button",{name:"硕米生态服务商",exact:true}).click();
- await root.getByRole("button",{name:"结算记录",exact:true}).click();
+ await root.getByRole("button",{name:"结算管理",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
  await expect(root.getByText("¥-60.00",{exact:true})).toBeVisible();
 });
@@ -367,11 +367,11 @@ test("physical procurement browser: pending shipment hold, rejection, return log
   await supplier.goto(base+"/store-purchases"); // initialize this tab's store scope
   await supplier.goto(base+"/my-supply");
   const supply=supplier.locator("[data-my-supply]");
-  await expect(supply.getByRole("heading",{name:"我的供应"})).toBeVisible();
+  await expect(supply.getByRole("heading",{name:/硕米优选|生态服务/})).toBeVisible();
   const hold=supply.getByRole("row").filter({hasText:ids[0]});
   await expect(hold).toContainText("售后暂停");
   await expect(hold.getByRole("button",{name:"去发货"})).toHaveCount(0);
-  await supply.getByRole("button",{name:"售后订单",exact:true}).click();
+  await supply.getByRole("button",{name:"售后管理",exact:true}).click();
   await supply.getByRole("row").filter({hasText:ids[0]}).getByRole("button",{name:"去处理"}).click();
   let seller=supply.getByRole("region",{name:"供货售后处理"});
   await seller.getByLabel("处理说明").fill("验收争议转平台");
@@ -383,7 +383,7 @@ test("physical procurement browser: pending shipment hold, rejection, return log
   await admin.locator("#afterNote").fill("演示驳回以验证发货恢复");
   await admin.getByRole("button",{name:"驳回",exact:true}).click();
   await expect(buyer).toContainText("已驳回");
-  await supply.getByRole("button",{name:"供货订单",exact:true}).click();
+  await supply.getByRole("button",{name:"订单管理",exact:true}).click();
   await expect(supply.getByRole("row").filter({hasText:ids[0]}).getByRole("button",{name:"去发货"})).toBeVisible();
   await historyDialog.getByRole("button",{name:"关闭",exact:true}).click();
   await buyerDialog.getByRole("button",{name:"关闭",exact:true}).last().click();
@@ -404,7 +404,7 @@ test("physical procurement browser: pending shipment hold, rejection, return log
   await expect(form).not.toBeVisible();
   await buyerDialog.getByRole("button",{name:"查看售后",exact:true}).click();
   await expect(buyer).toContainText("待供货商处理");
-  await supply.getByRole("button",{name:"售后订单",exact:true}).click();
+  await supply.getByRole("button",{name:"售后管理",exact:true}).click();
   await supply.getByRole("row").filter({hasText:ids[1]}).getByRole("button",{name:"去处理"}).click();
   seller=supply.getByRole("region",{name:"供货售后处理"});
   await seller.getByLabel("处理说明").fill("同意退货");

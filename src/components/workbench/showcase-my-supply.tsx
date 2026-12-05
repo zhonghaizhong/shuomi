@@ -4,7 +4,7 @@ import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {useDemoSettlement} from "./provider-demo-settlement";
 import {useDemoAftercare,aftercareLabel,sameSource,readAftercareOrder,caseOpen,refundableCents,type SourceRef} from "./provider-demo-aftercare";
 import {PayoutConfigurator} from "./account/showcase-payout-configurator";
-import {Package,Truck,Clock3,Wallet,ClipboardCheck,Settings,ZoomIn,LockKeyhole} from "lucide-react";
+import {Package,Truck,Clock3,ClipboardCheck,Settings,ZoomIn,LockKeyhole} from "lucide-react";
 import {readPreferredApplications,preferredApplicationChanged} from "./preferred-application-store";
 import {readApprovedEcologyProvider,readProviderDemoRequests,advanceProviderDemoRequest,ecologyProviderChanged,ecologyRequestChanged} from "./showcase-ecology-services";
 import {makeDemoProviderQuote,preferredDemoQuotes,projectDemoProviderQuotes,readDemoProviderSale,providerPricingChanged} from "./provider-demo-pricing";
