@@ -782,3 +782,24 @@ test("platform status cards are independent of unchanged fulfillment dropdown",a
  await cards.getByRole("button",{name:/售后中/}).click();
  await expect(row).toBeVisible();
 });
+
+
+test("existing apparel demo account opens the ecology provider once with approved service and linked pricing",async({page})=>{
+ const base="/shuomi/#/workbench";
+ await page.goto(base+"/store-orders");
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01")||"[]").some((r:{id:string})=>r.id==="SIM-APPAREL-ORDER-01-002"))).toBe(true);
+ await page.goto(base+"/my-supply/ecology");
+ const root=page.locator("[data-my-supply]");
+ const service=root.getByRole("row").filter({hasText:"SHEIN 店铺运营诊断"});
+ await expect(service).toHaveCount(1);
+ await expect(service).toContainText("¥ 300 / 次");
+ await expect(service).toContainText("已上线");
+ const key="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin";
+ const before=await page.evaluate(k=>localStorage.getItem(k),key);
+ await page.reload();
+ await expect(service).toHaveCount(1);
+ expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe(before);
+ await page.goto(base+"/services/market");
+ await expect(page.getByRole("heading",{name:"SHEIN 店铺运营诊断",exact:true})).toBeVisible();
+ await expect(page.getByText("服务价：¥360.00 / 次",{exact:true})).toBeVisible();
+});

@@ -6,7 +6,7 @@ import {useDemoAftercare,aftercareLabel,sameSource,readAftercareOrder,caseOpen,r
 import {PayoutConfigurator} from "./account/showcase-payout-configurator";
 import {Package,Truck,Clock3,ClipboardCheck,Settings,ZoomIn,LockKeyhole} from "lucide-react";
 import {readPreferredApplications,preferredApplicationChanged} from "./preferred-application-store";
-import {readApprovedEcologyProvider,readProviderDemoRequests,advanceProviderDemoRequest,ecologyProviderChanged,ecologyRequestChanged} from "./showcase-ecology-services";
+import {readApprovedEcologyProvider,readProviderDemoRequests,advanceProviderDemoRequest,ecologyProviderChanged,ecologyRequestChanged,seedExistingApparelEcologyDemo} from "./showcase-ecology-services";
 import {makeDemoProviderQuote,preferredDemoQuotes,projectDemoProviderQuotes,readDemoProviderSale,providerPricingChanged} from "./provider-demo-pricing";
 import {readProviderPurchases,shipProviderPurchase,confirmProviderPurchaseServices} from "./provider-demo-purchases";
 import {purchaseStatusOf,purchaseServiceLabels} from "./showcase-procurement-model";
@@ -48,6 +48,8 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  const data=useMySupply({organizationId,memberId});
  const hasPreferred=data.preferred.length>0||data.purchases.length>0,hasEcology=!!data.ecology;
  const role=pathname===mySupplyEcologyPath?"ecology":pathname===mySupplyPreferredPath?"preferred":hasPreferred||!hasEcology?"preferred":"ecology";
+ const eligibleForEcologyDemo=data.purchases.some(r=>r.providerPurchase?.applicationId==="APPAREL-DEMO-CATALOG:DEMO-SUP-A"&&["SMYX-DEMO-001","SMYX-DEMO-002"].includes(r.providerPurchase.productId));
+ useEffect(()=>{if(role==="ecology"&&eligibleForEcologyDemo&&!hasEcology)void seedExistingApparelEcologyDemo(organizationId,memberId).catch(()=>{});},[role,eligibleForEcologyDemo,hasEcology,organizationId,memberId]);
  const [tab,setTab]=useState<"orders"|"items"|"aftercare"|"settlements">(pathname===mySupplyPath?"orders":"items");
  const [search,setSearch]=useState("");
  const [detail,setDetail]=useState<string|null>(null);
