@@ -30,7 +30,7 @@ export default async function AdminConsole({searchParams}:{searchParams:Promise<
   }catch{notice="来源不可用，未返回可核验数据。"}
  }else if(!review)notice=params.section===undefined?"当前仅有基础访问权限，尚未配置可查看的业务模块。":"该模块不存在或未获得查看授权。";
  return <main className="mx-auto max-w-[1740px] px-6 py-8">
-  <header className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-semibold">硕米正式管理后台</h1><p className="mt-1 text-sm text-muted-foreground">正式服务来源 · 按授权开放业务管理模块</p></div><a className="rounded-md border border-border bg-card px-4 py-2 text-sm" href={selected?"/admin-console?section="+selected.id:"/admin-console"}>刷新数据</a></header>
+  <header className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-semibold">硕米正式管理后台</h1><p className="mt-1 text-sm text-muted-foreground">正式服务来源 · 按授权开放业务管理模块</p></div>{!review&&<a className="rounded-md border border-border bg-card px-4 py-2 text-sm" href={selected?"/admin-console?section="+selected.id:"/admin-console"}>刷新数据</a>}</header>
   <nav aria-label="管理后台模块" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">{sections.map(s=><a key={s.id} href={"/admin-console?section="+s.id} aria-current={selected?.id===s.id?"page":undefined} className={selected?.id===s.id?"rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground":"rounded-md border border-border bg-card px-4 py-2 text-sm"}>{s.label}</a>)}</nav>
   {read&&<p className="mb-4 text-sm text-muted-foreground">{read.id==="finance"||read.id==="audit"?"范围：当前验证的平台组织自身，不包含其他企业。":read.id==="operations"?"范围：原领域服务返回的授权平台汇总。":"范围：已实现的服务端授权边界。"}</p>}
   {notice&&<p role="status" className="rounded-lg border border-border bg-card p-5 text-sm">{notice}</p>}
