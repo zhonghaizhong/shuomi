@@ -4,8 +4,7 @@ import {useEffect,useMemo,useState,useRef} from "react";
 import {useRouter} from "next/navigation";
 import {PackageSearch,Search,ShieldCheck,CheckCircle2} from "lucide-react";
 import {makeDemoProviderQuote,readDemoProviderSale,readDemoDeliveryTerms,readDemoProviderPrice,providerPricingChanged} from "./provider-demo-pricing";
-import {readOwnProducts} from "./showcase-own-product-data";
-import {preferredApplicationChanged,readDemoSelectedCatalog} from "./preferred-application-store";
+import {preferredApplicationChanged,readDemoSelectedCatalog,preferredApprovedImages,preferredApprovedSku,preferredApprovedSkuId} from "./preferred-application-store";
 import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readDemoCollectionBatches,addSelectedCatalogProducts,type DemoCollectedProduct,type DemoCollectionBatch} from "./showcase-collection-batches";
 import {QrCode} from "lucide-react";
@@ -137,23 +136,21 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
  // Shared fixtures are explicitly seeded into the demo, never claimed as
  // audited suppliers. Actual approvals remain in the owner's own session only.
  const items=useMemo(()=>{
-  const source=readOwnProducts(organizationId,memberId);
   const own:SelectedCatalogProduct[]=owned.map((row,index)=>{
-   const original=source.find(p=>p.id===row.product.sourceProductId);
    const offers=Object.entries(row.supply.skuPrices??{}).filter(([key])=>key.startsWith(row.product.sourceProductId+":"));
    const skus=offers.map(([key,offer])=>{
-    const sku=original?.skus.find(s=>key===row.product.sourceProductId+":"+String(s.id));
+    const sku=preferredApprovedSku(row.product,key);
     const q=makeDemoProviderQuote(organizationId,memberId,"preferred",row.applicationId,key,offer.price,row.supply.currency);
     const sale=readDemoProviderSale(q),delivery=readDemoDeliveryTerms(q);
     const stock=Number(offer.quantity),moq=Number(offer.moq||row.supply.moq);
-    return {id:sku?.skuCode||key,label:sku?.skuCode||sku?.name||key,color:"待完善",size:"待完善",stock:Number.isSafeInteger(stock)&&stock>=0?stock:0,moq:Number.isSafeInteger(moq)&&moq>0?moq:undefined,price:sale?sale.totalCents/100:0,images:sku?.images??[],...(delivery?{warehouseCountry:delivery.warehouseCountry,serviceFees:{inspection:delivery.inspectionCents/100,packing:delivery.packingCents/100,labeling:delivery.labelingCents/100,currency:"CNY",demo:true},shippingQuotes:[{country:delivery.country,freight:delivery.freightCents/100,currency:"CNY",method:delivery.method,transitDays:delivery.transitDays,demo:true}]}:{})};
+    return {id:preferredApprovedSkuId(row.product,key),label:sku?.skuCode||sku?.name||key,color:"待完善",size:"待完善",stock:Number.isSafeInteger(stock)&&stock>=0?stock:0,moq:Number.isSafeInteger(moq)&&moq>0?moq:undefined,price:sale?sale.totalCents/100:0,images:sku?.images??[],...(delivery?{warehouseCountry:delivery.warehouseCountry,serviceFees:{inspection:delivery.inspectionCents/100,packing:delivery.packingCents/100,labeling:delivery.labelingCents/100,currency:"CNY",demo:true},shippingQuotes:[{country:delivery.country,freight:delivery.freightCents/100,currency:"CNY",method:delivery.method,transitDays:delivery.transitDays,demo:true}]}:{})};
    });
    const ready=skus.length>0&&skus.every(s=>s.price>0);
    return {id:"OWN-DEMO-"+row.product.sourceProductId,name:row.product.name,category:"其他",description:row.product.description,
     supplierId:"CURRENT-DEMO-"+organizationId,supplierName:"本账号已审核供货商（演示）",
     price:ready?Math.min(...skus.map(s=>s.price)):0,moq:Number(row.supply.moq)||1,stock:Number(row.supply.stock)||0,
     dispatch:row.supply.dispatch,origin:row.supply.origin,returns:row.supply.returns,supplyType:row.supply.supplyKind??"待确认",dropship:row.supply.dropship,warehouseCountry:skus.every(s=>s.warehouseCountry===skus[0]?.warehouseCountry)?skus[0]?.warehouseCountry||"":"",shipToCountries:[...new Set(skus.flatMap(s=>s.shippingQuotes?.map(d=>d.country)??[]))],
-    quotationCurrency:"CNY",version:row.product.versionName,approved:"演示审核通过",images:[],
+    quotationCurrency:"CNY",version:row.product.versionName,approved:"演示审核通过",images:preferredApprovedImages(row.product),
     skus:skus.length?skus.map(s=>({...s,price:ready?s.price:0})):[{id:row.product.sku||"OWN-"+index,label:row.product.sku||"原始SKU",color:"待完善",size:"待完善",stock:Number(row.supply.stock)||0,price:0}]};
   });
   return [...selectedCatalogFixtures,...own];
@@ -222,8 +219,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
   if(current.id.startsWith("OWN-DEMO-")){
    const productId=current.id.slice("OWN-DEMO-".length);
    const source=readDemoSelectedCatalog(organizationId,memberId).find(r=>r.product.sourceProductId===productId);
-   const original=readOwnProducts(organizationId,memberId).find(p=>p.id===productId);
-   const offer=source&&Object.entries(source.supply.skuPrices??{}).find(([key])=>key.startsWith(productId+":")&&(key===selectedSku.id||original?.skus.some(s=>s.skuCode===selectedSku.id&&key===productId+":"+String(s.id))));
+   const offer=source&&Object.entries(source.supply.skuPrices??{}).find(([key])=>key.startsWith(productId+":")&&(key===selectedSku.id||preferredApprovedSkuId(source.product,key)===selectedSku.id));
    if(!source||!offer)throw Error("原供货报价不存在，请重新核对");
    const q=makeDemoProviderQuote(organizationId,memberId,"preferred",source.applicationId,offer[0],offer[1].price,source.supply.currency);
    const unit=readDemoProviderPrice(q),delivery=readDemoDeliveryTerms(q);

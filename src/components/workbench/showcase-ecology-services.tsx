@@ -1,6 +1,6 @@
 "use client";
-import {submitDemoReview,useDemoReview,simulateDemoReviewDecision,readDemoReview} from "./admin-demo-review";
-import {makeDemoProviderQuote,readDemoProviderSale,readDemoProviderPrice,providerPricingChanged} from "./provider-demo-pricing";
+import {submitDemoReview,useDemoReview,simulateDemoReviewDecision,readDemoReview,readDemoReviewHistory,withDemoReviewLock,type DemoReview} from "./admin-demo-review";
+import {makeDemoProviderQuote,readDemoProviderSale,readDemoProviderPrice,providerPricingChanged,providerQuotePrefix} from "./provider-demo-pricing";
 import type {CommerceOrder} from "@/lib/workbench/provider-commerce";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {useAdminDemoReleases,type AdminDemoRelease} from "./admin-demo-catalog";
@@ -65,6 +65,35 @@ export function readApprovedEcologyProvider(org:string,member:string){
  if(!row||row.status!=="已入驻"||!row.subjectVerified||!row.agreementAt||!row.offer||!row.bridgeReviewId||
  readDemoReview("providerReview",org,member,row.bridgeReviewId)?.status!=="已通过")return null;
  return {id:row.id,name:row.offer.name,price:row.offer.price,description:row.offer.description,duration:row.offer.duration,applicationId:row.bridgeReviewId,quoteItemId:row.id+":"+(row.offerRevision||"legacy")};
+}
+/** Seed exactly one explicitly simulated approved provider for the existing apparel-demo account.
+ * Caller checks paid apparel lineage; do not overwrite any existing onboarding application,
+ * provider offer, pricing decision, orders or real credentials. This is not production approval.
+ */
+export async function seedExistingApparelEcologyDemo(org:string,member:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined"||!navigator.locks?.request)return false;
+ return withDemoReviewLock(()=>{
+  const joinKey=scopeKey(ECO_JOIN_KEY,org,member),applicationId="DEMO-APPAREL-ECOLOGY-20261205",id="JOIN-DEMO-APPAREL-ECOLOGY",revision="DEMO-V1";
+  if(localStorage.getItem(joinKey)!==null||readScopedJoin(org,member)||readDemoReviewHistory("providerReview",org,member).length)return false;
+  const reviewKey="shuomi:admin-review-demo-v1:providerReview:"+encodeURIComponent(applicationId);
+  const now="2026-12-05T00:00:00.000Z";
+  const offer={name:"SHEIN 店铺运营诊断",price:"¥ 300 / 次",duration:"3 天",description:"基于店铺经营数据提供运营问题诊断、商品优化建议及改进清单；仅演示服务。"};
+  const quote=makeDemoProviderQuote(org,member,"ecology",applicationId,id+":"+revision,offer.price);
+  if(!quote)return false;
+  const quoteKey=providerQuotePrefix+quote.id,decisionKey="shuomi:provider-pricing-demo-v1:decision:"+quote.id;
+  if([reviewKey,quoteKey,decisionKey].some(k=>localStorage.getItem(k)!==null))return false;
+  const review:DemoReview={schema:1,section:"providerReview",id:applicationId,organizationId:org,memberId:member,status:"已通过",createdAt:now,updatedAt:now,reviewNote:"既有服装供货账号的生态服务入驻演示；主体与服务模拟审核通过，非正式认证。"};
+  const record:JoinRecord={id,bridgeReviewId:applicationId,status:"已入驻",company:"当前管理员演示企业",contact:"仅演示，不提供真实联系方式",category:"店铺服务",region:"美国站",description:"跨境电商运营诊断演示",subjectType:"企业",subjectVerified:true,documents:[],reviewNote:review.reviewNote,agreementAt:now,offerRevision:revision,offer};
+  const decision={schema:1,quoteId:quote.id,supplierUnitCents:quote.supplierUnitCents,currency:"CNY",rule:{id:"DEMO-APPAREL-ECOLOGY-MARKUP",version:"DEMO-V1",mode:"percent",basisPoints:2000,fixedCents:0,fixedBasis:"unit"},customerCents:36000};
+  const inserted:string[]=[];
+  try{
+   for(const [key,value] of [[reviewKey,review],[quoteKey,quote],[decisionKey,decision],[joinKey,record]] as const){localStorage.setItem(key,JSON.stringify(value));inserted.push(key)}
+   if(!readApprovedEcologyProvider(org,member)||readDemoProviderPrice(quote)?.customerCents!==36000)throw Error("演示服务审核或核价不一致");
+  }catch{for(const key of inserted)localStorage.removeItem(key);return false}
+  window.dispatchEvent(new Event("shuomi:admin-review-demo-changed"));
+  window.dispatchEvent(new Event(providerPricingChanged));window.dispatchEvent(new Event(ecologyProviderChanged));
+  return true;
+ });
 }
 // One scoped source record, with a serialized write for payment and fulfillment.
 // Browser-local demonstration only. No production buyer/provider authorization.
