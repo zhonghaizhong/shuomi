@@ -8,6 +8,7 @@ vi.mock("@/app/api/admin/finance/summary/route",()=>({GET:m.finance}));
 vi.mock("@/app/api/admin/audit/summary/route",()=>({GET:m.audit}));
 vi.mock("@/app/api/admin/security/route",()=>({GET:m.security}));
 vi.mock("@/components/admin-console/review-workspace",()=>({ReviewWorkspace:({mode}:{mode:string})=><div>review workspace {mode}</div>}));
+vi.mock("@/components/admin-console/ecology-aftersale",()=>({EcologyAfterSale:()=> <div>aftersale workspace</div>}));
 import AdminConsole from "./page";
 import {normalizeReturnTo} from "@/lib/server/login-entry";
 const page=async(section?:string)=>renderToStaticMarkup(await AdminConsole({searchParams:Promise.resolve({section})}));
@@ -35,4 +36,9 @@ describe("protected formal management page",()=>{
   expect(normalizeReturnTo("/admin-console?section=finance")).toBe("/admin-console?section=finance");
   expect(normalizeReturnTo("/admin-console/extra")).toBe("/");
  });
+});
+
+it("grants ecology aftersale separately from application review and finance summary",async()=>{
+ m.auth.mockResolvedValueOnce({actor:{userId:"actor-fixture",permissions:["admin.access.read","admin.ecology.aftersale.read"]},token:"secret-fixture"});
+ const html=await page("aftersale");expect(html).toContain("生态服务售后与资金");expect(html).toContain("aftersale workspace");expect(html).not.toContain("生态服务商审核");expect(html).not.toContain("secret-fixture");
 });

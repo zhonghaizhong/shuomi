@@ -1,8 +1,8 @@
 /** Deny-by-default policy for the first production admin access endpoint.
  * Explicit deployment configuration is required; browser demo identity is never accepted.
  */
-export type AdminAccessConfig={platformTenantId:string;projectId:string;allowedUserIds:ReadonlySet<string>;securityReaderIds?:ReadonlySet<string>;operationsReaderIds?:ReadonlySet<string>;supplyReviewerIds?:ReadonlySet<string>;ecologyReviewerIds?:ReadonlySet<string>;publisherIds?:ReadonlySet<string>;financeReaderIds?:ReadonlySet<string>;auditReaderIds?:ReadonlySet<string>;receiptReaderIds?:ReadonlySet<string>};
-export type AdminPermission="admin.access.read"|"admin.security.read"|"admin.operations.read"|"admin.supply.review"|"admin.ecology.review"|"admin.supply.publish"|"admin.finance.read"|"admin.audit.read"|"admin.supply.receipt.read";
+export type AdminAccessConfig={platformTenantId:string;projectId:string;allowedUserIds:ReadonlySet<string>;securityReaderIds?:ReadonlySet<string>;operationsReaderIds?:ReadonlySet<string>;supplyReviewerIds?:ReadonlySet<string>;ecologyReviewerIds?:ReadonlySet<string>;publisherIds?:ReadonlySet<string>;financeReaderIds?:ReadonlySet<string>;auditReaderIds?:ReadonlySet<string>;receiptReaderIds?:ReadonlySet<string>;afterSaleReaderIds?:ReadonlySet<string>};
+export type AdminPermission="admin.access.read"|"admin.security.read"|"admin.operations.read"|"admin.supply.review"|"admin.ecology.review"|"admin.supply.publish"|"admin.finance.read"|"admin.audit.read"|"admin.supply.receipt.read"|"admin.ecology.aftersale.read";
 export type AdminActor={tenantId:string;userId:string;permissions:readonly AdminPermission[]};
 export function hasAdminPermission(actor:AdminActor,permission:AdminPermission){return actor.permissions.includes(permission)}
 const canonical=(value:unknown)=>typeof value==="string"&&value.length>0&&value.length<=200&&value.trim()===value&&!/[\x00-\x1f\x7f]/.test(value)?value:null;
@@ -18,9 +18,9 @@ export function readAdminAccessConfig(env:Record<string,string|undefined>):Admin
  const ecologyReviewerIds=new Set((env.SHUOMI_ADMIN_ECOLOGY_REVIEWER_IDS??"").split(",").map(s=>s.trim()).filter(Boolean));
  if([...supplyReviewerIds,...ecologyReviewerIds].some(id=>!canonical(id)||!allowedUserIds.has(id)))return null;
  const readSet=(key:string)=>new Set((env[key]??"").split(",").map(s=>s.trim()).filter(Boolean));
- const publisherIds=readSet("SHUOMI_ADMIN_SUPPLY_PUBLISHER_IDS"),financeReaderIds=readSet("SHUOMI_ADMIN_FINANCE_READER_IDS"),auditReaderIds=readSet("SHUOMI_ADMIN_AUDIT_READER_IDS"),receiptReaderIds=readSet("SHUOMI_ADMIN_SUPPLY_RECEIPT_READER_IDS");
- if([...publisherIds,...financeReaderIds,...auditReaderIds,...receiptReaderIds].some(id=>!canonical(id)||!allowedUserIds.has(id)))return null;
- return {platformTenantId,projectId,allowedUserIds,securityReaderIds,operationsReaderIds,supplyReviewerIds,ecologyReviewerIds,publisherIds,financeReaderIds,auditReaderIds,receiptReaderIds};
+ const publisherIds=readSet("SHUOMI_ADMIN_SUPPLY_PUBLISHER_IDS"),financeReaderIds=readSet("SHUOMI_ADMIN_FINANCE_READER_IDS"),auditReaderIds=readSet("SHUOMI_ADMIN_AUDIT_READER_IDS"),receiptReaderIds=readSet("SHUOMI_ADMIN_SUPPLY_RECEIPT_READER_IDS"),afterSaleReaderIds=readSet("SHUOMI_ADMIN_ECOLOGY_AFTERSALE_READER_IDS");
+ if([...publisherIds,...financeReaderIds,...auditReaderIds,...receiptReaderIds,...afterSaleReaderIds].some(id=>!canonical(id)||!allowedUserIds.has(id)))return null;
+ return {platformTenantId,projectId,allowedUserIds,securityReaderIds,operationsReaderIds,supplyReviewerIds,ecologyReviewerIds,publisherIds,financeReaderIds,auditReaderIds,receiptReaderIds,afterSaleReaderIds};
 }
 /** Only fresh introspection claims for the explicitly configured project qualify.
  * Never infer platform authority from generic roles, tenant admin or client headers.
@@ -46,5 +46,6 @@ export function resolveAdminActor(claims:unknown,sessionIdentity:{tenantId?:stri
  if(config.financeReaderIds?.has(userId))permissions.push("admin.finance.read");
  if(config.auditReaderIds?.has(userId))permissions.push("admin.audit.read");
  if(config.receiptReaderIds?.has(userId))permissions.push("admin.supply.receipt.read");
+ if(config.afterSaleReaderIds?.has(userId))permissions.push("admin.ecology.aftersale.read");
  return {tenantId,userId,permissions};
 }

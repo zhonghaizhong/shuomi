@@ -12,6 +12,7 @@ vi.mock("@/lib/server/workbench-proxy",()=>({WORKBENCH_COOKIE_NAME:"shuomi_effec
 import {GET as finance} from "@/app/api/admin/finance/summary/route";
 import {GET as audit} from "@/app/api/admin/audit/summary/route";
 import {GET as receipt} from "@/app/api/admin/receipts/supply/route";
+import {readAdminEcologyAfterSale} from "@/lib/server/admin-ecology-aftersale";
 import {readAdminReviewDetail} from "@/lib/server/admin-review-detail";
 import {readAdminReviewQueue} from "@/lib/server/admin-review-queue";
 const actor={tenantId:"platform",userId:"actor"},key="22222222-2222-4222-8222-222222222222",recordId="11111111-1111-4111-8111-111111111111",operationId="33333333-3333-4333-8333-333333333333",now="2026-12-05T00:00:00Z";
@@ -120,5 +121,28 @@ describe("formal review detail and attachments",()=>{
  it("fails closed when ecology application is no longer on the original page",async()=>{
   m.eco.mockReset().mockResolvedValueOnce(Response.json({applications:[],total:"0"}));
   expect((await readAdminReviewDetail(request("&page=2"),"ecology")).status).toBe(409);expect(m.guard).toHaveBeenCalledWith("admin.ecology.review");
+ });
+});
+
+describe("formal ecology aftersale read boundary",()=>{
+ const request=(suffix="",user="actor")=>new Request("https://app.example.invalid/api/admin/aftersale/ecology?"+suffix,{headers:{"X-Expected-User-ID":user}});
+ const service={id:recordId,listingId:key,listingVersion:"1",title:"Fixture",category:"STORE_OPENING",description:"PRIVATE-DESCRIPTION",fileIds:[],state:"ACCEPTED",version:"2",orderId:operationId,acceptedDeliveryVersion:"1",financialHold:false,financialState:"paid",financialReason:"",createdAt:now,updatedAt:now,side:"",refund:{version:"1",amountMinor:"9007199254740993",reason:"fixture",buyerConfirmed:true,providerConfirmed:true,state:"APPROVED"}};
+ const financial={grossMinor:"9007199254740993",refundedMinor:"1",chargedBackMinor:"0",platformMinor:"2",providerMinor:"3",sharedMinor:"0",returnedMinor:"0",releasedMinor:"0",channelFeeMinor:"0",channelFeeObserved:false,reconciliationReason:""};
+ beforeEach(()=>m.eco.mockReset());
+ it("denies absent grants and stale identity before dispatch",async()=>{
+  m.guard.mockResolvedValueOnce({response:Response.json({error:"denied"},{status:403})});expect((await readAdminEcologyAfterSale(request(),"list")).status).toBe(403);
+  expect((await readAdminEcologyAfterSale(request("","other"),"list")).status).toBe(409);expect(m.eco).not.toHaveBeenCalled();
+ });
+ it("reads only original service and refund fields without floating point conversion",async()=>{
+  m.eco.mockResolvedValueOnce(Response.json({requests:[service],total:"1"}));const result=await readAdminEcologyAfterSale(request("view=requests"),"list");expect(result.status).toBe(200);expect(m.guard).toHaveBeenCalledWith("admin.ecology.aftersale.read");const body=await result.json();expect(body.items[0].refund.amountMinor).toBe("9007199254740993");expect(JSON.stringify(body)).not.toContain("PRIVATE-DESCRIPTION");
+ });
+ it("requires matching original page record and version before financial lookup",async()=>{
+  m.eco.mockResolvedValueOnce(Response.json({requests:[service],total:"1"}));expect((await readAdminEcologyAfterSale(request("id="+recordId+"&version=3"),"financial")).status).toBe(409);expect(m.eco).toHaveBeenCalledTimes(1);
+ });
+ it("returns exact channel amounts with unobserved fee distinguished",async()=>{
+  m.eco.mockResolvedValueOnce(Response.json({requests:[service],total:"1"})).mockResolvedValueOnce(Response.json(financial));const res=await readAdminEcologyAfterSale(request("id="+recordId+"&version=2"),"financial");expect(res.status).toBe(200);expect((await res.json()).financial).toMatchObject({grossMinor:"9007199254740993",channelFeeObserved:false});expect(m.eco.mock.calls.every(c=>c[0].method==="GET")).toBe(true);
+ });
+ it("rejects arbitrary scope and fails closed on missing source",async()=>{
+  expect((await readAdminEcologyAfterSale(request("tenant=other"),"list")).status).toBe(400);m.eco.mockResolvedValueOnce(Response.json({total:"0"}));expect((await readAdminEcologyAfterSale(request(),"list")).status).toBe(503);
  });
 });
