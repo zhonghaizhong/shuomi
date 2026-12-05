@@ -404,7 +404,7 @@ function PlanDetail({ pathname, active, setActive, query, setQuery, submit, filt
       <strong className={styles.planEntitlementValue}>{availableStorage.toFixed(2)} GiB</strong>
       <div className={styles.planEntitlementStorageDetails}>
         <div><span>免费容量</span><strong>{organizationAdmin?"5.00 GiB":"企业共享，不直接归属个人"}</strong></div>
-        <div><span>扩容容量</span><strong>{((organizationId==="SM-ENT-000001"?3:0)+extraFor("企业存储")).toFixed(2)} GiB</strong></div>
+        <div><span>扩容容量</span><strong>{Math.max(0,demoGross.storageGiB-plansDemoRates.defaultStorageGiB).toFixed(2)} GiB</strong></div>{organizationAdmin&&demoStoragePeriods(demoPurchases,organizationId).some(p=>!p.active)&&<div><span>已到期扩容</span><strong>{demoStoragePeriods(demoPurchases,organizationId).filter(p=>!p.active).reduce((n,p)=>n+p.quantity,0).toFixed(2)} GiB</strong></div>}{organizationAdmin&&meteredStorage>demoGross.storageGiB*GIB&&<p role="status">存储已超额，原文件保留，请扩容或释放空间。</p>}
         <div><span>已分配上限</span><strong>{(organizationAdmin?assignedStorage:availableStorage).toFixed(2)} GiB</strong></div>
         <div><span>模拟交付占用</span><strong>{organizationAdmin?formatMeterBytes(meteredStorage):"企业共享"}</strong></div>
         <div><span>模拟剩余空间</span><strong>{organizationAdmin?physicalStorageRemaining.toFixed(3)+" GiB":"企业共享"}</strong></div>
