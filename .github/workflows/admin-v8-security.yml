@@ -10,6 +10,8 @@ on:
       - 'src/lib/server/admin-review-decision*.ts'
       - 'src/lib/server/admin-domain-reads*.ts'
       - 'src/app/api/admin/**'
+      - 'src/app/admin-console/**'
+      - 'src/components/admin-console/**'
       - '.github/workflows/admin-v8-security.yml'
 permissions:
   contents: read
@@ -29,6 +31,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
-      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts src/lib/server/admin-operations-summary.test.ts src/lib/server/admin-review-decision.test.ts src/lib/server/admin-domain-reads.test.ts src/lib/server/ecoservices-proxy.test.ts src/lib/server/supply-market-proxy.test.ts
+      - run: pnpm exec vitest run src/lib/server/admin-access-policy.test.ts src/lib/server/admin-access-http.test.ts src/lib/server/admin-operations-summary.test.ts src/lib/server/admin-review-decision.test.ts src/lib/server/admin-domain-reads.test.ts src/components/admin-console/console-panels.test.tsx src/app/admin-console/page.test.tsx src/components/application-frame.test.tsx src/lib/server/ecoservices-proxy.test.ts src/lib/server/supply-market-proxy.test.ts
       - run: pnpm run build
       - run: pnpm run build:pages
