@@ -30,6 +30,7 @@ async function shipPurchase(org:string,member:string,storeId:string,orderId:stri
   if(actor==="supplier"?!supplierMayFulfill(r):purchaseWarehouse(r)?.kind!=="platform")throw Error("当前处理方无权履约该订单");
   const s=r.providerPurchase!,inventory=apparelInventory(org,member,s.productId,s.skuId);
   if(actor==="platform"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("硕米仓库库存不足或待核实，无法出库");
+  if(actor==="supplier"&&purchaseWarehouse(r)?.id==="DEMO-SUP-A-WH"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("认证自有仓库存不足或待核实，无法发货");
   const scope={organizationId:org,memberId:member},source={kind:"preferred" as const,id:purchaseId,storeId,originalId:orderId};
   const order=readAftercareOrder(scope,source);
   if(!order||refundableCents(order)===0||readAftercare(scope).some(c=>sameSource(c.source,source)&&caseOpen(c)))throw Error("售后处理中或商品款已全退，禁止发货");

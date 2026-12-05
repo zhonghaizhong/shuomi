@@ -1029,3 +1029,15 @@ test("platform warehouse outbound is processed through original paid purchase, n
   await expect(ar.getByRole("button",{name:"去出库"})).toHaveCount(0);
  }finally{await admin.close()}
 });
+
+test("certified self warehouse stock changes preserve reserved quantity and keep history",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const detail=root.getByRole("dialog",{name:"供应记录详情"}),table=detail.getByRole("table").filter({hasText:"订单占用"}),sku=table.getByRole("row").filter({hasText:"SMYX-002-BK-M"});
+ await sku.getByRole("button",{name:"更新库存",exact:true}).click();
+ const before=Number(await sku.locator("td").nth(1).textContent());
+ await detail.getByLabel("更新后实际库存").fill(String(before+10));await detail.getByLabel("库存调整原因").fill("演示仓实物盘点");await detail.getByRole("button",{name:"确认更新库存",exact:true}).click();
+ await expect(sku.locator("td").nth(1)).toHaveText(String(before+10));await expect(detail).toContainText("演示仓实物盘点");
+ await page.reload();await row.getByRole("button",{name:"管理",exact:true}).click();await expect(sku.locator("td").nth(1)).toHaveText(String(before+10));
+});

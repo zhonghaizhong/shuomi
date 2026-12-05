@@ -11,7 +11,7 @@ import {QrCode} from "lucide-react";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
 import {approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
-import {apparelInventory,inventoryCatalogProduct,demoInventoryLock} from "./provider-demo-inventory";
+import {apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged} from "./provider-demo-inventory";
 import {quotePurchase,fixedCatalogDemoSnapshot,initialPurchaseServices,type PurchaseFields,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import {getDemoMembership} from "../../../showcase/demo-identity";
 import css from "./showcase-selected-market.module.css";
@@ -132,8 +132,8 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
   window.addEventListener("shuomi:demo-batches-updated",onChanged);
   window.addEventListener(providerPricingChanged,onChanged);
   window.addEventListener("storage",onChanged);
-  window.addEventListener(replenishmentChanged,onChanged);window.addEventListener("shuomi:demo-orders-updated",onChanged);
-  return()=>{window.removeEventListener(preferredApplicationChanged,onChanged);window.removeEventListener("shuomi:demo-batches-updated",onChanged);window.removeEventListener(providerPricingChanged,onChanged);window.removeEventListener("storage",onChanged);window.removeEventListener(replenishmentChanged,onChanged);window.removeEventListener("shuomi:demo-orders-updated",onChanged)};
+  window.addEventListener(replenishmentChanged,onChanged);window.addEventListener(inventoryChanged,onChanged);window.addEventListener("shuomi:demo-orders-updated",onChanged);
+  return()=>{window.removeEventListener(preferredApplicationChanged,onChanged);window.removeEventListener("shuomi:demo-batches-updated",onChanged);window.removeEventListener(providerPricingChanged,onChanged);window.removeEventListener("storage",onChanged);window.removeEventListener(replenishmentChanged,onChanged);window.removeEventListener(inventoryChanged,onChanged);window.removeEventListener("shuomi:demo-orders-updated",onChanged)};
  },[organizationId,memberId]);
  const owned=useMemo(()=>readDemoSelectedCatalog(organizationId,memberId),[organizationId,memberId,revision]);
  // Shared fixtures are explicitly seeded into the demo, never claimed as

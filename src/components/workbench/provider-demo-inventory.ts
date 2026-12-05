@@ -2,18 +2,41 @@
  * warehouse receipts and source-linked procurement records are the ledger. */
 import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readDemoStoreBindings} from "./store-binding-demo";
-import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,purchaseWarehouse,purchaseStatusOf} from "./showcase-procurement-model";
+import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,purchaseWarehouse,purchaseStatusOf,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import {apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
 import type {Order} from "./stores/showcase-order-demo";
 export const demoInventoryLock="shuomi:demo-apparel-inventory-v1:SM-ENT-000001:admin:write";
-export type InventoryPosition={opening:number;accepted:number;outbound:number;onHand:number;reserved:number;available:number;incoming:number;valid:boolean};
+export type InventoryPosition={opening:number;accepted:number;outbound:number;adjustments:number;onHand:number;reserved:number;available:number;incoming:number;valid:boolean};
+const adjustmentsKey="shuomi:demo-self-warehouse-adjustments-v1:SM-ENT-000001:admin";
+export const inventoryChanged="shuomi:demo-apparel-inventory-changed";
+type StockAdjustment={id:string;productId:"SMYX-DEMO-002";skuId:string;warehouseId:"DEMO-SUP-A-WH";before:number;after:number;delta:number;reason:string;at:string};
+function readAdjustments():StockAdjustment[]{
+ const rows=JSON.parse(localStorage.getItem(adjustmentsKey)||"[]");
+ const product=selectedCatalogFixtures.find(p=>p.id==="SMYX-DEMO-002");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&r.productId==="SMYX-DEMO-002"&&r.warehouseId==="DEMO-SUP-A-WH"&&product?.skus.some(s=>s.id===r.skuId)&&Number.isSafeInteger(r.before)&&r.before>=0&&Number.isSafeInteger(r.after)&&r.after>=0&&r.after<=100000&&r.delta===r.after-r.before&&typeof r.reason==="string"&&r.reason.trim()&&r.reason.length<=500&&typeof r.at==="string"))throw Error("自有仓库存流水异常");
+ return rows;
+}
+export function readSelfWarehouseAdjustments(org:string,member:string){if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return [];try{return readAdjustments()}catch{return []}}
+export async function updateSelfWarehouseStock(org:string,member:string,productId:string,skuId:string,expectedOnHand:number,actual:number,reason:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-002"||apparelWarehouse(productId)?.kind!=="supplier"||!navigator.locks?.request)throw Error("仅认证自有演示仓允许更新库存");
+ reason=reason.trim();if(!Number.isSafeInteger(actual)||actual<0||actual>100000||!reason||reason.length>500)throw Error("请输入有效库存与变更原因");
+ return navigator.locks.request(demoInventoryLock,()=>{
+  const rows=readAdjustments(),pos=apparelInventory(org,member,productId,skuId);
+  if(!pos||!pos.valid||pos.onHand!==expectedOnHand)throw Error("库存已变化或待核实，请重新打开商品");
+  if(actual<pos.reserved)throw Error("实际库存不能低于已占用数量，请先处理相关订单");
+  if(actual===pos.onHand)throw Error("库存数量没有变化");
+  const row:StockAdjustment={id:"STOCK-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-002",skuId,warehouseId:"DEMO-SUP-A-WH",before:pos.onHand,after:actual,delta:actual-pos.onHand,reason,at:new Date().toISOString()};
+  localStorage.setItem(adjustmentsKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
+ });
+}
 export function apparelInventory(org:string,member:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string}):InventoryPosition|null{
  if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return null;
  const product=selectedCatalogFixtures.find(p=>p.id===productId),sku=product?.skus.find(s=>s.id===skuId),warehouse=apparelWarehouse(productId);
  if(!sku||!warehouse)return null;
  const opening=sku.stock,accepted=demoInboundAccepted(org,member,productId,skuId);
  const incoming=readDemoReplenishments(org,member).filter(r=>r.productId===productId&&replenishmentActive(r)).reduce((n,r)=>n+(r.lines.find(l=>l.sku===skuId)?.quantity??0),0);
- let reserved=0,outbound=0,valid=true;
+ let reserved=0,outbound=0,adjustments=0,valid=true;
+ try{if(productId==="SMYX-DEMO-002")adjustments=readAdjustments().filter(r=>r.skuId===skuId).reduce((n,r)=>n+r.delta,0)}catch{valid=false}
  try{
   for(const store of readDemoStoreBindings(org)){
    const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:"+org+":"+store.id)||"[]") as Order[];
@@ -21,8 +44,9 @@ export function apparelInventory(org:string,member:string,productId:string,skuId
    for(const original of rows){
     if(original.id===exclude?.orderId&&store.id===exclude.storeId)continue;
     if(original.supplyProductId!==productId||original.supplySkuId!==skuId||!original.purchaseId)continue;
-    const country=store.region.replace(/站$/,""),r=linkHistoricalApparelDemo(enrichApparelPurchase(original,country),org,store.ownerMemberId,country);
-    const s=r.providerPurchase;
+    const country=store.region.replace(/站$/,"");
+    const r:Order=linkHistoricalApparelDemo<Order>(enrichApparelPurchase<Order>(original,country),org,store.ownerMemberId,country);
+    const s:ProviderPurchaseSnapshot|undefined=r.providerPurchase;
     if(!s||s.productId!==productId||s.skuId!==skuId||s.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A"||s.ownerMemberId!==member||s.price.providerId!==org||purchaseWarehouse(r)?.id!==warehouse.id)continue;
     const qty=s.price.quantity;
     if(!Number.isSafeInteger(qty)||qty<1||qty!==r.purchaseCost?.quantity||s.totalCents!==Math.round((r.purchaseAmountCny??-1)*100))throw Error("库存采购快照异常");
@@ -32,8 +56,10 @@ export function apparelInventory(org:string,member:string,productId:string,skuId
    }
   }
  }catch{valid=false}
- const onHand=Math.max(0,opening+accepted-outbound);
- return {opening,accepted,outbound,onHand,reserved,available:valid?Math.max(0,onHand-reserved):0,incoming,valid};
+ const balance=opening+accepted+adjustments-outbound;
+ if(!Number.isSafeInteger(balance)||balance<0||reserved>balance)valid=false;
+ const onHand=Math.max(0,balance);
+ return {opening,accepted,outbound,adjustments,onHand,reserved,available:valid?Math.max(0,onHand-reserved):0,incoming,valid};
 }
 export function inventoryCatalogProduct(org:string,member:string,p:SelectedCatalogProduct):SelectedCatalogProduct{
  if(org!=="SM-ENT-000001"||member!=="admin"||!apparelWarehouse(p.id)||typeof window==="undefined")return p;
