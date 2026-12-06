@@ -1306,3 +1306,33 @@ test("platform product overview combines SKU pricing and inventory without dupli
  await table.getByRole("button",{name:"SMYX-001-WH-M",exact:true}).click();
  await expect(d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / M",exact:true})).toHaveAttribute("aria-pressed","true");
 });
+
+test("supplier replenishment batches all SKU quantities with compact actions",async({page})=>{
+ await page.setViewportSize({width:1600,height:1000});
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"申请补货",exact:true}).click();
+ const form=d.locator("#supplier-restock-form");
+ await expect(form.getByRole("spinbutton")).toHaveCount(4);
+ await expect(form.getByRole("columnheader")).toHaveText(["SKU / 规格","实际库存","可售库存","在途/申请补货","补货数量","状态"]);
+ await expect(form.getByRole("button",{name:"提交补货申请"})).toBeDisabled();
+ await form.getByLabel("补货数量 SMYX-001-BK-M",{exact:true}).fill("10");
+ await form.getByLabel("补货数量 SMYX-001-WH-L",{exact:true}).fill("15");
+ await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
+ await expect(form.getByLabel("补货数量 SMYX-001-BK-M",{exact:true})).toHaveValue("10");
+ await expect(form.getByLabel("补货数量 SMYX-001-WH-L",{exact:true})).toHaveValue("15");
+ await expect(form).toContainText("25 件 · 2 个 SKU");
+ await form.getByLabel("预计发货日期").fill("2099-01-01");
+ const submit=form.getByRole("button",{name:"提交补货申请"});
+ await expect(submit).toBeEnabled();
+ const geometry=await submit.evaluate(el=>{const row=el.parentElement!.getBoundingClientRect(),button=el.getBoundingClientRect();return {width:button.width,rowWidth:row.width,right:row.right-button.right}});
+ expect(geometry.width).toBeLessThan(geometry.rowWidth/2);expect(Math.abs(geometry.right)).toBeLessThan(3);
+ await submit.click();
+ await expect(d).toContainText("待硕米确认");
+ await expect(d).toContainText("申请合计：25 件");
+ const lines=await page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem("shuomi:demo-replenishment-v1:SM-ENT-000001:admin")||"[]");return rows[0]?.lines});
+ expect(lines).toEqual([{sku:"SMYX-001-BK-M",quantity:10},{sku:"SMYX-001-WH-L",quantity:15}]);
+ await expect(d.getByRole("button",{name:"提交补货申请"})).toHaveCount(0);
+});
