@@ -6,7 +6,7 @@ import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,p
 import {apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
 import {readAftercare,sameSource,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
 import type {Order} from "./stores/showcase-order-demo";
-import {readSkuOperationsStrict,activeSkuStop,skuOperationKey,validAddress,type SkuOperation,type Address} from "./provider-demo-sku-operations";
+import {readSkuOperationsStrict,activeSkuStop,skuOperationKey,validAddress,readDispatchRate,quoteDispatchFee,type SkuOperation,type Address} from "./provider-demo-sku-operations";
 export const demoInventoryLock="shuomi:demo-apparel-inventory-v1:SM-ENT-000001:admin:write";
 export type InventoryPosition={opening:number;accepted:number;returned:number;outbound:number;adjustments:number;onHand:number;reserved:number;available:number;incoming:number;valid:boolean};
 const adjustmentsKey="shuomi:demo-self-warehouse-adjustments-v1:SM-ENT-000001:admin";
@@ -80,16 +80,17 @@ export async function requestSkuOperation(org:string,member:string,productId:str
 }
 /** Batch stop requests reserve all selected SKUs in one atomic ledger write. */
 /** One external order may contain several SKU lines; reserve all or none. */
-export async function requestSkuDispatches(org:string,member:string,productId:string,lines:readonly {skuId:string;quantity:number}[],reason:string,address:Address,externalOrder:string){
+export async function requestSkuDispatches(org:string,member:string,productId:string,lines:readonly {skuId:string;quantity:number}[],reason:string,address:Address,externalOrder:string,expectedRateVersion:string){
  reason=reason.trim();externalOrder=externalOrder.trim();
  if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!navigator.locks?.request||!Array.isArray(lines)||!lines.length||lines.length>4||new Set(lines.map(l=>l.skuId)).size!==lines.length||lines.some(l=>!warehouseReturnSku.test(l.skuId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>100000)||!reason||reason.length>500||!validAddress(address)||!externalOrder||externalOrder.length>100)throw Error("请检查调货规格、数量、订单编号及收货信息");
  return navigator.locks.request(demoInventoryLock,()=>{
+  const rate=readDispatchRate();if(!rate||rate.version!==expectedRateVersion)throw Error("代发收费标准未配置或已变化，请重新确认费用");
   const rows=readSkuOperationsStrict(),createdAt=new Date().toISOString();
   const next:SkuOperation[]=lines.map(l=>{
    const p=apparelInventory(org,member,productId,l.skuId);
    if(!p?.valid||l.quantity>p.available)throw Error(l.skuId+"：可用库存不足或待核实");
    if(activeSkuStop(org,member,productId,l.skuId)?.kind==="stop_return"||rows.some(r=>r.kind==="dispatch"&&r.externalOrder===externalOrder&&r.skuId===l.skuId&&!["已取消","已驳回"].includes(r.status)))throw Error(l.skuId+"：停售退仓中或该外部订单已提交");
-   return {id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId:l.skuId,kind:"dispatch",quantity:l.quantity,reason,address,externalOrder,status:"待审核",createdAt};
+   return {id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId:l.skuId,kind:"dispatch",quantity:l.quantity,reason,address,externalOrder,status:"待审核",createdAt,fee:quoteDispatchFee(rate,l.quantity)};
   });
   localStorage.setItem(skuOperationKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(inventoryChanged));return next;
  });
