@@ -1586,3 +1586,41 @@ test("supplier product, aftercare and settlement filters expose attributes witho
  await root.getByLabel("开始日期").fill("2099-01-01");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(root.getByLabel("当前资金汇总")).toContainText("¥0.00");
  await root.getByRole("button",{name:"应收及结算进度",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveCount(0);await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveValue("");await expect(root.getByLabel("结算类型")).toHaveValue("");
 });
+
+test("supplier payout configuration has readable inputs and primary actions in both themes",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("button",{name:"结算管理",exact:true}).click();
+ for(const mode of ["dark","light"] as const){
+  const toggle=page.getByRole("button",{name:mode==="light"?"切换浅色主题":"切换深色主题"});
+  if(await toggle.count())await toggle.click();
+  await expect(page.locator("html")).toHaveClass(new RegExp(mode));
+  await root.getByRole("button",{name:"配置账户",exact:true}).click();
+  const d=root.getByRole("dialog",{name:"配置账户"});
+  await expect(d).toBeVisible();
+  await d.getByRole("button",{name:"设置微信账户"}).click();
+  const name=d.getByRole("textbox",{name:"收款人姓名"}),id=d.getByRole("textbox",{name:"微信号"}),upload=d.getByLabel("收款码图片");
+  for(const input of [name,id,upload]){
+   await expect(input).toBeVisible();
+   const style=await input.evaluate(e=>{const s=getComputedStyle(e);return {background:s.backgroundColor,border:s.borderTopWidth,borderStyle:s.borderTopStyle,height:e.getBoundingClientRect().height}});
+   expect(style.background).toBe(mode==="light"?"rgb(247, 250, 253)":"rgb(57, 61, 85)");
+   expect(style.border).toBe("1px");expect(style.borderStyle).toBe("solid");expect(style.height).toBeGreaterThanOrEqual(42);
+  }
+  const primary=d.getByRole("button",{name:"保存并验证"});
+  await expect(primary).toHaveCSS("background-color","rgb(115, 103, 240)");
+  await expect(primary).toHaveCSS("color","rgb(255, 255, 255)");
+  const explanation=d.getByText("配置微信账户 · 填写并确认收款信息",{exact:true});
+  await expect(explanation).toHaveCSS("color",mode==="light"?"rgb(89, 107, 128)":"rgb(191, 189, 211)");
+  await d.getByRole("button",{name:"支付宝",exact:true}).click();
+  await expect(d.getByRole("textbox",{name:"支付宝账号"})).toBeVisible();
+  await d.getByRole("button",{name:"银行卡",exact:true}).click();
+  await expect(d.getByRole("textbox",{name:"开户银行"})).toBeVisible();
+  await expect(d.getByLabel("收款码图片")).toHaveCount(0);
+  await d.getByRole("button",{name:"微信",exact:true}).click();
+  await name.fill("演示收款人");await id.fill("demo-payee");
+  await primary.click();await expect(d.getByRole("heading",{name:"安全验证"})).toBeVisible();
+  await d.getByRole("button",{name:"返回修改"}).click();
+  await d.getByRole("button",{name:"取消",exact:true}).click();
+  await d.getByRole("button",{name:"关闭",exact:true}).click();
+ }
+});
