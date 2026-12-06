@@ -1058,3 +1058,27 @@ test("pausing demo supply preserves product inventory and can be resumed with re
  await expect(row).toContainText("已入选");
  await expect(d).toContainText("盘点完成");
 });
+
+test("apparel change remains inactive until review and pricing publication, preserving inventory identity",async({page,context})=>{
+ const base="/shuomi/#/workbench";await page.goto(base+"/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const detail=root.getByRole("dialog",{name:"供应记录详情"});
+ await detail.getByRole("button",{name:"申请变更",exact:true}).click();
+ await detail.getByLabel("拟变更名称").fill("宽松连帽卫衣 · V2");
+ await detail.getByLabel("拟变更供货价").fill("70");
+ await detail.getByLabel("变更原因").fill("演示供货价变更");
+ await detail.getByRole("button",{name:"提交变更审核"}).click();
+ await expect(row).toContainText("¥65.00");await expect(row).toContainText("变更审核中");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/apparelVersions");
+  const ar=admin.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+  await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#versionNote").fill("演示审核通过");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await expect(ar).toContainText("待核价发布");await expect(row).toContainText("¥65.00");
+  await ar.getByRole("button",{name:"去核价"}).click();await admin.locator("#versionRate").fill("20");await admin.getByRole("button",{name:"确认核价发布"}).click();
+  await expect(ar).toContainText("已发布");await expect(row).toContainText("¥70.00");await expect(row).toContainText("DEMO-V2");await expect(row).toContainText("宽松连帽卫衣 · V2");
+  await expect(detail).toContainText("市场价 ¥84.00");
+  await page.reload();await expect(row).toContainText("¥70.00");await expect(row).toContainText("SMYX-DEMO-002");
+ }finally{await admin.close()}
+});
