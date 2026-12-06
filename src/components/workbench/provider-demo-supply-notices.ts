@@ -31,7 +31,7 @@ export function readSupplyNotices(scope:Scope,ledger:ReturnType<typeof useDemoSe
  const {organizationId:org,memberId:member}=scope;
  const out:SupplyNotice[]=[];
  const add=(id:string,title:string,body:string,type:string,target:SupplyNoticeTarget,time?:string)=>{
-  if(out.some(n=>n.id===id))return;
+  if(out.some(n=>n.id==="supply:"+id))return;
   out.push({id:"supply:"+id,title,body,type,category:"business",target,time:time&&Number.isFinite(Date.parse(time))?time.slice(0,16).replace("T"," "):"当前业务状态"});
  };
  const purchases=readProviderPurchases(org,member),requests=readProviderDemoRequests(org,member),cases=readAftercare(scope);
@@ -43,7 +43,8 @@ export function readSupplyNotices(scope:Scope,ledger:ReturnType<typeof useDemoSe
  }
  for(const r of requests.filter(r=>["待确认","服务中"].includes(r.status)))add(r.id+":"+r.status,r.status==="待确认"?"服务订单待接单":"服务订单待交付",r.service+" · "+r.id,"服务待办",{role:"ecology",tab:"orders",id:r.id});
  for(const c of cases){
-  const owned=c.source.kind==="preferred"?purchases.some(r=>r.purchaseId===c.source.id&&r.storeId===c.source.storeId&&r.id===c.source.originalId):requests.some(r=>r.id===c.source.id&&r.commerce?.paid);
+  const source=c.source;
+  const owned=source.kind==="preferred"?purchases.some(r=>r.purchaseId===source.id&&r.storeId===source.storeId&&r.id===source.originalId):requests.some(r=>r.id===source.id&&r.commerce?.paid);
   if(!owned||!caseOpen(c))continue;
   const title=c.status==="supplier_pending"?"售后待供应商处理":c.status==="receipt_pending"?"退货待对应仓库验收":"售后进度更新";
   add(c.id+":"+c.status,title,c.orderId+" · "+aftercareLabel[c.status],"售后通知",{role:c.source.kind,tab:"aftercare",id:c.id},c.createdAt);
