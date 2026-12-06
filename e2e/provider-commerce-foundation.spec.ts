@@ -1024,7 +1024,7 @@ test("platform warehouse outbound is processed through original paid purchase, n
  await page.getByLabel("订单履约状态").selectOption("待硕米发货");
  const seller=page.locator("[data-my-supply]"),r=seller.getByRole("row").filter({hasText:"硕米仓库"}).first();
  await expect(r).toBeVisible();await expect(r.getByRole("button",{name:"去发货"})).toHaveCount(0);
- const id=(await r.locator("td").first().textContent())!.trim();
+ const id=(await r.locator("td").nth(1).textContent())!.trim();
  const admin=await context.newPage();
  try{
   await admin.goto("/shuomi/admin/#supply/platformOutbound");
@@ -1194,4 +1194,26 @@ test("platform supplier product detail defaults to overview and isolates each op
  await d.getByRole("button",{name:"关闭",exact:true}).click();
  await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
  await expect(d.getByRole("button",{name:"商品概况",exact:true})).toHaveAttribute("aria-pressed","true");
+});
+
+test("supplier order table leads with exact SKU image and opens existing gallery",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("button",{name:"订单管理",exact:true}).click();
+ const table=root.getByRole("table").filter({hasText:"订单编号"});
+ await expect(table.getByRole("columnheader").first()).toHaveText("商品 / SKU");
+ for(const [sku,color] of [["SMYX-001-BK-L","black"],["SMYX-001-WH-M","white"]]){
+  const row=table.getByRole("row").filter({hasText:sku}).first();
+  const cell=row.getByRole("cell").first(),thumb=cell.getByRole("button",{name:/放大查看/});
+  await expect(cell).toContainText(sku);
+  await expect(thumb.locator("img")).toHaveAttribute("src",new RegExp(color+"-01\\.png$"));
+  await thumb.click();
+  const gallery=root.getByRole("dialog",{name:"商品图片预览"});
+  await expect(gallery).toBeVisible();
+  await expect(gallery.locator('[class*="photoViewport"] img')).toHaveAttribute("src",new RegExp(color+"-01\\.png$"));
+  await gallery.getByRole("button",{name:"放大图片",exact:true}).click();
+  await expect(gallery.getByRole("button",{name:"缩小图片",exact:true})).toBeVisible();
+  await gallery.getByRole("button",{name:"关闭",exact:true}).click();
+ }
 });
