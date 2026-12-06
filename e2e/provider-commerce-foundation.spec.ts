@@ -215,6 +215,7 @@ test("ecology service access requires approval independently of preferred suppli
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
+ await root.getByRole("button",{name:"结算明细",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
  await expect(root.getByText("¥-60.00",{exact:true})).toBeVisible();
 });
@@ -1237,4 +1238,35 @@ test("supplier aftercare exposes product SKU and accurate refund and supplier de
  await expect(rejected.getByRole("cell").nth(6)).toHaveText("—");
  await pending.getByRole("cell").first().getByRole("button",{name:/放大查看/}).click();
  await expect(root.getByRole("dialog",{name:"商品图片预览"})).toBeVisible();
+});
+
+test("supplier settlement actions align right and records switch independently",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("button",{name:"结算管理",exact:true}).click();
+ const tabs=root.getByLabel("结算记录分类",{exact:true});
+ await expect(tabs.getByRole("button",{name:"应收及结算进度"})).toHaveAttribute("aria-pressed","true");
+ const account=root.locator('[class*="accountBar"]'),actions=account.locator('[class*="accountActions"]');
+ await expect(actions.getByRole("button",{name:"配置账户"})).toBeVisible();
+ await expect(actions.getByRole("button",{name:"导出结算明细"})).toBeVisible();
+ const g=await account.evaluate(el=>{const a=el.querySelector('[class*="accountActions"]')!;return {right:el.getBoundingClientRect().right,actionsRight:a.getBoundingClientRect().right}});
+ expect(Math.abs(g.right-g.actionsRight)).toBeLessThan(3);
+ const table=root.getByRole("table");
+ await expect(table).toHaveCount(1);
+ await expect(table.getByRole("columnheader").first()).toHaveText("商品 / SKU");
+ await expect(table.getByRole("columnheader",{name:"已入账"})).toBeVisible();
+ const row=table.getByRole("row").filter({hasText:"SIM-PURCHASE-SIM-AFTERCARE-DEMO-SHIP"});
+ await expect(row.getByRole("button",{name:/放大查看/})).toBeVisible();
+ await row.getByRole("button",{name:"查看原订单"}).click();
+ await expect(root.getByRole("dialog",{name:"供应记录详情"})).toContainText("SIM-PURCHASE-SIM-AFTERCARE-DEMO-SHIP");
+ await root.getByRole("dialog",{name:"供应记录详情"}).getByRole("button",{name:"关闭",exact:true}).click();
+ await tabs.getByRole("button",{name:"结算账单"}).click();
+ await expect(table).toHaveCount(1);await expect(table.getByRole("columnheader").first()).toHaveText("结算账单");
+ await tabs.getByRole("button",{name:"结算明细"}).click();
+ await expect(table).toHaveCount(1);await expect(table.getByRole("columnheader",{name:"到账状态"})).toBeVisible();
+ await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/未满足结算条件/}).click();
+ await expect(tabs.getByRole("button",{name:"应收及结算进度"})).toHaveAttribute("aria-pressed","true");
+ await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/累计已结算/}).click();
+ await expect(tabs.getByRole("button",{name:"结算账单"})).toHaveAttribute("aria-pressed","true");
 });
