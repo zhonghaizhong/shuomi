@@ -148,6 +148,13 @@ test("ecology service access requires approval independently of preferred suppli
    await expect(settlementAdmin.getByText(/已确认演示协议/)).toBeVisible();
    await settlementAdmin.getByRole("button",{name:"确认本期模拟结算"}).click();
    await expect(settlementAdmin.locator("#tablearea")).toContainText("¥980.00");
+   await expect(settlementAdmin.locator("#tablearea")).toContainText("待模拟到账");
+   await settlementAdmin.getByRole("button",{name:"确认模拟到账",exact:true}).click();await settlementAdmin.getByRole("button",{name:"确认记录模拟到账",exact:true}).click();
+   await expect(settlementAdmin.getByRole("alert")).toContainText("未配置有效的演示收款账户");
+   await settlementAdmin.evaluate(()=>{localStorage.setItem("shuomi:demo:supply-account:SM-ENT-000001:admin:ecology","支付宝 · de****01");localStorage.setItem("shuomi-demo-payout-methods-v1-SM-ENT-000001::admin::supply-ecology",JSON.stringify([{kind:"支付宝",masked:"de****01",id:"demo-fixture-account"}]))});
+   await settlementAdmin.getByRole("button",{name:"确认模拟到账",exact:true}).click();await settlementAdmin.getByRole("button",{name:"确认记录模拟到账",exact:true}).click();
+   await expect(settlementAdmin.locator("#tablearea")).toContainText("已模拟到账");await expect(settlementAdmin.locator("#tablearea")).toContainText("PAYOUT-DEMO-ST-DEMO-");
+   await expect(settlementAdmin.getByRole("button",{name:"确认模拟到账",exact:true})).toHaveCount(0);
   }finally{await settlementAdmin.close()}
   const after=dialog.getByRole("region",{name:"订单售后"});
   await after.getByRole("button",{name:"申请售后",exact:true}).click();
