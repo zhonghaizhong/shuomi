@@ -1155,13 +1155,14 @@ test("supplier stock return reserves selected SKU and releases physical stock on
 });
 
 test("supplier management switches independent state cards and external dispatch reserves and ships stock",async({page,context})=>{
+ await page.addInitScript(()=>{const key="shuomi:demo-dispatch-rates-v1:SM-ENT-000001:admin";if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:"TEST-RATE-1",handlingCents:100,shippingCents:300,packingCents:50,extraCents:0}))});
  const base="/shuomi/#/workbench";await page.goto(base+"/my-supply/preferred");const root=page.locator("[data-my-supply]"),cards=root.locator('[class*="metrics"]').first();
  await expect(cards.getByRole("button",{name:/正常销售/})).toBeVisible();await root.getByRole("button",{name:"订单管理",exact:true}).click();await expect(cards.getByRole("button",{name:/待发货/})).toBeVisible();await root.getByRole("button",{name:"售后管理",exact:true}).click();await expect(cards.getByRole("button",{name:/待我处理/})).toBeVisible();await root.getByRole("button",{name:"结算管理",exact:true}).click();await expect(cards.getByRole("button",{name:/累计已结算/})).toBeVisible();
  await root.getByRole("button",{name:"商品管理",exact:true}).click();await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
  const d=root.getByRole("dialog",{name:"供应记录详情"});await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
  const row=d.getByRole("table").filter({hasText:"累计合格入库"}).getByRole("row").filter({hasText:"SMYX-001-WH-L"}),actual=Number(await row.locator("td").nth(3).textContent()),available=Number(await row.locator("td").nth(5).textContent());
  await d.getByRole("button",{name:"调货代发",exact:true}).click();const op=d.getByRole("region",{name:"调货代发申请"});await op.getByLabel("代发数量 SMYX-001-WH-L",{exact:true}).fill("3");await op.getByLabel("外部订单编号").fill("EXTERNAL-DEMO-001");await op.getByLabel("收货人").fill("演示客户");await op.getByLabel("联系电话").fill("DEMO-123");await op.getByLabel("客户收货地址").fill("演示地址");await op.getByRole("button",{name:"提交调货代发申请"}).click();await expect(d.getByRole("heading",{name:"调货代发记录",exact:true})).toBeVisible();await d.getByRole("button",{name:"商品概况",exact:true}).click();await expect(row.locator("td").nth(5)).toHaveText(String(available-3));
- const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/skuOperations");const ar=admin.getByRole("row").filter({hasText:"商家代发"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DEMO-TRACK-01");await admin.getByRole("button",{name:"确认发货"}).click();await expect(row.locator("td").nth(3)).toHaveText(String(actual-3));await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"订单管理",exact:true}).click();await root.getByLabel("订单来源").selectOption("调货代发订单");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("已发货")}finally{await admin.close()}
+ const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/skuOperations");const ar=admin.getByRole("row").filter({hasText:"商家代发"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DEMO-TRACK-01");await admin.getByRole("button",{name:"确认发货"}).click();await expect(row.locator("td").nth(3)).toHaveText(String(actual-3));await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"订单管理",exact:true}).click();await root.getByLabel("订单来源").selectOption("调货代发订单");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("已发货");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("¥13.50");await root.getByRole("button",{name:"结算管理",exact:true}).click();await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("¥-13.50");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("调货代发费用")}finally{await admin.close()}
 });
 
 test("supplier top status cards use cockpit-style badge layout and switch with each management tab",async({page})=>{
@@ -1399,6 +1400,7 @@ test("supplier stop application selects multiple SKUs and conditionally shows re
 });
 
 test("supplier external dispatch batches SKUs with shared order and address and prevents duplicate lines",async({page})=>{
+ await page.addInitScript(()=>{const key="shuomi:demo-dispatch-rates-v1:SM-ENT-000001:admin";if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:"TEST-RATE-1",handlingCents:100,shippingCents:300,packingCents:50,extraCents:0}))});
  await page.goto("/shuomi/#/workbench/my-supply/preferred");
  const root=page.locator("[data-my-supply]");
  await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
@@ -1406,7 +1408,7 @@ test("supplier external dispatch batches SKUs with shared order and address and 
  await d.getByRole("button",{name:"调货代发",exact:true}).click();
  const form=d.locator("#supplier-dispatch-form");
  await expect(form.getByRole("spinbutton")).toHaveCount(4);
- await expect(form.getByRole("columnheader")).toHaveText(["SKU / 规格","实际库存","占用库存","可调库存","代发数量","状态"]);
+ await expect(form.getByRole("table").first().getByRole("columnheader")).toHaveText(["SKU / 规格","实际库存","占用库存","可调库存","代发数量","状态"]);
  await form.getByLabel("代发数量 SMYX-001-BK-M",{exact:true}).fill("2");
  await form.getByLabel("代发数量 SMYX-001-WH-L",{exact:true}).fill("3");
  await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
@@ -1467,6 +1469,7 @@ test("supplier batch price change preserves unaffected SKUs and publishes one re
 });
 
 test("supplier order source, status cards and fulfillment filters share the same scoped records",async({page})=>{
+ await page.addInitScript(()=>{const key="shuomi:demo-dispatch-rates-v1:SM-ENT-000001:admin";if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:"TEST-RATE-1",handlingCents:100,shippingCents:300,packingCents:50,extraCents:0}))});
  const base="/shuomi/#/workbench";
  await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/preferred");
  const root=page.locator("[data-my-supply]");
@@ -1510,4 +1513,46 @@ test("supplier order source, status cards and fulfillment filters share the same
  await expect(table.locator("tbody tr")).toHaveCount(1);
  await root.getByRole("button",{name:"重置",exact:true}).click();
  await expect(source).toHaveValue("全部来源");await expect(status).toHaveValue("全部订单");
+});
+
+test("dispatch fee settlement is idempotent, respects cutoff and carries unpaid fees forward",async()=>{
+ const b=await import("../src/lib/workbench/provider-settlement");
+ const now="2026-12-06T12:00:00Z",fee={id:"D1",amountCents:1350,at:now};
+ let book=b.appendDispatchFees(b.emptySettlementBook("P1","preferred","CNY"),[fee]);
+ expect(book.lines).toHaveLength(1);expect(book.lines[0]).toMatchObject({kind:"dispatch_fee",amountCents:-1350,orderId:"D1"});
+ expect(b.appendDispatchFees(book,[fee])).toBe(book);
+ expect(()=>b.appendDispatchFees(book,[{...fee,amountCents:1200}])).toThrow();
+ expect(()=>b.closeSettlement(book,[],{id:"EARLY",cutoff:"2026-12-06T11:00:00Z",now})).toThrow();
+ book=b.closeSettlement(book,[],{id:"FEE-1",cutoff:now,now});
+ expect(book.statements[0]).toMatchObject({payableCents:0,carryOutCents:1350,adjustmentCents:-1350});
+ expect(()=>b.closeSettlement(book,[],{id:"FEE-2",cutoff:now,now})).toThrow();
+});
+test("dispatch fee config is explicit and pending or rejected orders do not incur fees",async({page,context})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ const sku=d.getByRole("table").getByRole("row").filter({hasText:"SMYX-001-BK-M"});
+ const before=Number(await sku.locator("td").nth(5).textContent());
+ await d.getByRole("button",{name:"调货代发",exact:true}).click();
+ const form=d.locator("#supplier-dispatch-form"),submit=form.getByRole("button",{name:"提交调货代发申请"});
+ await expect(form).toContainText("未配置代发收费标准");
+ await form.getByLabel("代发数量 SMYX-001-BK-M",{exact:true}).fill("2");
+ await form.getByLabel("外部订单编号").fill("DEMO-FEE-REJECT");
+ await form.getByLabel("收货人",{exact:true}).fill("演示客户");await form.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await form.getByLabel("客户收货地址").fill("演示地址");
+ await expect(submit).toBeDisabled();
+ const admin=await context.newPage();try{
+  await admin.goto("/shuomi/admin/#supply/skuOperations");
+  await admin.getByRole("button",{name:"配置代发费用"}).click();
+  for(const [key,value] of [["handlingCents","1"],["shippingCents","3"],["packingCents","0.5"],["extraCents","0"]])await admin.locator("#dispatchRate-"+key).fill(value);
+  await admin.getByRole("button",{name:"保存收费标准"}).click();
+  await expect(submit).toBeEnabled();await expect(form).toContainText("¥9.00");
+  await submit.click();
+  await d.getByRole("button",{name:"商品概况",exact:true}).click();await expect(sku.locator("td").nth(5)).toHaveText(String(before-2));
+  const ar=admin.getByRole("row").filter({hasText:"SMYX-001-BK-M"});
+  await admin.reload();await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("演示驳回");await admin.getByRole("button",{name:"驳回",exact:true}).click();
+  await expect(sku.locator("td").nth(5)).toHaveText(String(before));
+  await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"结算管理",exact:true}).click();await root.getByRole("button",{name:"结算明细",exact:true}).click();
+  await expect(root.getByRole("table").getByRole("row").filter({hasText:"DEMO-FEE-REJECT"})).toHaveCount(0);
+ }finally{await admin.close()}
 });
