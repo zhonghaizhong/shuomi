@@ -966,8 +966,9 @@ test("platform warehouse replenishment requires supplier dispatch and accepted i
  const base="/shuomi/#/workbench";
  await page.goto(base+"/my-supply/preferred");
  const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
- await row.getByRole("button",{name:"补货",exact:true}).click();
+ await row.getByRole("button",{name:"管理",exact:true}).click();
  const detail=root.getByRole("dialog",{name:"供应记录详情"});
+ await detail.getByRole("button",{name:"申请补货",exact:true}).click();
  await detail.getByLabel("补货数量 SMYX-001-BK-M",{exact:true}).fill("10");
  await detail.getByLabel("预计发货日期").fill("2099-01-01");
  await detail.getByRole("button",{name:"提交补货申请"}).click();
@@ -1269,4 +1270,24 @@ test("supplier settlement actions align right and records switch independently",
  await expect(tabs.getByRole("button",{name:"应收及结算进度"})).toHaveAttribute("aria-pressed","true");
  await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/累计已结算/}).click();
  await expect(tabs.getByRole("button",{name:"结算账单"})).toHaveAttribute("aria-pressed","true");
+});
+
+test("supplier product table shows real inventory and uses one management entry",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),table=root.getByRole("table");
+ await expect(table.getByRole("columnheader")).toHaveText(["供应商品","供货结算价","仓储方式","供货方式","库存情况","状态","操作"]);
+ const row=table.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
+ await expect(row.getByRole("cell").nth(2)).toContainText("硕米仓库");
+ await expect(row.getByRole("cell").nth(4)).toContainText("可售");
+ await expect(row.getByRole("cell").nth(4)).toContainText("实际");
+ await expect(row.getByRole("cell").nth(4)).toContainText("占用");
+ await expect(row.getByRole("cell").nth(4)).toContainText("待入库");
+ await expect(row.getByRole("cell").nth(5)).toContainText("正常销售");
+ await expect(row.getByRole("cell").last().getByRole("button")).toHaveCount(1);
+ await expect(row.getByRole("button",{name:"补货",exact:true})).toHaveCount(0);
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await expect(d.getByRole("button",{name:"商品概况",exact:true})).toHaveAttribute("aria-pressed","true");
+ await d.getByRole("button",{name:"申请补货",exact:true}).click();
+ await expect(d.getByRole("button",{name:"提交补货申请"})).toBeVisible();
 });
