@@ -40,17 +40,26 @@ export function readWarehouseReturnsStrict():WarehouseReturn[]{
  return rows;
 }
 export function readWarehouseReturns(org:string,member:string){if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return [];try{return readWarehouseReturnsStrict()}catch{return []}}
-export async function requestWarehouseReturn(org:string,member:string,productId:string,skuId:string,quantity:number,reason:string,destination:string,recipient?:string,phone?:string){
- reason=reason.trim();destination=destination.trim();
+/** Validate and reserve every SKU in one write under the existing inventory lock.
+ * Keep per-SKU return records compatible with existing warehouse review and dispatch. */
+export async function requestWarehouseReturns(org:string,member:string,productId:string,lines:readonly {skuId:string;quantity:number}[],reason:string,destination:string,recipient?:string,phone?:string){
+ reason=reason.trim();destination=destination.trim();recipient=recipient?.trim();phone=phone?.trim();
  if(recipient!==undefined||phone!==undefined){if(!validAddress({recipient,phone,address:destination}))throw Error("请填写完整退回地址、收货人及联系电话")}
- if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!warehouseReturnSku.test(skuId)||!navigator.locks?.request||!Number.isSafeInteger(quantity)||quantity<=0||quantity>100000||!reason||reason.length>500||!destination||destination.length>200)throw Error("请填写有效退货 SKU、数量、退回仓库及原因");
+ if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!navigator.locks?.request||!Array.isArray(lines)||!lines.length||lines.length>4||new Set(lines.map(l=>l.skuId)).size!==lines.length||lines.some(l=>!warehouseReturnSku.test(l.skuId)||!Number.isSafeInteger(l.quantity)||l.quantity<=0||l.quantity>100000)||!reason||reason.length>500||!destination||destination.length>200)throw Error("请填写有效退货 SKU、数量、退回仓库及原因");
  return navigator.locks.request(demoInventoryLock,()=>{
-  const rows=readWarehouseReturnsStrict(),p=apparelInventory(org,member,productId,skuId);
-  if(!p?.valid||quantity>p.available)throw Error("可售库存不足或待核实，不得退回已占用库存");
-  if(rows.some(r=>r.skuId===skuId&&["待审核","待仓库退货"].includes(r.status)))throw Error("该 SKU 已有退仓申请");
-  const row:WarehouseReturn={id:"WH-RETURN-DEMO-"+crypto.randomUUID(),productId,skuId,quantity,reason,destination,...(recipient?{recipient,phone}:{}),createdAt:new Date().toISOString(),status:"待审核"};
-  localStorage.setItem(warehouseReturnKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
+  const rows=readWarehouseReturnsStrict();
+  for(const l of lines){
+   const p=apparelInventory(org,member,productId,l.skuId);
+   if(!p?.valid||l.quantity>p.available)throw Error(l.skuId+"：可退库存不足或待核实，不得退回已占用库存");
+   if(rows.some(r=>r.skuId===l.skuId&&["待审核","待仓库退货"].includes(r.status)))throw Error(l.skuId+"：已有退仓申请");
+  }
+  const createdAt=new Date().toISOString();
+  const next:WarehouseReturn[]=lines.map(l=>({id:"WH-RETURN-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId:l.skuId,quantity:l.quantity,reason,destination,...(recipient?{recipient,phone}:{}),createdAt,status:"待审核"}));
+  localStorage.setItem(warehouseReturnKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(inventoryChanged));return next;
  });
+}
+export async function requestWarehouseReturn(org:string,member:string,productId:string,skuId:string,quantity:number,reason:string,destination:string,recipient?:string,phone?:string){
+ const [row]=await requestWarehouseReturns(org,member,productId,[{skuId,quantity}],reason,destination,recipient,phone);return row;
 }
 
 export async function requestSkuOperation(org:string,member:string,productId:string,skuId:string,kind:SkuOperation["kind"],quantity:number,reason:string,address?:Address,externalOrder?:string){
