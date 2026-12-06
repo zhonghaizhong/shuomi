@@ -21,5 +21,5 @@ export function skuReplenishmentStopped(org:string,member:string,product:string,
 export type WarehouseAddress=Address&{warehouseId:string};
 export const demoWarehouseAddressKey="shuomi:demo-platform-warehouse-address:SM-ENT-000001";
 export function readDemoWarehouseAddress():WarehouseAddress|null{
- try{const a=JSON.parse(localStorage.getItem(demoWarehouseAddressKey)||"null");return a?.warehouseId==="DEMO-SHUOMI-WH-YIWU"&&validAddress(a)?a:null}catch{return null}
+ try{const a=JSON.parse(localStorage.getItem(demoWarehouseAddressKey)||"null");return a?.warehouseId==="DEMO-SHUOMI-WH-YIWU"&&validAddress(a)?{...a,warehouseId:"DEMO-SHUOMI-WH-YIWU"}:null}catch{return null}
 }

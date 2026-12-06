@@ -1156,3 +1156,15 @@ test("supplier management switches independent state cards and external dispatch
  await d.getByRole("button",{name:"发货",exact:true}).click();const op=root.getByRole("dialog",{name:"发货申请"});await op.getByLabel("发货数量").fill("3");await op.getByLabel("外部订单编号").fill("EXTERNAL-DEMO-001");await op.getByLabel("收货人").fill("演示客户");await op.getByLabel("联系电话").fill("DEMO-123");await op.getByLabel("客户收货地址").fill("演示地址");await op.getByRole("button",{name:"提交申请"}).click();await expect(row.locator("td").nth(4)).toHaveText(String(available-3));
  const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/skuOperations");const ar=admin.getByRole("row").filter({hasText:"商家代发"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DEMO-TRACK-01");await admin.getByRole("button",{name:"确认发货"}).click();await expect(row.locator("td").nth(2)).toHaveText(String(actual-3));await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"订单管理",exact:true}).click();await root.getByLabel("订单来源").selectOption("商家代发订单");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("已发货")}finally{await admin.close()}
 });
+
+test("supplier top status cards use cockpit-style badge layout and switch with each management tab",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),cards=root.getByLabel("当前板块状态",{exact:true});
+ for(const [tab,first] of [["商品管理","正常销售"],["订单管理","待发货"],["售后管理","待我处理"],["结算管理","未满足结算条件"]]){
+  await root.getByRole("button",{name:tab,exact:true}).click();await expect(cards.getByRole("button")).toHaveCount(4);
+  const firstCard=cards.getByRole("button",{name:new RegExp(first)});await expect(firstCard).toBeVisible();
+  const geometry=await firstCard.evaluate(el=>{const strong=el.querySelector("strong")!,label=el.querySelector("span")!;return {height:el.getBoundingClientRect().height,left:strong.getBoundingClientRect().left,right:label.getBoundingClientRect().left,layout:getComputedStyle(el).display}});
+  expect(geometry.layout).toBe("flex");expect(geometry.height).toBeGreaterThanOrEqual(88);expect(geometry.left).toBeLessThan(geometry.right);
+  await firstCard.click();await expect(firstCard).toHaveAttribute("aria-pressed","true");await firstCard.click();await expect(firstCard).toHaveAttribute("aria-pressed","false");
+ }
+});
