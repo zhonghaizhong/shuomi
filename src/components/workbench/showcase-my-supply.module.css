@@ -55,3 +55,8 @@
 .restockHistory{display:grid;gap:10px;border-top:1px solid var(--eco-border,#44485e);padding-top:12px}
 .restockRecord{display:grid;gap:8px;padding:12px;border:1px solid var(--eco-border,#44485e);border-radius:6px}
 @media(max-width:640px){.restockFields{grid-template-columns:1fr}.restockFooter button{min-width:0}}
+
+.restockTable input[type=checkbox]{width:16px;height:16px;padding:0;accent-color:#7367f0;vertical-align:middle}
+.restockFooter .rowActions button{margin-left:0}
+.warehouseAddress .rowActions{margin-top:8px}
+.warehouseAddress .addressPair{margin-top:8px}
