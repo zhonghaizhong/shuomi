@@ -1180,7 +1180,7 @@ test("platform supplier product detail defaults to overview and isolates each op
  await page.goto("/shuomi/#/workbench/my-supply/preferred");
  const root=page.locator("[data-my-supply]");await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
  const d=root.getByRole("dialog",{name:"供应记录详情"});
- const panels=["商品资料与库存概况","硕米仓库补货记录","硕米仓库退货记录","当前 SKU 停售记录","当前 SKU 发货记录","商品变更与版本记录"];
+ const panels=["商品资料与库存概况","硕米仓库补货记录","硕米仓库退货记录","停售申请记录","当前 SKU 发货记录","商品变更与版本记录"];
  const tabs=["商品概况","申请补货","申请退货","申请停售","发货","申请变更价格"];
  await expect(d.getByRole("button",{name:tabs[0],exact:true})).toHaveAttribute("aria-pressed","true");
  for(let i=0;i<tabs.length;i++){
@@ -1369,4 +1369,31 @@ test("supplier batch warehouse return shows all SKUs and atomically reserves req
  await d.getByRole("button",{name:"新建退货申请"}).click();
  await expect(form.getByLabel("退货数量 SMYX-001-BK-M",{exact:true})).toBeDisabled();
  await expect(form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true})).toBeDisabled();
+});
+
+test("supplier stop application selects multiple SKUs and conditionally shows return address",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"申请停售",exact:true}).click();
+ const form=d.locator("#supplier-stop-form");
+ await expect(form.getByRole("checkbox")).toHaveCount(5);
+ const submit=form.getByRole("button",{name:"提交停售申请"});
+ await expect(submit).toBeDisabled();
+ await form.getByLabel("停售 SKU SMYX-001-BK-M",{exact:true}).check();
+ await form.getByLabel("停售 SKU SMYX-001-WH-L",{exact:true}).check();
+ await expect(form).toContainText("预计退回");
+ await expect(form.getByLabel("供应商退回地址")).toBeVisible();
+ await form.getByRole("button",{name:"售完即止",exact:true}).click();
+ await expect(form.getByLabel("供应商退回地址")).toHaveCount(0);
+ await form.getByLabel("申请原因").fill("演示售完即止");
+ await expect(submit).toBeEnabled();
+ await submit.click();
+ await expect(d.getByRole("heading",{name:"停售申请记录"})).toBeVisible();
+ const records=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-sku-operations-v1:SM-ENT-000001:admin")||"[]").map((r:{skuId:string;kind:string;quantity:number;status:string})=>({skuId:r.skuId,kind:r.kind,quantity:r.quantity,status:r.status})));
+ expect(records).toEqual([{skuId:"SMYX-001-BK-M",kind:"stop_sell",quantity:0,status:"待审核"},{skuId:"SMYX-001-WH-L",kind:"stop_sell",quantity:0,status:"待审核"}]);
+ await d.getByRole("button",{name:"新建停售申请"}).click();
+ await expect(form.getByLabel("停售 SKU SMYX-001-BK-M",{exact:true})).toBeDisabled();
+ await expect(form.getByLabel("停售 SKU SMYX-001-WH-L",{exact:true})).toBeDisabled();
 });
