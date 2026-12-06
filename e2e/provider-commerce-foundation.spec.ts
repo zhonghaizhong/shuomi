@@ -1147,8 +1147,8 @@ test("supplier stock return reserves selected SKU and releases physical stock on
  const base="/shuomi/#/workbench";await page.goto(base+"/my-supply/preferred");const root=page.locator("[data-my-supply]");await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
  const d=root.getByRole("dialog",{name:"供应记录详情"});await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
  const row=d.getByRole("table").filter({hasText:"累计合格入库"}).getByRole("row").filter({hasText:"SMYX-001-WH-L"});const actual=Number(await row.locator("td").nth(3).textContent()),available=Number(await row.locator("td").nth(5).textContent());
- await d.getByRole("button",{name:"申请退货",exact:true}).click();await d.getByLabel("退货数量").fill("5");await d.getByLabel("退回供应商仓库（演示）").fill("供应商演示退货仓");await d.getByLabel("收货人",{exact:true}).fill("演示收货人");await d.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await d.getByLabel("退货原因").fill("演示退回未售库存");await d.getByRole("button",{name:"提交退货申请"}).click();
- await expect(d.getByRole("heading",{name:"当前 SKU 退货记录",exact:true})).toBeVisible();
+ await d.getByRole("button",{name:"申请退货",exact:true}).click();await d.getByLabel("退货数量 SMYX-001-WH-L",{exact:true}).fill("5");await d.getByLabel("退回供应商仓库（演示）").fill("供应商演示退货仓");await d.getByLabel("收货人",{exact:true}).fill("演示收货人");await d.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await d.getByLabel("退货原因").fill("演示退回未售库存");await d.getByRole("button",{name:"提交退货申请"}).click();
+ await expect(d.getByRole("heading",{name:"硕米仓库退货记录",exact:true})).toBeVisible();
  await d.getByRole("button",{name:"商品概况",exact:true}).click();
  await expect(row.locator("td").nth(3)).toHaveText(String(actual));await expect(row.locator("td").nth(5)).toHaveText(String(available-5));
  const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/warehouseReturns");const ar=admin.getByRole("row").filter({hasText:"SMYX-001-WH-L"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#whReturnNote").fill("同意退回");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去退货"}).click();await admin.locator("#whReturnCarrier").fill("演示物流");await admin.locator("#whReturnTracking").fill("DEMO-RETURN-01");await admin.getByRole("button",{name:"确认退货出库"}).click();await expect(ar).toContainText("已退仓");await expect(row.locator("td").nth(3)).toHaveText(String(actual-5));await expect(row.locator("td").nth(5)).toHaveText(String(available-5));}finally{await admin.close()}
@@ -1180,7 +1180,7 @@ test("platform supplier product detail defaults to overview and isolates each op
  await page.goto("/shuomi/#/workbench/my-supply/preferred");
  const root=page.locator("[data-my-supply]");await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
  const d=root.getByRole("dialog",{name:"供应记录详情"});
- const panels=["商品资料与库存概况","硕米仓库补货记录","当前 SKU 退货记录","当前 SKU 停售记录","当前 SKU 发货记录","商品变更与版本记录"];
+ const panels=["商品资料与库存概况","硕米仓库补货记录","硕米仓库退货记录","当前 SKU 停售记录","当前 SKU 发货记录","商品变更与版本记录"];
  const tabs=["商品概况","申请补货","申请退货","申请停售","发货","申请变更价格"];
  await expect(d.getByRole("button",{name:tabs[0],exact:true})).toHaveAttribute("aria-pressed","true");
  for(let i=0;i<tabs.length;i++){
@@ -1335,4 +1335,38 @@ test("supplier replenishment batches all SKU quantities with compact actions",as
  const lines=await page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem("shuomi:demo-replenishment-v1:SM-ENT-000001:admin")||"[]");return rows[0]?.lines});
  expect(lines).toEqual([{sku:"SMYX-001-BK-M",quantity:10},{sku:"SMYX-001-WH-L",quantity:15}]);
  await expect(d.getByRole("button",{name:"提交补货申请"})).toHaveCount(0);
+});
+
+test("supplier batch warehouse return shows all SKUs and atomically reserves requested quantities",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"申请退货",exact:true}).click();
+ const form=d.locator("#supplier-return-form");
+ await expect(form.getByRole("spinbutton")).toHaveCount(4);
+ await expect(form.getByRole("columnheader")).toHaveText(["SKU / 规格","实际库存","占用库存","可退库存","退货数量","状态"]);
+ await form.getByLabel("退货数量 SMYX-001-BK-M",{exact:true}).fill("3");
+ await form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true}).fill("5");
+ await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
+ await expect(form.getByLabel("退货数量 SMYX-001-BK-M",{exact:true})).toHaveValue("3");
+ await expect(form).toContainText("8 件 · 2 个 SKU");
+ await form.getByLabel("收货人",{exact:true}).fill("演示收货人");
+ await form.getByLabel("联系电话",{exact:true}).fill("DEMO-123");
+ await form.getByLabel("退回供应商仓库（演示）").fill("演示退货地址");
+ await form.getByLabel("退货原因").fill("退回未售库存");
+ const submit=form.getByRole("button",{name:"提交退货申请"});
+ await form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true}).fill("100000");
+ await expect(submit).toBeDisabled();
+ await form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true}).fill("5");
+ await expect(submit).toBeEnabled();
+ const geometry=await submit.evaluate(el=>({width:el.getBoundingClientRect().width,formWidth:el.closest("form")!.getBoundingClientRect().width}));
+ expect(geometry.width).toBeLessThan(geometry.formWidth/2);
+ await submit.click();
+ await expect(d.getByRole("heading",{name:"硕米仓库退货记录"})).toBeVisible();
+ const records=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-warehouse-return-v1:SM-ENT-000001:admin")||"[]").map((r:{skuId:string;quantity:number;status:string})=>({skuId:r.skuId,quantity:r.quantity,status:r.status})));
+ expect(records).toEqual([{skuId:"SMYX-001-BK-M",quantity:3,status:"待审核"},{skuId:"SMYX-001-WH-L",quantity:5,status:"待审核"}]);
+ await d.getByRole("button",{name:"新建退货申请"}).click();
+ await expect(form.getByLabel("退货数量 SMYX-001-BK-M",{exact:true})).toBeDisabled();
+ await expect(form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true})).toBeDisabled();
 });
