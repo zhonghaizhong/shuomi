@@ -1217,3 +1217,24 @@ test("supplier order table leads with exact SKU image and opens existing gallery
   await gallery.getByRole("button",{name:"关闭",exact:true}).click();
  }
 });
+
+test("supplier aftercare exposes product SKU and accurate refund and supplier deduction status",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("button",{name:"售后管理",exact:true}).click();
+ const table=root.getByRole("table").filter({hasText:"售后编号"});
+ await expect(table.getByRole("columnheader")).toHaveText(["商品 / SKU","售后编号","原交易编号","售后类型","售后数量","退款金额","供货款扣减","履约仓库","申请时间","状态","操作"]);
+ const pending=table.getByRole("row").filter({hasText:"AF-DEMO-SCENARIO-SUPPLIER"});
+ await expect(pending.getByRole("cell").nth(4)).toHaveText("—");
+ await expect(pending.getByRole("cell").nth(5)).toContainText("申请金额");
+ await expect(pending.getByRole("cell").nth(6)).toHaveText("待核定");
+ await expect(pending.getByRole("cell").first().getByRole("button",{name:/放大查看/})).toBeVisible();
+ const refunded=table.getByRole("row").filter({hasText:"AF-DEMO-SCENARIO-REFUNDED"});
+ await expect(refunded.getByRole("cell").nth(5)).toContainText("已退款");
+ await expect(refunded.getByRole("cell").nth(6)).toContainText("已扣减");
+ const rejected=table.getByRole("row").filter({hasText:"AF-DEMO-SCENARIO-REJECTED"});
+ await expect(rejected.getByRole("cell").nth(6)).toHaveText("—");
+ await pending.getByRole("cell").first().getByRole("button",{name:/放大查看/}).click();
+ await expect(root.getByRole("dialog",{name:"商品图片预览"})).toBeVisible();
+});
