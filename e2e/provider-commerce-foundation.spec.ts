@@ -1041,3 +1041,20 @@ test("certified self warehouse stock changes preserve reserved quantity and keep
  await expect(sku.locator("td").nth(1)).toHaveText(String(before+10));await expect(detail).toContainText("演示仓实物盘点");
  await page.reload();await row.getByRole("button",{name:"管理",exact:true}).click();await expect(sku.locator("td").nth(1)).toHaveText(String(before+10));
 });
+
+test("pausing demo supply preserves product inventory and can be resumed with recorded reason",async({page})=>{
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"暂停供货",exact:true}).click();
+ await d.getByLabel("供货变更原因").fill("演示仓盘点");
+ await d.getByRole("button",{name:"确认暂停供货",exact:true}).click();
+ await expect(row).toContainText("暂停供货");
+ await expect(d).toContainText("演示仓盘点");
+ await d.getByRole("button",{name:"恢复供货",exact:true}).click();
+ await d.getByLabel("供货变更原因").fill("盘点完成");
+ await d.getByRole("button",{name:"确认恢复供货",exact:true}).click();
+ await expect(row).toContainText("已入选");
+ await expect(d).toContainText("盘点完成");
+});
