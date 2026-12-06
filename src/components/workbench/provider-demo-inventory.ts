@@ -78,6 +78,23 @@ export async function requestSkuOperation(org:string,member:string,productId:str
   localStorage.setItem(skuOperationKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
  });
 }
+/** Batch stop requests reserve all selected SKUs in one atomic ledger write. */
+export async function requestSkuStops(org:string,member:string,productId:string,skuIds:readonly string[],kind:"stop_return"|"stop_sell",reason:string,address?:Address){
+ reason=reason.trim();
+ if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!navigator.locks?.request||!["stop_return","stop_sell"].includes(kind)||!skuIds.length||skuIds.length>4||new Set(skuIds).size!==skuIds.length||skuIds.some(s=>!warehouseReturnSku.test(s))||!reason||reason.length>500||kind==="stop_return"&&!validAddress(address))throw Error("请核对停售规格、方式、地址及原因");
+ return navigator.locks.request(demoInventoryLock,()=>{
+  const rows=readSkuOperationsStrict(),createdAt=new Date().toISOString();
+  const next:SkuOperation[]=skuIds.map(skuId=>{
+   const p=apparelInventory(org,member,productId,skuId);
+   if(!p?.valid)throw Error(skuId+"：库存待核实");
+   if(activeSkuStop(org,member,productId,skuId))throw Error(skuId+"：已有停售申请");
+   const quantity=kind==="stop_return"?p.available:0;
+   if(!Number.isSafeInteger(quantity)||quantity<0||quantity>100000)throw Error(skuId+"：可退库存异常");
+   return {id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId,kind,quantity,reason,address:kind==="stop_return"?address:undefined,status:"待审核",createdAt};
+  });
+  localStorage.setItem(skuOperationKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(inventoryChanged));return next;
+ });
+}
 export function skuSaleState(org:string,member:string,product:string,sku:string){
  try{const stop=activeSkuStop(org,member,product,sku);if(!stop)return demoSupplyPaused(org,member,product)?"已停售":"正常销售";
  const p=apparelInventory(org,member,product,sku);
