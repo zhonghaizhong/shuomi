@@ -199,7 +199,8 @@ test("ecology service access requires approval independently of preferred suppli
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"服务管理",exact:true}).click();
  await expect(root.getByText("¥ 980 / 次",{exact:true})).toBeVisible();
- await expect(root.getByText("已上线",{exact:true})).toBeVisible();
+ await expect(root.getByRole("cell",{name:"已上线",exact:true})).toBeVisible();
+ await expect(root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/已上线/})).toBeVisible();
  const serviceRow=root.getByRole("row").filter({hasText:"供应验收海外仓"});
  await serviceRow.getByRole("button",{name:"管理",exact:true}).click();
  const management=root.getByRole("dialog",{name:"供应记录详情"});
