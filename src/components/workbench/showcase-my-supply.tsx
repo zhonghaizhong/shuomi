@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
+import {consumeSupplyNotice} from "./provider-demo-supply-notices";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {useDemoSettlement,demoSettlementSummary,demoStatementStatus} from "./provider-demo-settlement";
 import {useDemoAftercare,aftercareLabel,sameSource,readAftercareOrder,caseOpen,refundableCents,demoReturnWarehouse,aftercareChanged,type SourceRef} from "./provider-demo-aftercare";
@@ -118,6 +119,16 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  const open=(id:string)=>{setEcoMode(null);setEcoTarget(null);setEcoReason("");setSupplyEdit(false);setSupplyReason("");setStockEdit(null);setRestockOpen(false);setRestockQty({});setRestockDate("");setRestockNote("");setCarrier("");setTracking("");setChange(false);setChangeReason("");setChangeTitle("");setChangePrice("");setDetail(id);if(!dialog.current?.open)dialog.current?.showModal()};
  const item=items.find(x=>x.id===detail),request=orders.find(x=>x.id===detail),purchase=purchases.find(x=>x.purchaseId===detail);
  const openEco=(mode:"category"|"offer",id?:string)=>{const o=id?ecoOffers.find(v=>v.id===id):undefined;open(id||"__ecology_management__");setEcoMode(mode);setEcoTarget(o?{id:o.id,revision:o.revision}:null);setEcoCategory(o?.category??(mode==="category"?(ecoCategories.includes("企业服务")?"店铺服务":"企业服务"):ecoCategories[0]||"企业服务"));setEcoName(o?.name||"");setEcoPrice(o?.price||"");setEcoDuration(o?.duration||"");setEcoDescription(o?.description||"");setEcoReason("");setError("")};
+ useEffect(()=>{
+  const target=consumeSupplyNotice({organizationId,memberId},role);
+  if(!target)return;
+  changeTab(target.tab);
+  if(target.tab==="items"&&(items.some(r=>r.id===target.id)||role==="ecology"&&target.id==="__ecology_management__")){open(target.id);if(target.restock)setRestockOpen(true)}
+  else if(target.tab==="orders"&&(purchases.some(r=>r.purchaseId===target.id)||orders.some(r=>r.id===target.id)))open(target.id);
+  else if(target.tab==="aftercare"&&aftercare.some(c=>c.id===target.id))setAftercareDetail(target.id);
+  else if(target.tab==="settlements"&&book.statements.some(s=>s.id===target.id)){setStatementId(target.id);statementDialog.current?.showModal()}
+  else setError("原业务记录已变化或不可访问，请在当前列表核对。");
+ },[organizationId,memberId,role]);
  const visible=(text:string)=>text.toLowerCase().includes(search.trim().toLowerCase());
  const restocks=readDemoReplenishments(organizationId,memberId);
  const itemRestocks=restocks.filter(r=>r.productId===item?.product?.sourceProductId);
