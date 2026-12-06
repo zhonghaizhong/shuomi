@@ -30,6 +30,27 @@ export async function updateSelfWarehouseStock(org:string,member:string,productI
   localStorage.setItem(adjustmentsKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
  });
 }
+export const warehouseReturnKey="shuomi:demo-warehouse-return-v1:SM-ENT-000001:admin";
+export type WarehouseReturn={id:string;productId:"SMYX-DEMO-001";skuId:string;quantity:number;reason:string;destination:string;createdAt:string;status:"待审核"|"待仓库退货"|"已退仓"|"已驳回";note?:string;carrier?:string;tracking?:string;shippedAt?:string};
+const warehouseReturnSku=/^SMYX-001-(BK|WH)-(M|L)$/;
+export function readWarehouseReturnsStrict():WarehouseReturn[]{
+ const rows=JSON.parse(localStorage.getItem(warehouseReturnKey)||"[]");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&r.productId==="SMYX-DEMO-001"&&warehouseReturnSku.test(r.skuId)&&Number.isSafeInteger(r.quantity)&&r.quantity>0&&r.quantity<=100000&&typeof r.reason==="string"&&r.reason.trim()&&r.reason.length<=500&&typeof r.destination==="string"&&r.destination.trim()&&r.destination.length<=200&&typeof r.createdAt==="string"&&["待审核","待仓库退货","已退仓","已驳回"].includes(r.status)&&(r.status!=="已退仓"||typeof r.carrier==="string"&&r.carrier.trim()&&typeof r.tracking==="string"&&r.tracking.trim()&&typeof r.shippedAt==="string")))throw Error("仓库退货记录异常");
+ return rows;
+}
+export function readWarehouseReturns(org:string,member:string){if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return [];try{return readWarehouseReturnsStrict()}catch{return []}}
+export async function requestWarehouseReturn(org:string,member:string,productId:string,skuId:string,quantity:number,reason:string,destination:string){
+ reason=reason.trim();destination=destination.trim();
+ if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!warehouseReturnSku.test(skuId)||!navigator.locks?.request||!Number.isSafeInteger(quantity)||quantity<=0||quantity>100000||!reason||reason.length>500||!destination||destination.length>200)throw Error("请填写有效退货 SKU、数量、退回仓库及原因");
+ return navigator.locks.request(demoInventoryLock,()=>{
+  const rows=readWarehouseReturnsStrict(),p=apparelInventory(org,member,productId,skuId);
+  if(!p?.valid||quantity>p.available)throw Error("可售库存不足或待核实，不得退回已占用库存");
+  if(rows.some(r=>r.skuId===skuId&&["待审核","待仓库退货"].includes(r.status)))throw Error("该 SKU 已有退仓申请");
+  const row:WarehouseReturn={id:"WH-RETURN-DEMO-"+crypto.randomUUID(),productId,skuId,quantity,reason,destination,createdAt:new Date().toISOString(),status:"待审核"};
+  localStorage.setItem(warehouseReturnKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
+ });
+}
+
 export function apparelInventory(org:string,member:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string}):InventoryPosition|null{
  if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return null;
  const product=selectedCatalogFixtures.find(p=>p.id===productId),sku=product?.skus.find(s=>s.id===skuId),warehouse=apparelWarehouse(productId);
@@ -37,6 +58,7 @@ export function apparelInventory(org:string,member:string,productId:string,skuId
  const opening=sku.stock,accepted=demoInboundAccepted(org,member,productId,skuId);
  const incoming=readDemoReplenishments(org,member).filter(r=>r.productId===productId&&replenishmentActive(r)).reduce((n,r)=>n+(r.lines.find(l=>l.sku===skuId)?.quantity??0),0);
  let reserved=0,outbound=0,adjustments=0,returned=0,valid=true;
+ try{if(productId==="SMYX-DEMO-001"){for(const r of readWarehouseReturnsStrict().filter(r=>r.skuId===skuId)){if(r.status==="已退仓")outbound+=r.quantity;else if(["待审核","待仓库退货"].includes(r.status))reserved+=r.quantity}}}catch{valid=false}
  const scope={organizationId:org,memberId:member};
  try{if(productId==="SMYX-DEMO-002")adjustments=readAdjustments().filter(r=>r.skuId===skuId).reduce((n,r)=>n+r.delta,0)}catch{valid=false}
  try{

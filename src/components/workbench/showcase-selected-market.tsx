@@ -11,7 +11,7 @@ import {QrCode} from "lucide-react";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
 import {approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
-import {activeApparelVersion,apparelMarkup,versionedApparelProduct,apparelVersionChanged} from "./provider-demo-apparel-versions";
+import {activeApparelVersion,apparelSkuQuote,versionedApparelProduct,apparelVersionChanged} from "./provider-demo-apparel-versions";
 import {apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged,demoSupplyPaused} from "./provider-demo-inventory";
 import {quotePurchase,fixedCatalogDemoSnapshot,initialPurchaseServices,type PurchaseFields,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import {getDemoMembership} from "../../../showcase/demo-identity";
@@ -256,7 +256,8 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
     if(current.version!==(v?.version??original.version))throw Error("商品版本已更新，请重新打开采购");
     const base=fixedCatalogDemoSnapshot(organizationId,memberId,current.id,selectedSku.id,targetCountry,1);
     if(!base)throw Error("原演示配送报价不存在");
-    const price=quoteProviderOrder({kind:"preferred",providerId:organizationId,itemId:base.price.itemId,currency:"CNY",quantity:purchase.quantity,supplierUnitCents:v?.supplierCents??base.price.supplierUnitCents,rules:{item:v?apparelMarkup(v):base.price.rule}});
+    const skuQuote=apparelSkuQuote(original,selectedSku.id,v);
+    const price=quoteProviderOrder({kind:"preferred",providerId:organizationId,itemId:base.price.itemId,currency:"CNY",quantity:purchase.quantity,supplierUnitCents:skuQuote.supplierCents,rules:{item:skuQuote.rule}});
     const deliveryCents=base.deliveryCents*purchase.quantity;
     snapshot={...base,price,deliveryCents,totalCents:price.customerCents+deliveryCents};
    }
