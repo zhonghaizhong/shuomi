@@ -1291,3 +1291,29 @@ test("supplier product table shows real inventory and uses one management entry"
  await d.getByRole("button",{name:"申请补货",exact:true}).click();
  await expect(d.getByRole("button",{name:"提交补货申请"})).toBeVisible();
 });
+
+test("provider lifecycle actions fit existing header and do not fabricate paid entitlement",async({page})=>{
+ await page.setViewportSize({width:1600,height:1000});
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),head=root.locator('[class*="serviceHead"]').first();
+ await expect(head.getByLabel("服务期限")).toContainText("期限待配置");
+ const geometry=await head.evaluate(el=>{const box=el.getBoundingClientRect(),right=el.querySelector('[class*="serviceHeadRight"]')!.getBoundingClientRect();return {height:box.height,right:right.right,edge:box.right}});
+ expect(geometry.height).toBeLessThanOrEqual(110);expect(geometry.edge-geometry.right).toBeLessThan(30);
+ await head.getByRole("button",{name:"服务续费"}).click();
+ const renewal=root.getByRole("dialog",{name:"服务续费"});
+ await expect(renewal).toContainText("待后台配置");
+ await expect(renewal.getByRole("button",{name:"确认续费"})).toBeDisabled();
+ await renewal.getByRole("button",{name:"关闭"}).click();
+ await head.getByRole("button",{name:"服务协议"}).click();
+ const agreement=root.getByRole("dialog",{name:"服务协议"});await expect(agreement).toContainText("未正式签署");
+ await agreement.getByRole("button",{name:"关闭"}).click();
+ await head.getByRole("button",{name:"申请退出"}).click();
+ const exit=root.getByRole("dialog",{name:"申请退出"});
+ await exit.getByLabel("退出原因").fill("演示退出原因");
+ await exit.getByRole("button",{name:"保存退出草稿"}).click();
+ await expect(exit.getByRole("status")).toHaveText("已保存退出草稿");
+ await expect(exit.getByRole("button",{name:"提交退出申请"})).toBeDisabled();
+ await exit.getByRole("button",{name:"关闭"}).click();
+ await head.getByRole("button",{name:"申请退出"}).click();
+ await expect(exit.getByLabel("退出原因")).toHaveValue("演示退出原因");
+});
