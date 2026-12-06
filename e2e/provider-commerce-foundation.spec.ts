@@ -1161,7 +1161,7 @@ test("supplier management switches independent state cards and external dispatch
  const d=root.getByRole("dialog",{name:"供应记录详情"});await d.getByRole("group",{name:"选择 SKU"}).getByRole("button",{name:"白色 / L",exact:true}).click();
  const row=d.getByRole("table").filter({hasText:"累计合格入库"}).getByRole("row").filter({hasText:"SMYX-001-WH-L"}),actual=Number(await row.locator("td").nth(3).textContent()),available=Number(await row.locator("td").nth(5).textContent());
  await d.getByRole("button",{name:"调货代发",exact:true}).click();const op=d.getByRole("region",{name:"调货代发申请"});await op.getByLabel("代发数量 SMYX-001-WH-L",{exact:true}).fill("3");await op.getByLabel("外部订单编号").fill("EXTERNAL-DEMO-001");await op.getByLabel("收货人").fill("演示客户");await op.getByLabel("联系电话").fill("DEMO-123");await op.getByLabel("客户收货地址").fill("演示地址");await op.getByRole("button",{name:"提交调货代发申请"}).click();await expect(d.getByRole("heading",{name:"调货代发记录",exact:true})).toBeVisible();await d.getByRole("button",{name:"商品概况",exact:true}).click();await expect(row.locator("td").nth(5)).toHaveText(String(available-3));
- const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/skuOperations");const ar=admin.getByRole("row").filter({hasText:"商家代发"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DEMO-TRACK-01");await admin.getByRole("button",{name:"确认发货"}).click();await expect(row.locator("td").nth(3)).toHaveText(String(actual-3));await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"订单管理",exact:true}).click();await root.getByLabel("订单来源").selectOption("商家代发订单");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("已发货")}finally{await admin.close()}
+ const admin=await context.newPage();try{await admin.goto("/shuomi/admin/#supply/skuOperations");const ar=admin.getByRole("row").filter({hasText:"商家代发"});await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意");await admin.getByRole("button",{name:"审核通过"}).click();await ar.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DEMO-TRACK-01");await admin.getByRole("button",{name:"确认发货"}).click();await expect(row.locator("td").nth(3)).toHaveText(String(actual-3));await d.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"订单管理",exact:true}).click();await root.getByLabel("订单来源").selectOption("调货代发订单");await expect(root.getByRole("row").filter({hasText:"EXTERNAL-DEMO-001"})).toContainText("已发货")}finally{await admin.close()}
 });
 
 test("supplier top status cards use cockpit-style badge layout and switch with each management tab",async({page})=>{
@@ -1464,4 +1464,50 @@ test("supplier batch price change preserves unaffected SKUs and publishes one re
   await expect(form.getByRole("row").filter({hasText:"SMYX-001-BK-L"})).toContainText("¥28.00");
   await expect(form.getByRole("row").filter({hasText:"SMYX-001-WH-M"})).toContainText("¥28.00");
  }finally{await admin.close()}
+});
+
+test("supplier order source, status cards and fulfillment filters share the same scoped records",async({page})=>{
+ const base="/shuomi/#/workbench";
+ await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"调货代发",exact:true}).click();
+ const form=d.locator("#supplier-dispatch-form");
+ await form.getByLabel("代发数量 SMYX-001-BK-M",{exact:true}).fill("2");
+ await form.getByLabel("外部订单编号").fill("EXT-SOURCE-FILTER-01");
+ await form.getByLabel("收货人",{exact:true}).fill("演示客户");
+ await form.getByLabel("联系电话",{exact:true}).fill("DEMO-123");
+ await form.getByLabel("客户收货地址").fill("演示地址");
+ await form.getByRole("button",{name:"提交调货代发申请"}).click();
+ await expect(d.getByRole("heading",{name:"调货代发记录"})).toBeVisible();
+ await d.getByRole("button",{name:"关闭",exact:true}).click();
+ await root.getByRole("button",{name:"订单管理",exact:true}).click();
+ const source=root.getByLabel("订单来源"),status=root.getByLabel("订单履约状态"),cards=root.getByLabel("当前板块状态",{exact:true}),table=root.getByRole("table");
+ await source.selectOption("调货代发订单");
+ await expect(table.locator("tbody tr")).toHaveCount(1);
+ await expect(table.locator("tbody")).toContainText("EXT-SOURCE-FILTER-01");
+ await expect(cards.getByRole("button",{name:/待审核/}).locator("strong")).toHaveText("1");
+ await expect(cards.getByRole("button",{name:/已发货/}).locator("strong")).toHaveText("0");
+ await cards.getByRole("button",{name:/待审核/}).click();
+ await expect(source).toHaveValue("调货代发订单");
+ await expect(table.locator("tbody tr")).toHaveCount(1);
+ await status.selectOption("已发货");
+ await expect(table.locator("tbody tr")).toHaveCount(0);
+ await status.selectOption("待审核");
+ await expect(table.locator("tbody tr")).toHaveCount(1);
+ await source.selectOption("硕米优选订单");
+ await expect(status).toHaveValue("全部订单");
+ await expect(table.locator("tbody")).not.toContainText("EXT-SOURCE-FILTER-01");
+ const waiting=cards.getByRole("button",{name:/待发货/}),n=Number(await waiting.locator("strong").textContent());
+ await waiting.click();
+ await expect(source).toHaveValue("硕米优选订单");
+ await expect(table.locator("tbody tr")).toHaveCount(n);
+ await source.selectOption("全部来源");
+ await expect(table.locator("tbody")).toContainText("EXT-SOURCE-FILTER-01");
+ await root.getByLabel("搜索供应记录").fill("EXT-SOURCE-FILTER-01");
+ await expect(cards.getByRole("button",{name:/待发货/}).locator("strong")).toHaveText("1");
+ await expect(table.locator("tbody tr")).toHaveCount(1);
+ await root.getByRole("button",{name:"重置",exact:true}).click();
+ await expect(source).toHaveValue("全部来源");await expect(status).toHaveValue("全部订单");
 });
