@@ -1113,10 +1113,9 @@ test("supplier business notice opens exact original purchase rather than a gener
  const base="/shuomi/#/workbench";await page.goto(base+"/store-orders");await page.goto(base+"/notifications");
  const root=page.locator("[data-showcase-notifications]");
  await root.getByRole("tab",{name:"商家经营触发通知"}).click();
- const row=root.getByRole("button").filter({hasText:"自有仓订单待发货"}).first();
- await expect(row).toBeVisible();
- const id=(await row.innerText()).match(/SIM-PURCHASE-SIM-APPAREL-ORDER-(?:01|03)-\d{3}/)?.[0];
- expect(id).toBeTruthy();await row.click();await root.getByRole("button",{name:"查看原业务记录"}).click();
+ const id="SIM-PURCHASE-SIM-AFTERCARE-DEMO-SHIP";
+ const row=root.getByRole("button").filter({hasText:"自有仓订单待发货"}).filter({hasText:id});
+ await expect(row).toHaveCount(1);await expect(row).toBeVisible();await row.click();await root.getByRole("button",{name:"查看原业务记录"}).click();
  const supply=page.locator("[data-my-supply]"),d=supply.getByRole("dialog",{name:"供应记录详情"});
- await expect(d).toContainText(id!);await expect(d).toContainText("认证自有演示仓");await expect(d.getByRole("button",{name:"确认发货（演示）"})).toBeVisible();
+ await expect(d).toContainText(id);await expect(d).toContainText("历史自有演示仓");await expect(d.getByRole("button",{name:"确认发货（演示）"})).toBeVisible();
 });
