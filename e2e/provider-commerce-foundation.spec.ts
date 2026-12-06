@@ -1133,7 +1133,7 @@ test("supplier SKU gallery filters images and single SKU price changes preserve 
  await expect(d.getByRole("button",{name:"放大查看纯棉圆领短袖T恤"}).locator("img")).toHaveAttribute("src",/white-01\.png$/);
  await expect(d.getByRole("button",{name:/查看商品图 \d/})).toHaveCount(4);
  await d.getByRole("button",{name:"查看商品图 2",exact:true}).click();await expect(d.getByRole("button",{name:"放大查看纯棉圆领短袖T恤"}).locator("img")).toHaveAttribute("src",/white-02\.png$/);
- await d.getByRole("button",{name:"申请变更价格",exact:true}).click();await d.getByLabel("拟变更供货价").fill("32");await d.getByLabel("变更原因").fill("仅白色 M 调价");await d.getByRole("button",{name:"提交变更审核"}).click();
+ await d.getByRole("button",{name:"申请变更价格",exact:true}).click();await d.getByLabel("拟变更供货价 SMYX-001-WH-M",{exact:true}).fill("32");await d.getByLabel("变更原因").fill("仅白色 M 调价");await d.getByRole("button",{name:"提交变更审核"}).click();
  const admin=await context.newPage();try{
   await admin.goto("/shuomi/admin/#supply/apparelVersions");const ar=admin.getByRole("row").filter({hasText:"SMYX-001-WH-M"});
   await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#versionNote").fill("同意");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
@@ -1431,4 +1431,37 @@ test("supplier external dispatch batches SKUs with shared order and address and 
  await form.getByLabel("外部订单编号").fill("EXT-BATCH-01");
  await expect(form.getByLabel("代发数量 SMYX-001-BK-M",{exact:true})).toBeDisabled();
  await expect(form.getByLabel("代发数量 SMYX-001-WH-L",{exact:true})).toBeDisabled();
+});
+
+test("supplier batch price change preserves unaffected SKUs and publishes one reviewed version",async({page,context})=>{
+ const base="/shuomi/#/workbench";await page.goto(base+"/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"申请变更价格",exact:true}).click();
+ const form=d.locator("#supplier-price-form");
+ await expect(form.getByRole("spinbutton")).toHaveCount(4);
+ const submit=form.getByRole("button",{name:"提交变更审核"});
+ await expect(submit).toBeDisabled();
+ await form.getByLabel("拟变更供货价 SMYX-001-BK-M",{exact:true}).fill("30");
+ await form.getByLabel("拟变更供货价 SMYX-001-WH-L",{exact:true}).fill("35.50");
+ await form.getByLabel("变更原因").fill("演示批量调价");
+ await expect(form).toContainText("2 个 SKU");
+ await expect(submit).toBeEnabled();
+ const geometry=await submit.evaluate(el=>({width:el.getBoundingClientRect().width,formWidth:el.closest("form")!.getBoundingClientRect().width}));
+ expect(geometry.width).toBeLessThan(geometry.formWidth/2);
+ await submit.click();
+ await expect(d).toContainText("已有变更申请正在审核");
+ const admin=await context.newPage();try{
+  await admin.goto("/shuomi/admin/#supply/apparelVersions");
+  const row=admin.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
+  await expect(row).toContainText("SMYX-001-BK-M");await expect(row).toContainText("SMYX-001-WH-L");
+  await row.getByRole("button",{name:"去审核"}).click();await admin.locator("#versionNote").fill("同意批量调价");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await row.getByRole("button",{name:"去核价"}).click();await admin.locator("#versionRate").fill("20");await admin.getByRole("button",{name:"确认核价发布"}).click();
+  await expect(row).toContainText("已发布");
+  await d.getByRole("button",{name:"申请变更价格",exact:true}).click();
+  await expect(form.getByRole("row").filter({hasText:"SMYX-001-BK-M"})).toContainText("¥30.00");
+  await expect(form.getByRole("row").filter({hasText:"SMYX-001-WH-L"})).toContainText("¥35.50");
+  await expect(form.getByRole("row").filter({hasText:"SMYX-001-BK-L"})).toContainText("¥28.00");
+  await expect(form.getByRole("row").filter({hasText:"SMYX-001-WH-M"})).toContainText("¥28.00");
+ }finally{await admin.close()}
 });
