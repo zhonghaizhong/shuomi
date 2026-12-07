@@ -8,7 +8,8 @@ export const DEMO_PURCHASES_KEY="shuomi-showcase-plans-direct-purchases-v1";
 export const DEMO_PURCHASES_EVENT="shuomi-demo-purchases-changed";
 export const PRIMARY_DEMO_ORG="SM-ENT-000001";
 export function demoPurchaseKey(organizationId=PRIMARY_DEMO_ORG){return organizationId===PRIMARY_DEMO_ORG?DEMO_PURCHASES_KEY:DEMO_PURCHASES_KEY+"-"+organizationId;}
-export type DemoPurchase={id:string;at:string;type:string;quantity:number;amountCny:number;detail:string;balanceAfter:number;tariffVersion?:string;bundleId?:string;status:"模拟购买成功"|"模拟充值成功"};
+export type DemoWalletCreditSource={kind:"referral"|"preferred"|"ecology";sourceId:string};
+export type DemoPurchase={creditSource?:DemoWalletCreditSource;id:string;at:string;type:string;quantity:number;amountCny:number;detail:string;balanceAfter:number;tariffVersion?:string;bundleId?:string;status:"模拟购买成功"|"模拟充值成功"|"模拟收益转入"};
 export function readDemoPurchases(organizationId=PRIMARY_DEMO_ORG):DemoPurchase[]{
  if(typeof window==="undefined")return [];
  try{
@@ -30,9 +31,10 @@ export function reconcileDemoPurchases(purchases:readonly DemoPurchase[],organiz
  for(const row of [...purchases].reverse()){
   if(seen.has(row.id)){issues.push("重复交易编号："+row.id);continue}seen.add(row.id);
   const topup=row.type==="账户充值"&&row.status==="模拟充值成功";
+  const credit=row.type==="收益转入钱包"&&row.status==="模拟收益转入"&&!!row.creditSource&&["referral","preferred","ecology"].includes(row.creditSource.kind)&&typeof row.creditSource.sourceId==="string"&&!!row.creditSource.sourceId&&row.id==="WALLET-CREDIT-DEMO-"+row.creditSource.kind+":"+row.creditSource.sourceId&&row.quantity===row.amountCny&&row.tariffVersion===undefined&&organizationId===PRIMARY_DEMO_ORG;
   const purchase=["店铺服务","token 积分","数据资源","企业存储","生态服务"].includes(row.type)&&row.status==="模拟购买成功";
-  if(!topup&&!purchase||!Number.isSafeInteger(cents(row.amountCny))||row.amountCny<=0||!Number.isFinite(row.balanceAfter)){issues.push("无效交易："+row.id);continue}
-  balance+=topup?cents(row.amountCny):-cents(row.amountCny);
+  if(!topup&&!purchase&&!credit||!Number.isSafeInteger(cents(row.amountCny))||row.amountCny<=0||!Number.isFinite(row.balanceAfter)){issues.push("无效交易："+row.id);continue}
+  balance+=topup||credit?cents(row.amountCny):-cents(row.amountCny);
   if(balance<0||balance!==cents(row.balanceAfter))issues.push("余额不一致："+row.id);
   if(row.tariffVersion===demoTariffVersion&&cents(row.amountCny)!==cents(demoPriceCny(row.type,row.quantity)))issues.push("计费不一致："+row.id);
  }
@@ -68,6 +70,32 @@ export async function commitDemoPurchaseItems(organizationId:string,items:readon
   }
   const next=[...entries.reverse(),...fresh];if(!writeDemoPurchases(next,organizationId))throw Error("当前浏览器无法保存交易，未扣款。");return next;
  });
+}
+/** A credit is committed once in the existing wallet ledger. Source ledgers
+ * project the same receipt by ID instead of performing a second monetary write.
+ * The caller must hold the source lock and validate the source from fresh data. */
+export async function commitDemoWalletCredit(organizationId:string,source:DemoWalletCreditSource,cents:number,verify:()=>void){
+ if(organizationId!==PRIMARY_DEMO_ORG||!["referral","preferred","ecology"].includes(source.kind)||!source.sourceId.trim()||source.sourceId.length>200||!Number.isSafeInteger(cents)||cents<=0||!navigator.locks?.request)throw Error("无效的演示收益划转");
+ return navigator.locks.request("shuomi:demo-wallet:"+organizationId,{mode:"exclusive"},()=>{
+  const fresh=readDemoPurchases(organizationId),raw=localStorage.getItem(demoPurchaseKey(organizationId));
+  if(raw!==null){const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length!==fresh.length)throw Error("演示钱包账本不完整")}
+  const reconciliation=reconcileDemoPurchases(fresh,organizationId);if(!reconciliation.ok)throw Error("演示钱包对账异常");
+  const id="WALLET-CREDIT-DEMO-"+source.kind+":"+source.sourceId;
+  const existing=fresh.find(p=>p.id===id);
+  if(existing){if(existing.type!=="收益转入钱包"||existing.status!=="模拟收益转入"||Math.round(existing.amountCny*100)!==cents||existing.creditSource?.kind!==source.kind||existing.creditSource.sourceId!==source.sourceId)throw Error("收益划转编号冲突");return existing}
+  verify();
+  if(fresh.length>=200)throw Error("演示钱包账本达到上限");
+  const balance=Math.round(reconciliation.recordedBalance*100)+cents;
+  if(!Number.isSafeInteger(balance))throw Error("钱包余额超出有效范围");
+  const row:DemoPurchase={id,at:new Date().toISOString(),type:"收益转入钱包",quantity:cents/100,amountCny:cents/100,detail:({referral:"推广收益",preferred:"硕米优选结算",ecology:"生态服务结算"}[source.kind])+" · "+source.sourceId,balanceAfter:balance/100,status:"模拟收益转入",creditSource:source};
+  if(!writeDemoPurchases([row,...fresh],organizationId))throw Error("收益划转未保存");
+  return row;
+ });
+}
+export function demoWalletCredits(organizationId:string,kind:DemoWalletCreditSource["kind"]){
+ if(organizationId!==PRIMARY_DEMO_ORG||typeof window==="undefined")return [];
+ const rows=readDemoPurchases(organizationId);
+ return rows.filter(r=>r.type==="收益转入钱包"&&r.status==="模拟收益转入"&&r.creditSource?.kind===kind);
 }
 /** Shared wallet ledger: only an exact approved showcase service tariff can debit a wallet. */
 export async function commitDemoEcologyWalletPayment(organizationId:string,service:string,cents:number,requestId:string){
