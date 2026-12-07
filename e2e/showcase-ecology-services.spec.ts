@@ -223,4 +223,27 @@ test("ecology payment choice is reset when reopening an unpaid order",async({pag
  await expect(modal.getByRole("button",{name:"钱包支付",exact:true})).toHaveAttribute("aria-pressed","false");
  await expect(modal.getByRole("button",{name:"支付宝",exact:true})).toHaveAttribute("aria-pressed","true");
  await expect(modal.getByRole("button",{name:"模拟支付成功",exact:true})).toBeEnabled();
+ // Simulate an interrupted demo order write after a durable wallet receipt.
+ const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
+ const pending=await page.evaluate(k=>localStorage.getItem(k),key);
+ expect(pending).toBeTruthy();
+ await modal.getByRole("button",{name:"钱包支付",exact:true}).click();
+ await modal.getByRole("button",{name:"确认钱包模拟支付"}).click();
+ await expect(modal).toContainText("模拟支付成功");
+ const paid=await page.evaluate(k=>localStorage.getItem(k),key);
+ expect(paid).not.toBe(pending);
+ const receiptId="ECO-WALLET-"+JSON.parse(pending!)[0].id;
+ const readReceipts=()=>page.evaluate(id=>Object.keys(localStorage).flatMap(k=>{
+   try{const rows=JSON.parse(localStorage.getItem(k)||"null");return Array.isArray(rows)?rows.filter(r=>r?.id===id):[]}catch{return []}
+ }),receiptId);
+ const receipts=await readReceipts();
+ expect(receipts).toHaveLength(1);
+ await page.evaluate(({key,pending})=>localStorage.setItem(key,pending!),{key,pending});
+ await page.reload();
+ await row.getByRole("button",{name:"去支付",exact:true}).click();
+ await expect(modal).toContainText("已有钱包扣款凭证");
+ await expect(modal.getByRole("button",{name:"扫码支付",exact:true})).toBeDisabled();
+ await modal.getByRole("button",{name:"确认钱包模拟支付"}).click();
+ await expect(modal).toContainText("模拟支付成功");
+ expect(await readReceipts()).toEqual(receipts);
 });
