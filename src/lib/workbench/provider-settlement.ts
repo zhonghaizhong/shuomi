@@ -16,6 +16,26 @@ export function statementPayable(book:SettlementBook,id:string):number{
  if(!Number.isSafeInteger(n)||n<0)throw Error("账单修正金额异常");return n;
 }
 export function usedSettlementLines(book:SettlementBook){return new Set(book.statements.flatMap(s=>statementLineIds(book,s.id)))}
+/** A prior refund allocation is covered only after the entire carry chain is
+ * cleared and any positive amount of that clearing statement has a matching
+ * receipt. Zero-net statements have no cash receipt by design. */
+export function settlementAdjustmentCovered(book:SettlementBook,lineId:string,receipts:readonly {statementId:string;amountCents:number}[]){
+ const line=book.lines.find(l=>l.id===lineId);
+ if(!line||line.kind!=="refund_adjustment"||!Number.isSafeInteger(line.amountCents)||line.amountCents>=0)return false;
+ const matches=book.statements.map((st,i)=>({st,i})).filter(({st})=>statementLineIds(book,st.id).includes(lineId));
+ if(matches.length!==1)return false;
+ const {i}=matches[0];
+ for(let index=i;index<book.statements.length;index++){
+  const st=book.statements[index],previous=book.statements[index-1];
+  if(![st.positiveCents,st.adjustmentCents,st.carryInCents,st.payableCents,st.carryOutCents].every(Number.isSafeInteger)||st.carryInCents!==(previous?.carryOutCents??0)||st.positiveCents<0||st.adjustmentCents>0||st.carryInCents<0)return false;
+  const net=st.positiveCents+st.adjustmentCents-st.carryInCents;
+  if(!Number.isSafeInteger(net)||st.payableCents!==Math.max(0,net)||st.carryOutCents!==Math.max(0,-net))return false;
+  if(st.carryOutCents>0)continue;
+  const amount=statementPayable(book,st.id);
+  return amount===0||receipts.some(r=>r.statementId===st.id&&r.amountCents===amount);
+ }
+ return false;
+}
 export function reconcileUnpaidStatement(book:SettlementBook,input:{id:string;statementId:string;now:string;reason:string;paidIds:readonly string[];pendingIds:readonly string[]}):SettlementBook{
  const st=book.statements.find(s=>s.id===input.statementId);
  if(!st||input.paidIds.includes(st.id)||input.pendingIds.includes(st.id))throw Error("已到账或提现中的账单不得调整");
