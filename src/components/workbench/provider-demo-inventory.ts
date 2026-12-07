@@ -69,6 +69,7 @@ export async function requestRemainingStopReturn(org:string,member:string,produc
  return navigator.locks.request(demoInventoryLock,()=>{
   const stop=activeSkuStop(org,member,productId,skuId);
   if(!stop||stop.id!==stopId||stop.kind!=="stop_return"||!["已发货","已通过"].includes(stop.status)||!validAddress(stop.address))throw Error("原停售退仓尚未完成或地址待核实");
+  if(stop.address.address.length>200)throw Error("原退仓地址超过200字，请使用库存退货填写完整地址");
   const rows=readWarehouseReturnsStrict(),p=apparelInventory(org,member,productId,skuId);
   if(!p?.valid||p.available<=0||p.available>100000)throw Error("当前无可退库存或库存待核实");
   if(rows.some(r=>r.skuId===skuId&&["待审核","待仓库退货"].includes(r.status)))throw Error("已有待处理退仓申请");
