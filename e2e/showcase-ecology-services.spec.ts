@@ -39,7 +39,7 @@ test("Shuomi market has exactly three curated fixed price services and functiona
  await expect(page.locator('article[class*="serviceCard"]')).toHaveCount(3);
 });
 
-test("service details and request onboarding save a local demo record and support keyboard close",async({page})=>{
+test("service details and request onboarding save a local demo record and support keyboard close",async({page,context})=>{
  await page.goto(root+"/market");
  const company=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"美国公司注册",exact:true})});
  await company.getByRole("button",{name:"查看详情"}).click();
@@ -58,11 +58,26 @@ test("service details and request onboarding save a local demo record and suppor
  await expect(modal).toContainText("办理阶段");
  await expect(modal).toContainText("公司注册模拟流程验收");
  await expect(modal).toContainText("待支付");
+ const admin=await context.newPage();
+ await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+ await expect(admin.getByRole("heading",{name:"服务采购订单"})).toBeVisible();
+ await expect(admin.locator("#tablearea")).toContainText("暂无新服务采购订单");
  await modal.getByRole("button",{name:"钱包支付",exact:true}).click();
  await expect(modal).toContainText("支付后余额：¥7361.00");
  await modal.getByRole("button",{name:"确认钱包模拟支付"}).click();
  await expect(modal).toContainText("模拟支付成功");
  await expect(modal).toContainText("待确认");
+ const purchase=admin.locator("#tablearea tbody tr");
+ await expect(purchase).toHaveCount(1);
+ await expect(purchase).toContainText("PO-DEMO-");
+ await expect(purchase).toContainText("美国公司注册");
+ await expect(purchase).toContainText("¥800.00");
+ await expect(purchase).toContainText("¥350.00");
+ await expect(purchase).toContainText("¥450.00");
+ await expect(purchase).toContainText("待接单");
+ await expect(purchase).not.toContainText("demo@example.test");
+ await admin.reload();await expect(purchase).toHaveCount(1);
+ await admin.close();
  await expect(modal.getByRole("button",{name:"模拟推进至下一阶段"})).toHaveCount(0);
  await page.keyboard.press("Escape");
  await expect(modal).toHaveCount(0);
