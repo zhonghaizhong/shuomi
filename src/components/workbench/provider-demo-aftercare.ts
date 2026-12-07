@@ -5,7 +5,7 @@ import {orderAmounts,applyConfirmedRefund,deliveryTotal,deliveryFeeKeys,refundab
 import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,purchaseDeliveryRefundLimit,purchaseDeliveryServiceState,purchaseWarehouse} from "./showcase-procurement-model";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
-import {approvedWarehouse,apparelWarehouse} from "./provider-demo-warehouse";
+import {approvedPlatformSupply,approvedWarehouse,apparelWarehouse} from "./provider-demo-warehouse";
 import {readDemoSelectedCatalog,preferredApprovedSkuId} from "./preferred-application-store";
 import type {Order} from "./stores/showcase-order-demo";
 export const aftercareChanged="shuomi:provider-aftercare-demo-changed";
@@ -95,7 +95,7 @@ export function demoReturnWarehouse(scope:Scope,source:SourceRef):ReceiptWarehou
   if(p.productId.startsWith("OWN-DEMO-")){
    const source=readDemoSelectedCatalog(org,scope.memberId).find(x=>"OWN-DEMO-"+x.product.sourceProductId===p.productId&&x.applicationId===p.applicationId);
    if(!source||!Object.keys(source.supply.skuPrices??{}).some(k=>k===p.price.itemId&&preferredApprovedSkuId(source.product,k)===p.skuId))return undefined;
-   expected=approvedWarehouse(org,source.supply);
+   expected=approvedWarehouse(org,source.supply)??approvedPlatformSupply(org,scope.memberId,p.productId)?.warehouse;
   }else if(p.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A")return undefined;
   if(!w||!expected||w.id!==expected.id||w.kind!==expected.kind||purchaseStatusOf(r)!=="已完成")return undefined;
   return {kind:w.kind,id:w.id,productId:p.productId,skuId:p.skuId};
