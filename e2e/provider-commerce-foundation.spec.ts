@@ -1441,8 +1441,7 @@ test("supplier batch warehouse return shows all SKUs and atomically reserves req
  expect(geometry.width).toBeLessThan(geometry.formWidth/2);
  await submit.click();
  await expect(d.getByRole("heading",{name:"硕米仓库退货记录"})).toBeVisible();
- const records=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-warehouse-return-v1:SM-ENT-000001:admin")||"[]").map((r:{skuId:string;quantity:number;status:string})=>({skuId:r.skuId,quantity:r.quantity,status:r.status})));
- expect(records).toEqual([{skuId:"SMYX-001-BK-M",quantity:3,status:"待审核"},{skuId:"SMYX-001-WH-L",quantity:5,status:"待审核"}]);
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-warehouse-return-v1:SM-ENT-000001:admin")||"[]").map((r:{skuId:string;quantity:number;status:string})=>({skuId:r.skuId,quantity:r.quantity,status:r.status})))).toEqual([{skuId:"SMYX-001-BK-M",quantity:3,status:"待审核"},{skuId:"SMYX-001-WH-L",quantity:5,status:"待审核"}]);
  await d.getByRole("button",{name:"新建退货申请"}).click();
  await expect(form.getByLabel("退货数量 SMYX-001-BK-M",{exact:true})).toBeDisabled();
  await expect(form.getByLabel("退货数量 SMYX-001-WH-L",{exact:true})).toBeDisabled();
