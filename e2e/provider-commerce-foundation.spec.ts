@@ -1567,6 +1567,11 @@ test("dispatch fee settlement is idempotent, respects cutoff and carries unpaid 
  expect(()=>b.closeSettlement(book,[],{id:"FEE-2",cutoff:now,now})).toThrow();
 });
 test("dispatch fee config is explicit and pending or rejected orders do not incur fees",async({page,context})=>{
+ // Complete the existing store-order fixture initialization before taking a stock baseline.
+ // Otherwise asynchronous order synchronization can reserve another unit during this test.
+ await page.goto("/shuomi/#/workbench/store-orders");
+ const orderKey="shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01";
+ await expect.poll(()=>page.evaluate(k=>{const rows=JSON.parse(localStorage.getItem(k)||"[]") as {id:string}[];return rows.some(r=>r.id==="SIM-APPAREL-ORDER-01-002")&&rows.filter(r=>r.id.startsWith("SIM-AFTERCARE-DEMO-")).length===13},orderKey)).toBe(true);
  await page.goto("/shuomi/#/workbench/my-supply/preferred");
  const root=page.locator("[data-my-supply]");
  await root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}).getByRole("button",{name:"管理",exact:true}).click();
