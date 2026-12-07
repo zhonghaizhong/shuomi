@@ -150,7 +150,8 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
     const stock=approvedSelfInventory(organizationId,memberId,"OWN-DEMO-"+row.product.sourceProductId,preferredApprovedSkuId(row.product,key))?.available??0,moq=Number(offer.moq||row.supply.moq);
     return {id:preferredApprovedSkuId(row.product,key),label:sku?.skuCode||sku?.name||key,color:"待完善",size:"待完善",stock:Number.isSafeInteger(stock)&&stock>=0?stock:0,moq:Number.isSafeInteger(moq)&&moq>0?moq:undefined,price:sale?sale.totalCents/100:0,images:sku?.images??[],...(delivery?{warehouseCountry:delivery.warehouseCountry,serviceFees:{inspection:delivery.inspectionCents/100,packing:delivery.packingCents/100,labeling:delivery.labelingCents/100,currency:"CNY",demo:true},shippingQuotes:[{country:delivery.country,freight:delivery.freightCents/100,currency:"CNY",method:delivery.method,transitDays:delivery.transitDays,demo:true}]}:{})};
    });
-   const ready=skus.length>0&&skus.every(s=>s.price>0);
+   const expected=row.product.skuSnapshots?.map(s=>row.product.sourceProductId+":"+String(s.id));
+   const ready=skus.length>0&&skus.length===row.product.skuCount&&new Set(skus.map(s=>s.id)).size===skus.length&&(!expected||expected.length===skus.length&&expected.every(k=>offers.some(([key])=>key===k)))&&skus.every(s=>s.price>0);
    return {id:"OWN-DEMO-"+row.product.sourceProductId,name:row.product.name,category:"其他",description:row.product.description,
     supplierId:"CURRENT-DEMO-"+organizationId,supplierName:"本账号已审核供货商（演示）",
     price:ready?Math.min(...skus.map(s=>s.price)):0,moq:Number(row.supply.moq)||1,stock:skus.reduce((n,s)=>n+s.stock,0),
@@ -242,6 +243,9 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
    const deliveryCents=(delivery.inspectionCents+delivery.packingCents+delivery.labelingCents+delivery.freightCents)*purchase.quantity;
    const totalCents=price.customerCents+deliveryCents;
    if(!Number.isSafeInteger(totalCents)||totalCents!==Math.round(quote.total*100)||price.customerCents!==Math.round(quote.supplyPrice*quote.quantity*100))throw Error("采购报价已变化，请重新确认");
+   const expected=source.product.skuSnapshots?.map(s=>source.product.sourceProductId+":"+String(s.id));
+   const allOffers=Object.entries(source.supply.skuPrices??{}).filter(([k])=>k.startsWith(productId+":"));
+   if(!expected||expected.length!==source.product.skuCount||new Set(expected).size!==expected.length||allOffers.length!==expected.length||!expected.every(k=>allOffers.some(([key,value])=>key===k&&!!readDemoProviderPrice(makeDemoProviderQuote(organizationId,memberId,"preferred",source.applicationId,key,value.price,source.supply.currency)))))throw Error("商品 SKU 核价尚未完整，暂不可采购");
    const warehouse=approvedWarehouse(organizationId,source.supply);
    if(!warehouse)throw Error(source.supply.warehouseMode==="硕米仓库"?"尚未确认硕米仓库入库验收，暂不可采购":"仓库履约资格尚未确认，暂不可采购");
    const snapshot:ProviderPurchaseSnapshot={schema:1,applicationId:source.applicationId,productId:current.id,skuId:selectedSku.id,price,delivery,deliveryCents,totalCents,ownerMemberId:memberId,warehouse};
