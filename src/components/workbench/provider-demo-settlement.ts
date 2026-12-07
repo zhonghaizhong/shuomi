@@ -75,14 +75,19 @@ function sources(scope:Scope,kind:ProviderKind,terms?:Terms):SettlementSource[]{
   return [{order:{...order,eligibleAt},cases:cases.filter(c=>sameSource(c.source,ref))}];
  });
 }
-function withdrawalBlock(book:SettlementBook,statement:SettlementBook["statements"][number],src:readonly SettlementSource[]){
+function withdrawalBlock(book:SettlementBook,statement:SettlementBook["statements"][number],src:readonly SettlementSource[],receipts:readonly DemoSettlementReceipt[]){
  const originalLines=book.lines.filter(l=>statement.lineIds.includes(l.id)&&l.kind==="settlement");
  if(!originalLines.length)return "原交易来源不可核验";
  for(const line of originalLines){
   const source=src.find(s=>s.order.id===line.orderId);
   if(!source)return "原交易来源不可核验";
   if(source.cases.some(c=>!["completed","rejected"].includes(c.status)))return "账单关联订单存在处理中售后";
-  if(book.lines.some(l=>l.orderId===line.orderId&&l.kind==="refund_adjustment"&&!statement.lineIds.includes(l.id)&&Date.parse(l.at)>=Date.parse(statement.at)))return "账单生成后出现退款调整，需人工核对账单";
+  if(source.order.fulfillment!=="completed")return "原交易履约状态已变化，需核对账单";
+  // An immutable historical bill can only be released after a later, fully
+  // covered settlement actually collected the refund adjustment. Never release
+  // based merely on generating a new bill or carrying a negative balance.
+  const adjustments=book.lines.filter(l=>l.orderId===line.orderId&&l.kind==="refund_adjustment"&&!statement.lineIds.includes(l.id)&&Date.parse(l.at)>=Date.parse(statement.at));
+  if(adjustments.some(l=>!book.statements.some(st=>st.id!==statement.id&&st.lineIds.includes(l.id)&&st.carryOutCents===0&&st.payableCents>0&&receipts.some(r=>r.statementId===st.id&&r.amountCents===st.payableCents))))return "账单生成后出现退款调整，待后续已到账账单足额抵扣或人工核对";
  }
  return "";
 }
@@ -90,8 +95,8 @@ export function demoWithdrawalOptions(scope:Scope,ledger:Ledger,kind:ProviderKin
  if(!allowed(scope))return [];
  try{
   const book=ledger.books[kind],src=sources(scope,kind,ledger.terms[kind]),updated=appendRefundAdjustments(book,src,new Date().toISOString());
-  return book.statements.filter(s=>demoStatementStatus(ledger,kind,s.id)==="待申请提现").map(s=>({statement:s,blocked:!ledger.terms[kind]?"未确认演示售后协议":withdrawalBlock(updated,s,src)}));
- }catch{return []}
+  return book.statements.filter(s=>demoStatementStatus(ledger,kind,s.id)==="待申请提现").map(s=>({statement:s,blocked:!ledger.terms[kind]?"未确认演示售后协议":withdrawalBlock(updated,s,src,ledger.receipts?.[kind]??[])}));
+ }catch{return ledger.books[kind].statements.filter(s=>demoStatementStatus(ledger,kind,s.id)==="待申请提现").map(statement=>({statement,blocked:"账单来源核验失败，请联系平台核对"}))}
 }
 /** Whole-statement withdrawal only; write once under the settlement lock. */
 export async function requestDemoWithdrawal(scope:Scope,kind:ProviderKind,statementId:string,expectedAccountId:string,expectedAccountLabel:string,expectedAmountCents:number){
@@ -103,7 +108,7 @@ export async function requestDemoWithdrawal(scope:Scope,kind:ProviderKind,statem
   if(!statement||statement.payableCents!==expectedAmountCents||demoStatementStatus(v,kind,statementId)!=="待申请提现")throw Error("账单已变更、已申请或已到账");
   if(!v.terms[kind])throw Error("未确认演示售后协议");
   const src=sources(scope,kind,v.terms[kind]),book=appendRefundAdjustments(v.books[kind],src,new Date().toISOString());
-  const blocked=withdrawalBlock(book,statement,src);if(blocked)throw Error(blocked);
+  const blocked=withdrawalBlock(book,statement,src,v.receipts?.[kind]??[]);if(blocked)throw Error(blocked);
   const item:DemoWithdrawal={id:"WD-DEMO-"+crypto.randomUUID(),statementId,amountCents:statement.payableCents,accountId:account.id,accountLabel:account.label,at:new Date().toISOString(),status:"pending"};
   localStorage.setItem(settlementKey,JSON.stringify({...v,withdrawals:{...v.withdrawals,[kind]:[...(v.withdrawals?.[kind]??[]),item]},error:undefined}));window.dispatchEvent(new Event(event));return item;
  });
@@ -146,7 +151,7 @@ async function reconcile(scope:Scope){
      if(!request)throw Error("尚无有效提现申请");
      const account=verifiedDemoPayoutAccount(scope,kind);
      if(!account||account.id!==request.accountId||account.label!==request.accountLabel)throw Error("收款账户已变化，请驳回后重新申请");
-     const blocked=withdrawalBlock(v.books[kind],statement,src);if(blocked)throw Error(blocked);
+     const blocked=withdrawalBlock(v.books[kind],statement,src,receipts);if(blocked)throw Error(blocked);
      v.receipts={...v.receipts,[kind]:[...receipts,{statementId:statement.id,reference:"PAYOUT-DEMO-"+statement.id,amountCents:statement.payableCents,at:now}]};
      v.withdrawals={...v.withdrawals,[kind]:requests.map(w=>w.id===request.id?{...w,status:"paid",resolvedAt:now}:w)};
     }catch(e){v.error=e instanceof Error?e.message:"模拟到账失败"}
