@@ -215,7 +215,7 @@ function approvedStockMovements(org:string,member:string,productId:string,skuId:
   for(const r of rows){
    if(r.id===exclude?.orderId&&store.id===exclude.storeId||r.supplyProductId!==productId||r.supplySkuId!==skuId||!r.purchaseId)continue;
    const snap=r.providerPurchase,status=purchaseStatusOf(r);
-   if(status==="已关闭"&&!r.shippedAt)continue;
+   if(status==="已关闭"&&!r.shippedAt&&r.stage<3)continue;
    if(!snap||snap.applicationId!==source.applicationId||snap.productId!==productId||snap.skuId!==skuId||snap.price.itemId!==source.offerKey||snap.ownerMemberId!==member||snap.price.providerId!==org||purchaseWarehouse(r)?.id!==source.warehouse.id)throw Error("原采购库存来源待核对");
    const qty=snap.price.quantity,paid=isPaidProviderPurchase(r,org,member);
    if(!Number.isSafeInteger(qty)||qty<=0||qty!==r.purchaseCost?.quantity)throw Error("采购数量异常");
