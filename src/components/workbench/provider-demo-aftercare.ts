@@ -5,7 +5,8 @@ import {orderAmounts,applyConfirmedRefund,deliveryTotal,deliveryFeeKeys,refundab
 import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,purchaseDeliveryRefundLimit,purchaseDeliveryServiceState,purchaseWarehouse} from "./showcase-procurement-model";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
-import {apparelWarehouse} from "./provider-demo-warehouse";
+import {approvedWarehouse,apparelWarehouse} from "./provider-demo-warehouse";
+import {readDemoSelectedCatalog,preferredApprovedSkuId} from "./preferred-application-store";
 import type {Order} from "./stores/showcase-order-demo";
 export const aftercareChanged="shuomi:provider-aftercare-demo-changed";
 export const aftercareKey="shuomi:provider-aftercare-demo-v1:SM-ENT-000001:admin";
@@ -89,8 +90,14 @@ export function demoReturnWarehouse(scope:Scope,source:SourceRef):ReceiptWarehou
   const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:"+org+":"+source.storeId)||"[]") as Order[];
   const matches=rows.map(r=>linkHistoricalApparelDemo<Order>(r,org,store.ownerMemberId,store.region.replace(/站$/,""))).filter(r=>r.id===source.originalId&&r.storeId===source.storeId&&r.purchaseId===source.id&&isPaidProviderPurchase(r,org,scope.memberId));
   if(matches.length!==1)return undefined;
-  const r=matches[0],p=r.providerPurchase!,w=purchaseWarehouse(r),expected=apparelWarehouse(p.productId);
-  if(p.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A"||!w||!expected||w.id!==expected.id||w.kind!==expected.kind||purchaseStatusOf(r)!=="已完成")return undefined;
+  const r=matches[0],p=r.providerPurchase!,w=purchaseWarehouse(r);
+  let expected=apparelWarehouse(p.productId);
+  if(p.productId.startsWith("OWN-DEMO-")){
+   const source=readDemoSelectedCatalog(org,scope.memberId).find(x=>"OWN-DEMO-"+x.product.sourceProductId===p.productId&&x.applicationId===p.applicationId);
+   if(!source||!Object.keys(source.supply.skuPrices??{}).some(k=>k===p.price.itemId&&preferredApprovedSkuId(source.product,k)===p.skuId))return undefined;
+   expected=approvedWarehouse(org,source.supply);
+  }else if(p.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A")return undefined;
+  if(!w||!expected||w.id!==expected.id||w.kind!==expected.kind||purchaseStatusOf(r)!=="已完成")return undefined;
   return {kind:w.kind,id:w.id,productId:p.productId,skuId:p.skuId};
  }catch{return undefined}
 }
