@@ -179,7 +179,7 @@ test("admin configures supplier cost independently without publishing other prod
   const cards=buyer.locator('article[class*="serviceCard"]');
   await expect(cards).toHaveCount(3);
   await expect(cards.filter({has:buyer.getByRole("heading",{name:"中国公司注册",exact:true})})).toContainText("¥500.00");
-  await expect(cards).not.toContainText("¥350.00");
-  await expect(cards).not.toContainText("¥360.00");
+  await expect(cards.filter({hasText:"¥350.00"})).toHaveCount(0);
+  await expect(cards.filter({hasText:"¥360.00"})).toHaveCount(0);
  }finally{await buyer.close()}
 });
