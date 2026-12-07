@@ -13,7 +13,7 @@ import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
 import {approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
 import {activeApparelVersion,apparelSkuQuote,versionedApparelProduct,apparelVersionChanged} from "./provider-demo-apparel-versions";
 import {skuPurchaseStopped} from "./provider-demo-sku-operations";
-import {apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged,demoSupplyPaused} from "./provider-demo-inventory";
+import {approvedSelfInventory,apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged,demoSupplyPaused} from "./provider-demo-inventory";
 import {quotePurchase,fixedCatalogDemoSnapshot,initialPurchaseServices,type PurchaseFields,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import {getDemoMembership} from "../../../showcase/demo-identity";
 import css from "./showcase-selected-market.module.css";
@@ -147,16 +147,16 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
     const sku=preferredApprovedSku(row.product,key);
     const q=makeDemoProviderQuote(organizationId,memberId,"preferred",row.applicationId,key,offer.price,row.supply.currency);
     const sale=readDemoProviderSale(q),delivery=readDemoDeliveryTerms(q);
-    const stock=Number(offer.quantity),moq=Number(offer.moq||row.supply.moq);
+    const stock=approvedSelfInventory(organizationId,memberId,"OWN-DEMO-"+row.product.sourceProductId,preferredApprovedSkuId(row.product,key))?.available??0,moq=Number(offer.moq||row.supply.moq);
     return {id:preferredApprovedSkuId(row.product,key),label:sku?.skuCode||sku?.name||key,color:"待完善",size:"待完善",stock:Number.isSafeInteger(stock)&&stock>=0?stock:0,moq:Number.isSafeInteger(moq)&&moq>0?moq:undefined,price:sale?sale.totalCents/100:0,images:sku?.images??[],...(delivery?{warehouseCountry:delivery.warehouseCountry,serviceFees:{inspection:delivery.inspectionCents/100,packing:delivery.packingCents/100,labeling:delivery.labelingCents/100,currency:"CNY",demo:true},shippingQuotes:[{country:delivery.country,freight:delivery.freightCents/100,currency:"CNY",method:delivery.method,transitDays:delivery.transitDays,demo:true}]}:{})};
    });
    const ready=skus.length>0&&skus.every(s=>s.price>0);
    return {id:"OWN-DEMO-"+row.product.sourceProductId,name:row.product.name,category:"其他",description:row.product.description,
     supplierId:"CURRENT-DEMO-"+organizationId,supplierName:"本账号已审核供货商（演示）",
-    price:ready?Math.min(...skus.map(s=>s.price)):0,moq:Number(row.supply.moq)||1,stock:Number(row.supply.stock)||0,
+    price:ready?Math.min(...skus.map(s=>s.price)):0,moq:Number(row.supply.moq)||1,stock:skus.reduce((n,s)=>n+s.stock,0),
     dispatch:row.supply.dispatch,origin:row.supply.origin,returns:row.supply.returns,supplyType:row.supply.supplyKind??"待确认",dropship:row.supply.dropship,warehouseCountry:skus.every(s=>s.warehouseCountry===skus[0]?.warehouseCountry)?skus[0]?.warehouseCountry||"":"",shipToCountries:[...new Set(skus.flatMap(s=>s.shippingQuotes?.map(d=>d.country)??[]))],
     quotationCurrency:"CNY",version:row.product.versionName,approved:"演示审核通过",images:preferredApprovedImages(row.product),
-    skus:skus.length?skus.map(s=>({...s,price:ready?s.price:0})):[{id:row.product.sku||"OWN-"+index,label:row.product.sku||"原始SKU",color:"待完善",size:"待完善",stock:Number(row.supply.stock)||0,price:0}]};
+    skus:skus.length?skus.map(s=>({...s,price:ready?s.price:0})):[{id:row.product.sku||"OWN-"+index,label:row.product.sku||"原始SKU",color:"待完善",size:"待完善",stock:0,price:0}]};
   });
   return [...selectedCatalogFixtures.map(p=>versionedApparelProduct(organizationId,memberId,inventoryCatalogProduct(organizationId,memberId,p),"buyer")),...own];
  },[owned,organizationId,memberId,revision]);
@@ -219,7 +219,9 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
   const order=rows.find(o=>o.id===purchase.orderId&&o.storeId===purchase.storeId&&o.stage<3&&(!o.purchaseId||o.purchaseStatus==="待支付"||o.purchaseStatus==="已关闭")&&o.supplyProductId===purchase.productId&&o.supplySkuId===purchase.skuId);
   if(!order)throw Error("订单不可采购或已采购。");
   if((demoSupplyPaused(organizationId,memberId,current.id)||skuPurchaseStopped(organizationId,memberId,current.id,selectedSku.id))&&order.purchaseStatus!=="待支付")throw Error("该商品已暂停供货，暂不接受新采购");
-  const inventory=apparelInventory(organizationId,memberId,current.id,selectedSku.id,{storeId:purchase.storeId,orderId:order.id});
+  const exclude={storeId:purchase.storeId,orderId:order.id};
+  const inventory=current.id.startsWith("OWN-DEMO-")?approvedSelfInventory(organizationId,memberId,current.id,selectedSku.id,exclude):apparelInventory(organizationId,memberId,current.id,selectedSku.id,exclude);
+  if(current.id.startsWith("OWN-DEMO-")&&!inventory)throw Error("未完成实际库存盘点或仓库核验，暂不可采购");
   if(inventory&&(!inventory.valid||inventory.available<purchase.quantity))throw Error("可售库存不足或库存待核实，请重新确认采购数量");
   if(!inventory&&selectedSku.stock<purchase.quantity)throw Error("可售库存不足");
   if(expectedId&&(order.purchaseId!==expectedId||order.purchaseStatus!=="待支付"))throw Error("原采购单状态已变化，请返回采购管理。");
@@ -235,7 +237,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
    if(!source||!offer)throw Error("原供货报价不存在，请重新核对");
    const q=makeDemoProviderQuote(organizationId,memberId,"preferred",source.applicationId,offer[0],offer[1].price,source.supply.currency);
    const unit=readDemoProviderPrice(q),delivery=readDemoDeliveryTerms(q);
-   if(!unit||!delivery||delivery.country!==targetCountry||Number(offer[1].quantity)<purchase.quantity)throw Error("供货或配送报价已失效，请重新确认");
+   if(!unit||!delivery||delivery.country!==targetCountry)throw Error("供货或配送报价已失效，请重新确认");
    const price=quoteProviderOrder({kind:"preferred",providerId:organizationId,itemId:offer[0],currency:"CNY",quantity:purchase.quantity,supplierUnitCents:unit.supplierUnitCents,rules:{item:unit.rule}});
    const deliveryCents=(delivery.inspectionCents+delivery.packingCents+delivery.labelingCents+delivery.freightCents)*purchase.quantity;
    const totalCents=price.customerCents+deliveryCents;
