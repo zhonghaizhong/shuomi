@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {appendDispatchFees,appendRefundAdjustments,bookedFor,closeSettlement,emptySettlementBook,pendingSettlement,type SettlementBook,type SettlementSource} from "@/lib/workbench/provider-settlement";
+import {appendDispatchFees,appendRefundAdjustments,bookedFor,closeSettlement,emptySettlementBook,pendingSettlement,statementLineIds,statementPayable,reconcileUnpaidStatement,type SettlementBook,type SettlementSource} from "@/lib/workbench/provider-settlement";
 import {orderAmounts,type ProviderKind} from "@/lib/workbench/provider-commerce";
 import {aftercareSettlementCandidate} from "@/lib/workbench/provider-aftercare";
 import {aftercareKey,aftercareChanged,readAftercare,readAftercareOrder,sameSource,type SourceRef} from "./provider-demo-aftercare";
@@ -13,7 +13,7 @@ type Scope={organizationId:string;memberId:string};
 const allowed=(s:Scope)=>s.organizationId==="SM-ENT-000001"&&s.memberId==="admin";
 const kinds=["preferred","ecology"] as const;
 type Terms={days:number;note:string;at:string};
-type Command={id:string;kind:ProviderKind;type:"terms";days:number;note:string}|{id:string;kind:ProviderKind;type:"close";cutoff:string}|{id:string;kind:ProviderKind;type:"confirm_receipt";statementId:string}|{id:string;kind:ProviderKind;type:"reject_withdrawal";withdrawalId:string;reason:string};
+type Command={id:string;kind:ProviderKind;type:"terms";days:number;note:string}|{id:string;kind:ProviderKind;type:"close";cutoff:string}|{id:string;kind:ProviderKind;type:"confirm_receipt";statementId:string}|{id:string;kind:ProviderKind;type:"reject_withdrawal";withdrawalId:string;reason:string}|{id:string;kind:ProviderKind;type:"reconcile_statement";statementId:string;reason:string};
 type Position={orderId:string;eligibleAt:string|null;availableCents:number;bookedCents:number;heldCents?:number;netCents?:number;originalCents?:number;reason?:string};
 export type DemoSettlementReceipt={statementId:string;reference:string;amountCents:number;at:string};
 export type DemoWithdrawal={id:string;statementId:string;amountCents:number;accountId:string;accountLabel:string;at:string;status:"pending"|"rejected"|"paid";resolvedAt?:string;reason?:string};
@@ -25,9 +25,19 @@ function read():Ledger{
  if(v.schema!==1||!v.terms||!v.positions||!v.books||kinds.some(k=>!v.books[k]||v.books[k].providerId!=="SM-ENT-000001"||v.books[k].currency!=="CNY"||v.books[k].kind!==k||!Array.isArray(v.books[k].lines)||!Array.isArray(v.books[k].statements)))throw Error("结算账本异常，禁止覆盖");
  for(const kind of kinds){
   const receipts=v.receipts?.[kind]??[],book=v.books[kind];
-  if(!Array.isArray(receipts)||new Set(receipts.map(r=>r.statementId)).size!==receipts.length||receipts.some(r=>!r||r.reference!=="PAYOUT-DEMO-"+r.statementId||!Number.isFinite(Date.parse(r.at))||!book.statements.some(s=>s.id===r.statementId&&s.payableCents>0&&s.payableCents===r.amountCents)))throw Error("结算到账凭证异常");
+  const offsets=book.offsets??[],used=new Set(book.statements.flatMap(s=>s.lineIds));
+  if(!Array.isArray(offsets)||new Set(offsets.map(o=>o?.id)).size!==offsets.length)throw Error("账单核对记录异常");
+  for(const o of offsets){
+   const st=book.statements.find(s=>s.id===o?.statementId);
+   if(!st||!o.id||!o.reason?.trim()||!Number.isFinite(Date.parse(o.at))||!Array.isArray(o.lineIds)||!o.lineIds.length||!Number.isSafeInteger(o.amountCents)||o.amountCents<=0)throw Error("账单核对凭证异常");
+   let total=0;
+   for(const id of o.lineIds){const l=book.lines.find(x=>x.id===id);if(!l||used.has(id)||l.kind!=="refund_adjustment"||!Number.isSafeInteger(l.amountCents)||l.amountCents>=0||!book.lines.some(p=>p.kind==="settlement"&&p.orderId===l.orderId&&st.lineIds.includes(p.id)))throw Error("账单核对抵扣来源异常");used.add(id);total-=l.amountCents}
+   if(total!==o.amountCents)throw Error("账单核对金额异常");
+   statementPayable(book,st.id);
+  }
+  if(!Array.isArray(receipts)||new Set(receipts.map(r=>r.statementId)).size!==receipts.length||receipts.some(r=>!r||r.reference!=="PAYOUT-DEMO-"+r.statementId||!Number.isFinite(Date.parse(r.at))||!book.statements.some(s=>s.id===r.statementId&&statementPayable(book,s.id)>0&&statementPayable(book,s.id)===r.amountCents)))throw Error("结算到账凭证异常");
   const requests=v.withdrawals?.[kind]??[];
-  if(!Array.isArray(requests)||new Set(requests.map(w=>w?.id)).size!==requests.length||requests.some(w=>!w||typeof w.id!=="string"||!w.id||typeof w.accountId!=="string"||!w.accountId||typeof w.accountLabel!=="string"||!w.accountLabel.includes("*")||!Number.isFinite(Date.parse(w.at))||!["pending","rejected","paid"].includes(w.status)||!book.statements.some(s=>s.id===w.statementId&&s.payableCents>0&&s.payableCents===w.amountCents)||(w.status==="pending"&&receipts.some(r=>r.statementId===w.statementId))||(w.status==="paid"&&!receipts.some(r=>r.statementId===w.statementId))||(w.status!=="pending"&&!Number.isFinite(Date.parse(w.resolvedAt??"")))||(w.status==="rejected"&&(!w.reason||!w.reason.trim()))))throw Error("提现申请账本异常");
+  if(!Array.isArray(requests)||new Set(requests.map(w=>w?.id)).size!==requests.length||requests.some(w=>!w||typeof w.id!=="string"||!w.id||typeof w.accountId!=="string"||!w.accountId||typeof w.accountLabel!=="string"||!w.accountLabel.includes("*")||!Number.isFinite(Date.parse(w.at))||!["pending","rejected","paid"].includes(w.status)||!book.statements.some(s=>s.id===w.statementId&&w.amountCents>0&&(w.status==="rejected"?w.amountCents<=s.payableCents:statementPayable(book,s.id)===w.amountCents))||(w.status==="pending"&&receipts.some(r=>r.statementId===w.statementId))||(w.status==="paid"&&!receipts.some(r=>r.statementId===w.statementId))||(w.status!=="pending"&&!Number.isFinite(Date.parse(w.resolvedAt??"")))||(w.status==="rejected"&&(!w.reason||!w.reason.trim()))))throw Error("提现申请账本异常");
   const active=requests.filter(w=>w.status!=="rejected");
   if(new Set(active.map(w=>w.statementId)).size!==active.length)throw Error("提现申请重复");
  }
@@ -36,12 +46,12 @@ function read():Ledger{
 export function demoSettlementSummary(ledger:Ledger,kind:ProviderKind){
  const book=ledger.books[kind],positions=ledger.positions[kind]||[],receipts=ledger.receipts?.[kind]??[];
  const paid=new Set(receipts.map(r=>r.statementId));
- return {held:positions.reduce((n,p)=>n+(p.heldCents??0),0),pending:positions.reduce((n,p)=>n+p.availableCents,0),processing:book.statements.filter(s=>s.payableCents>0&&!paid.has(s.id)).reduce((n,s)=>n+s.payableCents,0),paid:receipts.reduce((n,r)=>n+r.amountCents,0)};
+ return {held:positions.reduce((n,p)=>n+(p.heldCents??0),0),pending:positions.reduce((n,p)=>n+p.availableCents,0),processing:book.statements.filter(s=>statementPayable(book,s.id)>0&&!paid.has(s.id)).reduce((n,s)=>n+statementPayable(book,s.id),0),paid:receipts.reduce((n,r)=>n+r.amountCents,0)};
 }
 export function demoStatementStatus(ledger:Ledger,kind:ProviderKind,id:string){
  const s=ledger.books[kind].statements.find(x=>x.id===id);
  if(!s)return "待核实";
- return s.payableCents===0?"已抵扣":ledger.receipts?.[kind]?.some(r=>r.statementId===id)?"已模拟到账":ledger.withdrawals?.[kind]?.some(w=>w.statementId===id&&w.status==="pending")?"提现中":"待申请提现";
+ return statementPayable(ledger.books[kind],id)===0?"已抵扣":ledger.receipts?.[kind]?.some(r=>r.statementId===id)?"已模拟到账":ledger.withdrawals?.[kind]?.some(w=>w.statementId===id&&w.status==="pending")?"提现中":"待申请提现";
 }
 export function verifiedDemoPayoutAccount(scope:Scope,kind:ProviderKind):{id:string;label:string}|null{
  if(typeof window==="undefined"||!allowed(scope))return null;
@@ -82,11 +92,11 @@ function withdrawalBlock(book:SettlementBook,statement:SettlementBook["statement
   const source=src.find(s=>s.order.id===line.orderId);
   if(!source)return "原交易来源不可核验";
   if(source.cases.some(c=>!["completed","rejected"].includes(c.status)))return "账单关联订单存在处理中售后";
-  if(source.order.fulfillment!=="completed")return "原交易履约状态已变化，需核对账单";
+  if(source.order.fulfillment!=="completed"&&orderAmounts(source.order).supplierCents!==0)return "原交易履约状态已变化，需核对账单";
   // An immutable historical bill can only be released after a later, fully
   // covered settlement actually collected the refund adjustment. Never release
   // based merely on generating a new bill or carrying a negative balance.
-  const adjustments=book.lines.filter(l=>l.orderId===line.orderId&&l.kind==="refund_adjustment"&&!statement.lineIds.includes(l.id)&&Date.parse(l.at)>=Date.parse(statement.at));
+  const adjustments=book.lines.filter(l=>l.orderId===line.orderId&&l.kind==="refund_adjustment"&&!statementLineIds(book,statement.id).includes(l.id)&&Date.parse(l.at)>=Date.parse(statement.at));
   if(adjustments.some(l=>!book.statements.some(st=>st.id!==statement.id&&st.lineIds.includes(l.id)&&st.carryOutCents===0&&st.payableCents>0&&receipts.some(r=>r.statementId===st.id&&r.amountCents===st.payableCents))))return "账单生成后出现退款调整，待后续已到账账单足额抵扣或人工核对";
  }
  return "";
@@ -105,11 +115,11 @@ export async function requestDemoWithdrawal(scope:Scope,kind:ProviderKind,statem
   const v=read();if(v.command)throw Error("已有待核验结算指令，请稍后重试");
   const account=verifiedDemoPayoutAccount(scope,kind);if(!account||account.id!==expectedAccountId||account.label!==expectedAccountLabel)throw Error("收款账户未配置或已变化，请重新确认");
   const statement=v.books[kind].statements.find(s=>s.id===statementId);
-  if(!statement||statement.payableCents!==expectedAmountCents||demoStatementStatus(v,kind,statementId)!=="待申请提现")throw Error("账单已变更、已申请或已到账");
+  if(!statement||statementPayable(v.books[kind],statement.id)!==expectedAmountCents||demoStatementStatus(v,kind,statementId)!=="待申请提现")throw Error("账单已变更、已申请或已到账");
   if(!v.terms[kind])throw Error("未确认演示售后协议");
   const src=sources(scope,kind,v.terms[kind]),book=appendRefundAdjustments(v.books[kind],src,new Date().toISOString());
   const blocked=withdrawalBlock(book,statement,src,v.receipts?.[kind]??[]);if(blocked)throw Error(blocked);
-  const item:DemoWithdrawal={id:"WD-DEMO-"+crypto.randomUUID(),statementId,amountCents:statement.payableCents,accountId:account.id,accountLabel:account.label,at:new Date().toISOString(),status:"pending"};
+  const item:DemoWithdrawal={id:"WD-DEMO-"+crypto.randomUUID(),statementId,amountCents:expectedAmountCents,accountId:account.id,accountLabel:account.label,at:new Date().toISOString(),status:"pending"};
   localStorage.setItem(settlementKey,JSON.stringify({...v,withdrawals:{...v.withdrawals,[kind]:[...(v.withdrawals?.[kind]??[]),item]},error:undefined}));window.dispatchEvent(new Event(event));return item;
  });
 }
@@ -124,7 +134,7 @@ async function reconcile(scope:Scope){
     if(cmd.type==="terms"){
      if(!Number.isSafeInteger(cmd.days)||cmd.days<0||cmd.days>365||!cmd.note.trim())throw Error("请确认演示协议及售后期限");
      v.terms[cmd.kind]={days:cmd.days,note:cmd.note.trim(),at:now};
-    }else if(cmd.type!=="close"&&cmd.type!=="confirm_receipt"&&cmd.type!=="reject_withdrawal")throw Error("未知结算指令");
+    }else if(cmd.type!=="close"&&cmd.type!=="confirm_receipt"&&cmd.type!=="reject_withdrawal"&&cmd.type!=="reconcile_statement")throw Error("未知结算指令");
     v.error=undefined;
    }catch(e){v.error=e instanceof Error?e.message:"结算指令失败"}
   }
@@ -136,6 +146,15 @@ async function reconcile(scope:Scope){
    if(cmd?.kind===kind&&cmd.type==="close"&&!v.error){
     try{if(!v.terms[kind])throw Error("未确认演示售后协议");v.books[kind]=closeSettlement(v.books[kind],src,{id:cmd.id,cutoff:cmd.cutoff,now})}catch(e){v.error=e instanceof Error?e.message:"结算失败"}
    }
+   if(cmd?.kind===kind&&cmd.type==="reconcile_statement"&&!v.error){
+    try{
+     const statement=v.books[kind].statements.find(s=>s.id===cmd.statementId);
+     if(!statement||!v.terms[kind])throw Error("账单或售后协议待核实");
+     const sourceLines=v.books[kind].lines.filter(l=>statement.lineIds.includes(l.id)&&l.kind==="settlement");
+     if(!sourceLines.length||sourceLines.some(l=>{const s=src.find(x=>x.order.id===l.orderId);return !s||s.cases.some(c=>!["completed","rejected"].includes(c.status))}))throw Error("原订单来源或售后尚未核验完成");
+     v.books[kind]=reconcileUnpaidStatement(v.books[kind],{id:cmd.id,statementId:cmd.statementId,now,reason:cmd.reason,paidIds:(v.receipts?.[kind]??[]).map(r=>r.statementId),pendingIds:(v.withdrawals?.[kind]??[]).filter(w=>w.status==="pending").map(w=>w.statementId)});
+    }catch(e){v.error=e instanceof Error?e.message:"账单核对失败"}
+   }
    if(cmd?.kind===kind&&cmd.type==="reject_withdrawal"&&!v.error){
     try{
      const rows=v.withdrawals?.[kind]??[],request=rows.find(w=>w.id===cmd.withdrawalId&&w.status==="pending");
@@ -146,13 +165,13 @@ async function reconcile(scope:Scope){
    if(cmd?.kind===kind&&cmd.type==="confirm_receipt"&&!v.error){
     try{
      const statement=v.books[kind].statements.find(s=>s.id===cmd.statementId),receipts=v.receipts?.[kind]??[];
-     if(!statement||statement.payableCents<=0||receipts.some(r=>r.statementId===statement.id))throw Error("账单不存在、无需打款或已经模拟到账");
+     if(!statement||statementPayable(v.books[kind],statement.id)<=0||receipts.some(r=>r.statementId===statement.id))throw Error("账单不存在、无需打款或已经模拟到账");
      const requests=v.withdrawals?.[kind]??[],request=requests.find(w=>w.statementId===statement.id&&w.status==="pending");
      if(!request)throw Error("尚无有效提现申请");
      const account=verifiedDemoPayoutAccount(scope,kind);
      if(!account||account.id!==request.accountId||account.label!==request.accountLabel)throw Error("收款账户已变化，请驳回后重新申请");
      const blocked=withdrawalBlock(v.books[kind],statement,src,receipts);if(blocked)throw Error(blocked);
-     v.receipts={...v.receipts,[kind]:[...receipts,{statementId:statement.id,reference:"PAYOUT-DEMO-"+statement.id,amountCents:statement.payableCents,at:now}]};
+     v.receipts={...v.receipts,[kind]:[...receipts,{statementId:statement.id,reference:"PAYOUT-DEMO-"+statement.id,amountCents:statementPayable(v.books[kind],statement.id),at:now}]};
      v.withdrawals={...v.withdrawals,[kind]:requests.map(w=>w.id===request.id?{...w,status:"paid",resolvedAt:now}:w)};
     }catch(e){v.error=e instanceof Error?e.message:"模拟到账失败"}
    }
