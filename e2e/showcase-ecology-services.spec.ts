@@ -199,3 +199,28 @@ test("admin configures supplier cost independently without publishing other prod
   await expect(cards.filter({hasText:"¥360.00"})).toHaveCount(0);
  }finally{await buyer.close()}
 });
+
+test("ecology payment choice is reset when reopening an unpaid order",async({page})=>{
+ await page.goto(root+"/market");
+ const card=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})});
+ await card.getByRole("button",{name:"查看详情"}).click();
+ const modal=page.getByRole("dialog");
+ await modal.getByRole("button",{name:"立即购买",exact:true}).click();
+ await modal.getByRole("textbox",{name:/服务地区/}).fill("中国");
+ await modal.getByRole("textbox",{name:/需求说明/}).fill("支付方式切换验收");
+ await modal.getByRole("textbox",{name:/联系人/}).fill("演示用户");
+ await modal.getByRole("textbox",{name:/联系方式/}).fill("demo@example.test");
+ await modal.getByRole("button",{name:"提交订单"}).click();
+ await expect(page).toHaveURL(/\/services\/mine\?preview=1/);
+ await expect(modal.getByRole("button",{name:"扫码支付",exact:true})).toHaveAttribute("aria-pressed","true");
+ await modal.getByRole("button",{name:"钱包支付",exact:true}).click();
+ await expect(modal.getByRole("button",{name:"钱包支付",exact:true})).toHaveAttribute("aria-pressed","true");
+ await page.keyboard.press("Escape");
+ await expect(modal).toHaveCount(0);
+ const row=page.locator('[class*="recordRow"]').filter({hasText:"中国公司注册"});
+ await row.getByRole("button",{name:"去支付",exact:true}).click();
+ await expect(modal.getByRole("button",{name:"扫码支付",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(modal.getByRole("button",{name:"钱包支付",exact:true})).toHaveAttribute("aria-pressed","false");
+ await expect(modal.getByRole("button",{name:"支付宝",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(modal.getByRole("button",{name:"模拟支付成功",exact:true})).toBeEnabled();
+});
