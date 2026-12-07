@@ -1848,3 +1848,48 @@ test("refund carry-forward release requires complete verified offset and never j
  expect(b.settlementAdjustmentCovered(book,line.id,[{statementId:"B3",amountCents:16000}])).toBe(true);
  expect(b.settlementAdjustmentCovered({...book,statements:book.statements.map(s=>s.id==="B3"?{...s,carryInCents:0}:s)},line.id,[{statementId:"B3",amountCents:16000}])).toBe(false);
 });
+
+test("new approved platform warehouse product counts only accepted inbound inventory",async({page,context})=>{
+ const productId="OWN-DEMO-INBOUND-SUPPLY",applicationId="SQ-DEMO-INBOUND",skuId="INBOUND-1",offerKey="INBOUND-SUPPLY:1";
+ const warehouse={kind:"supplier" as const,id:"DEMO-COUNTED-WH",name:"测试认证自有仓",revision:"DEMO-VERIFIED:DEMO-COUNTED-WH"};
+ const price=quoteProviderOrder({kind:"preferred",providerId:"SM-ENT-000001",itemId:offerKey,currency:"CNY",quantity:3,supplierUnitCents:2000,rules:{item:rule}});
+ const unit=quoteProviderOrder({kind:"preferred",providerId:"SM-ENT-000001",itemId:offerKey,currency:"CNY",quantity:1,supplierUnitCents:2000,rules:{item:rule}});
+ const delivery={warehouseCountry:"中国",country:"美国",inspectionCents:0,packingCents:0,labelingCents:0,freightCents:0,method:"演示物流",transitDays:"5天"};
+ const quoteId=["preferred",applicationId,offerKey,"2000"].map(encodeURIComponent).join(":");
+ await page.addInitScript(({applicationId,warehouse,skuId,offerKey,quoteId,unit,delivery,rule})=>{
+  sessionStorage.setItem("shuomi:preferred-applications-demo-v2:SM-ENT-000001:admin",JSON.stringify([{id:applicationId,createdAt:"2026-12-01T00:00:00Z",updatedAt:"2026-12-02T00:00:00Z",status:"已通过",reviewOrigin:"仅演示",reviewNote:"测试",secondaryOptimization:"已完成",products:[{sourceProductId:"INBOUND-SUPPLY",sku:skuId,name:"新入选硕米仓商品",image:"",category:"服装",batchId:"TEST",versionId:"V1",versionName:"V1",platform:"硕米平台",site:"自有商品库",description:"盘点验收测试",skuCount:1,skuSnapshots:[{id:1,skuCode:skuId,name:"规格1",images:[]}]}],supply:{stock:"20",moq:"1",dispatch:"2天",origin:"中国",pricing:"20",returns:"按规则",warehouseMode:"硕米仓库",warehouseId:warehouse.id,warehouseName:warehouse.name,currency:"CNY",skuPrices:{[offerKey]:{price:"20",quantity:"20",moq:"1"}}}}]));
+  const reviewKey="shuomi:admin-review-demo-v1:selection:"+encodeURIComponent(applicationId);
+  localStorage.setItem(reviewKey,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:1,createdAt:"2026-12-01T00:00:00Z",updatedAt:"2026-12-02T00:00:00Z"}));
+  const warehouseKey="shuomi:preferred-warehouse-register-demo-v1:SM-ENT-000001";
+  const rows=JSON.parse(localStorage.getItem(warehouseKey)||"[]");
+  localStorage.setItem(warehouseKey,JSON.stringify([...rows.filter((r:{id:string})=>r.id!==warehouse.id),{id:warehouse.id,name:warehouse.name,status:"已验证"}]));
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+quoteId,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId:offerKey,currency:"CNY",supplierUnitCents:2000,id:quoteId}));
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:decision:"+quoteId,JSON.stringify({schema:1,quoteId,supplierUnitCents:2000,currency:"CNY",rule,customerCents:unit.customerCents,delivery}));
+ },{applicationId,warehouse,skuId,offerKey,quoteId,unit,delivery,rule});
+
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"新入选硕米仓商品"});
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const detail=root.getByRole("dialog",{name:"供应记录详情"});
+ const overview=detail.getByRole("table").filter({hasText:"累计合格入库"}).getByRole("row").filter({hasText:skuId});
+ await expect(overview.locator("td").nth(3)).toHaveText("0");await expect(overview.locator("td").nth(5)).toHaveText("0");
+ await detail.getByRole("button",{name:"申请补货",exact:true}).click();
+ await detail.getByLabel("补货数量 "+skuId,{exact:true}).fill("10");await detail.getByLabel("预计发货日期").fill("2099-01-01");
+ await detail.getByRole("button",{name:"提交补货申请"}).click();await expect(detail).toContainText("待硕米确认");
+ await detail.getByRole("button",{name:"商品概况",exact:true}).click();
+ await expect(overview.locator("td").nth(3)).toHaveText("0");await expect(overview.locator("td").nth(6)).toHaveText("10");
+ await detail.getByRole("button",{name:"申请补货",exact:true}).click();
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/replenishment");const arow=admin.getByRole("row").filter({hasText:productId});
+  await expect(arow).toHaveCount(1);await arow.getByRole("button",{name:"去确认"}).click();await admin.getByRole("button",{name:"确认补货",exact:true}).click();
+  await expect(detail).toContainText("待供应商发货");
+  await detail.getByLabel("补货物流商").fill("演示物流");await detail.getByLabel("补货运单号").fill("INBOUND-NEW-001");await detail.getByRole("button",{name:"确认补货发货"}).click();
+  await expect(arow).toContainText("运输中");await arow.getByRole("button",{name:"去收货"}).click();await admin.getByRole("button",{name:"确认收货"}).click();
+  await expect(arow).toContainText("待入库验收");
+  await detail.getByRole("button",{name:"商品概况",exact:true}).click();await expect(overview.locator("td").nth(3)).toHaveText("0");
+  await arow.getByRole("button",{name:"去验收"}).click();await admin.getByLabel("合格数量 "+skuId).fill("8");await admin.locator("#whNote").fill("2件不合格");await admin.getByRole("button",{name:"确认验收入库"}).click();
+  await expect(arow).toContainText("已入库");await expect(overview.locator("td").nth(3)).toHaveText("8");await expect(overview.locator("td").nth(5)).toHaveText("8");await expect(overview.locator("td").nth(6)).toHaveText("0");await expect(overview).toContainText("8 件");
+  await page.reload();await row.getByRole("button",{name:"管理",exact:true}).click();await expect(overview.locator("td").nth(5)).toHaveText("8");
+ }finally{await admin.close()}
+});
