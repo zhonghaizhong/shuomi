@@ -3,7 +3,8 @@
 import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,purchaseWarehouse,purchaseStatusOf,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
-import {apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
+import {readDemoSelectedCatalog,preferredApprovedSkuId} from "./preferred-application-store";
+import {approvedWarehouse,apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
 import {readAftercare,sameSource,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
 import type {Order} from "./stores/showcase-order-demo";
 import {readSkuOperationsStrict,activeSkuStop,skuOperationKey,validAddress,readDispatchRate,quoteDispatchFee,type SkuOperation,type Address} from "./provider-demo-sku-operations";
@@ -186,6 +187,84 @@ export function apparelInventory(org:string,member:string,productId:string,skuId
  if(!Number.isSafeInteger(balance)||balance<0||reserved>balance)valid=false;
  const onHand=Math.max(0,balance);
  return {opening,accepted,returned,outbound,adjustments,onHand,reserved,available:valid?Math.max(0,onHand-reserved):0,incoming,valid};
+}
+/** New approved self-warehouse products: explicit counted opening, exact
+ * application / SKU / warehouse lineage, and the same reservation and outbound
+ * sources as the existing inventory. Never infer stock from a declaration. */
+const approvedStockKey="shuomi:demo-approved-self-stock-v1:SM-ENT-000001:admin";
+type ApprovedStockCount={id:string;applicationId:string;productId:string;skuId:string;warehouseId:string;count:number;outbound:number;returned:number;reason:string;at:string};
+function readApprovedStockCounts():ApprovedStockCount[]{
+ const rows=JSON.parse(localStorage.getItem(approvedStockKey)||"[]");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||![r.id,r.applicationId,r.productId,r.skuId,r.warehouseId,r.reason].every(v=>typeof v==="string"&&v.trim())||r.reason.length>500||![r.count,r.outbound,r.returned].every(v=>Number.isSafeInteger(v)&&v>=0)||r.count>100000||!Number.isFinite(Date.parse(r.at))))throw Error("已入选商品库存盘点记录异常");
+ return rows;
+}
+function approvedStockSource(org:string,member:string,productId:string,skuId:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||!productId.startsWith("OWN-DEMO-")||typeof window==="undefined")return null;
+ const rows=readDemoSelectedCatalog(org,member).filter(r=>"OWN-DEMO-"+r.product.sourceProductId===productId);
+ if(rows.length!==1)return null;
+ const row=rows[0],warehouse=approvedWarehouse(org,row.supply),offers=Object.keys(row.supply.skuPrices??{}).filter(k=>k.startsWith(row.product.sourceProductId+":")&&preferredApprovedSkuId(row.product,k)===skuId);
+ if(!warehouse||offers.length!==1||!row.product.skuSnapshots?.some(s=>s.skuCode===skuId))return null;
+ return {applicationId:row.applicationId,warehouse,offerKey:offers[0]};
+}
+function approvedStockMovements(org:string,member:string,productId:string,skuId:string,source:NonNullable<ReturnType<typeof approvedStockSource>>,exclude?:{storeId:string;orderId:string}){
+ let reserved=0,outbound=0,returned=0;
+ const scope={organizationId:org,memberId:member},cases=readAftercare(scope);
+ for(const store of readDemoStoreBindings(org)){
+  const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:"+org+":"+store.id)||"[]") as Order[];
+  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=="string"||r.storeId!==store.id)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("采购来源异常");
+  for(const r of rows){
+   if(r.id===exclude?.orderId&&store.id===exclude.storeId||r.supplyProductId!==productId||r.supplySkuId!==skuId||!r.purchaseId)continue;
+   const snap=r.providerPurchase,status=purchaseStatusOf(r);
+   if(status==="已关闭"&&!r.shippedAt)continue;
+   if(!snap||snap.applicationId!==source.applicationId||snap.productId!==productId||snap.skuId!==skuId||snap.price.itemId!==source.offerKey||snap.ownerMemberId!==member||snap.price.providerId!==org||purchaseWarehouse(r)?.id!==source.warehouse.id)throw Error("原采购库存来源待核对");
+   const qty=snap.price.quantity,paid=isPaidProviderPurchase(r,org,member);
+   if(!Number.isSafeInteger(qty)||qty<=0||qty!==r.purchaseCost?.quantity)throw Error("采购数量异常");
+   if(paid&&(r.shippedAt||status==="运输中"||status==="已完成"||r.stage>=3)){
+    outbound+=qty;
+    let received=0;
+    for(const c of cases.filter(c=>sameSource(c.source,{kind:"preferred",id:r.purchaseId!,storeId:store.id,originalId:r.id})&&c.inventoryReceipt)){
+     const v=c.inventoryReceipt!;
+     if(c.kind!=="return_refund"||c.received!==true||v.productId!==productId||v.skuId!==skuId||v.warehouseId!==source.warehouse.id||!Number.isSafeInteger(v.received)||!Number.isSafeInteger(v.sellable)||v.received<0||v.sellable<0||v.sellable>v.received||v.received>(c.returnQuantity??0))throw Error("退货库存凭证异常");
+     received+=v.received;returned+=v.sellable;
+    }
+    if(received>qty)throw Error("退货数量超过采购数量");
+   }else if(status==="待支付")reserved+=qty;
+   else if(paid&&!r.platformOrderClosed){
+    const order=readAftercareOrder(scope,{kind:"preferred",id:r.purchaseId,storeId:store.id,originalId:r.id});
+    if(!order||refundableCents(order)>0)reserved+=qty;
+   }else if(status!=="已关闭")throw Error("采购付款来源待核实");
+  }
+ }
+ if(![reserved,outbound,returned].every(Number.isSafeInteger))throw Error("库存累计数量异常");
+ return {reserved,outbound,returned};
+}
+export function approvedSelfInventory(org:string,member:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string}):InventoryPosition|null{
+ const source=approvedStockSource(org,member,productId,skuId);if(!source)return null;
+ try{
+  const count=readApprovedStockCounts().find(r=>r.applicationId===source.applicationId&&r.productId===productId&&r.skuId===skuId&&r.warehouseId===source.warehouse.id);
+  if(!count)return null;
+  const m=approvedStockMovements(org,member,productId,skuId,source,exclude);
+  const outbound=m.outbound-count.outbound,returned=m.returned-count.returned,onHand=count.count+returned-outbound;
+  const valid=outbound>=0&&returned>=0&&Number.isSafeInteger(onHand)&&onHand>=m.reserved;
+  return {opening:count.count,accepted:0,returned,outbound,adjustments:0,onHand:Math.max(0,onHand),reserved:m.reserved,available:valid?onHand-m.reserved:0,incoming:0,valid};
+ }catch{return {opening:0,accepted:0,returned:0,outbound:0,adjustments:0,onHand:0,reserved:0,available:0,incoming:0,valid:false}}
+}
+export async function countApprovedSelfStock(org:string,member:string,productId:string,skuId:string,expectedOnHand:number|null,count:number,reason:string){
+ if(!navigator.locks?.request||!Number.isSafeInteger(count)||count<0||count>100000||!reason.trim()||reason.length>500)throw Error("请填写实际盘点数量与原因");
+ return navigator.locks.request(demoInventoryLock,()=>{
+  const source=approvedStockSource(org,member,productId,skuId);if(!source)throw Error("尚未核验该商品的自有仓及 SKU");
+  const current=approvedSelfInventory(org,member,productId,skuId);
+  if(current&&!current.valid||expectedOnHand!==(current?.onHand??null))throw Error("库存已变化或来源待核实，请重新检查");
+  const m=approvedStockMovements(org,member,productId,skuId,source);
+  if(count<m.reserved)throw Error("实际库存不得低于已占用数量");
+  const rows=readApprovedStockCounts();
+  const next:ApprovedStockCount={id:"COUNT-DEMO-"+crypto.randomUUID(),applicationId:source.applicationId,productId,skuId,warehouseId:source.warehouse.id,count,outbound:m.outbound,returned:m.returned,reason:reason.trim(),at:new Date().toISOString()};
+  localStorage.setItem(approvedStockKey,JSON.stringify([next,...rows]));window.dispatchEvent(new Event(inventoryChanged));return next;
+ });
+}
+export function approvedStockHistory(org:string,member:string,productId:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||!productId.startsWith("OWN-DEMO-"))return [];
+ try{return readApprovedStockCounts().filter(r=>r.productId===productId&&approvedStockSource(org,member,productId,r.skuId)?.applicationId===r.applicationId)}catch{return []}
 }
 export function inventoryCatalogProduct(org:string,member:string,p:SelectedCatalogProduct):SelectedCatalogProduct{
  if(org!=="SM-ENT-000001"||member!=="admin"||!apparelWarehouse(p.id)||typeof window==="undefined")return p;
