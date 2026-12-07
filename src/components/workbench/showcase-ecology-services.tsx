@@ -181,7 +181,7 @@ function validDemoPayment(r:ServiceRecord){
 function supplierCanHandle(r:ServiceRecord,org:string,member:string){
  const offers=readApprovedEcologyOffers(org,member);
  const product=services.find(p=>p.id===r.serviceId);
- if(product){if(!validDemoPayment(r)||!r.commerce)return false;const a=r.procurement?.assignee;if(a)return a.organizationId===org&&a.memberId===member;return offers.some(o=>o.category==="企业服务"&&o.name===product.name&&parseDemoCny(o.price)===r.commerce!.price.supplierCents);}
+ if(product){if(!expansionScoped(org,member)||!validDemoPayment(r)||!r.commerce)return false;const p=r.procurement;if(p&&(p.id!=="PO-"+r.id||p.saleId!==r.id||p.serviceId!==product.id||p.supplierCents!==r.commerce.price.supplierCents))return false;const a=p?.assignee;if(a)return a.organizationId===org&&a.memberId===member;if(p&&p.status!=="待接单")return false;return offers.some(o=>o.category==="企业服务"&&o.name===product.name&&parseDemoCny(o.price)===r.commerce!.price.supplierCents);}
  return offers.some(o=>o.id===r.serviceId)&&(!r.commerce||validDemoPayment(r));
 }
 export function readProviderDemoRequests(org:string,member:string){
@@ -216,6 +216,7 @@ async function changeBuyerCommercialOrder(org:string,member:string,id:string,ope
   let next:ServiceRecord;
   if(operation==="pay"){
    if(r.status!=="待支付"||x.paid||x.payment||r.procurement)throw Error("订单已支付或状态变化");
+   if(!expansionScoped(org,member))throw Error("仅指定管理员演示账号可支付");
     const walletId="ECO-WALLET-"+id;
     if(method==="wallet"||readDemoPurchases(org).some(p=>p.id===walletId)){await commitDemoEcologyWalletPayment(org,r.service,x.price.customerCents,walletId);method="wallet";}
    next={...r,...(services.some(s=>s.id===r.serviceId)?{procurement:{id:"PO-"+id,saleId:id,serviceId:r.serviceId!,supplierCents:x.price.supplierCents,createdAt:now,status:"待接单" as const}}:{}),status:"待确认",progress:stageLabel("待确认"),action:"查看进度",next:"演示付款成功，由硕米安排服务办理。",updated:new Date().toLocaleString("sv-SE").slice(0,16),commerce:{...x,paid:true,payment:{id:"PAY-DEMO-"+id,at:now,amountCents:x.price.customerCents,demo:true,method}}};
