@@ -1927,3 +1927,49 @@ test("new approved platform warehouse product completes inbound, returns, dispat
   await expect(root.getByRole("row").filter({hasText:"NEW-INBOUND-EXT-001"})).toContainText("¥-4.50");
  }finally{await admin.close()}
 });
+
+test("approved SKU price change requires review and publication and preserves original quotation",async({page,context})=>{
+ test.setTimeout(120000);
+ const productId="OWN-DEMO-PRICE-SUPPLY",applicationId="SQ-DEMO-PRICE",skuId="PRICE-1",offerKey="PRICE-SUPPLY:1";
+ const warehouse={kind:"supplier" as const,id:"DEMO-COUNTED-WH",name:"测试认证自有仓",revision:"DEMO-VERIFIED:DEMO-COUNTED-WH"};
+ const price=quoteProviderOrder({kind:"preferred",providerId:"SM-ENT-000001",itemId:offerKey,currency:"CNY",quantity:3,supplierUnitCents:2000,rules:{item:rule}});
+ const unit=quoteProviderOrder({kind:"preferred",providerId:"SM-ENT-000001",itemId:offerKey,currency:"CNY",quantity:1,supplierUnitCents:2000,rules:{item:rule}});
+ const delivery={warehouseCountry:"中国",country:"美国",inspectionCents:0,packingCents:0,labelingCents:0,freightCents:0,method:"演示物流",transitDays:"5天"};
+ const quoteId=["preferred",applicationId,offerKey,"2000"].map(encodeURIComponent).join(":");
+ await page.addInitScript(({applicationId,warehouse,skuId,offerKey,quoteId,unit,delivery,rule})=>{
+  sessionStorage.setItem("shuomi:preferred-applications-demo-v2:SM-ENT-000001:admin",JSON.stringify([{id:applicationId,createdAt:"2026-12-01T00:00:00Z",updatedAt:"2026-12-02T00:00:00Z",status:"已通过",reviewOrigin:"仅演示",reviewNote:"测试",secondaryOptimization:"已完成",products:[{sourceProductId:"PRICE-SUPPLY",sku:skuId,name:"新入选核价商品",image:"",category:"服装",batchId:"TEST",versionId:"V1",versionName:"V1",platform:"硕米平台",site:"自有商品库",description:"盘点验收测试",skuCount:1,skuSnapshots:[{id:1,skuCode:skuId,name:"规格1",images:[]}]}],supply:{stock:"20",moq:"1",dispatch:"2天",origin:"中国",pricing:"20",returns:"按规则",warehouseMode:"硕米仓库",warehouseId:warehouse.id,warehouseName:warehouse.name,currency:"CNY",skuPrices:{[offerKey]:{price:"20",quantity:"20",moq:"1"}}}}]));
+  const reviewKey="shuomi:admin-review-demo-v1:selection:"+encodeURIComponent(applicationId);
+  localStorage.setItem(reviewKey,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:1,createdAt:"2026-12-01T00:00:00Z",updatedAt:"2026-12-02T00:00:00Z"}));
+  const warehouseKey="shuomi:preferred-warehouse-register-demo-v1:SM-ENT-000001";
+  const rows=JSON.parse(localStorage.getItem(warehouseKey)||"[]");
+  localStorage.setItem(warehouseKey,JSON.stringify([...rows.filter((r:{id:string})=>r.id!==warehouse.id),{id:warehouse.id,name:warehouse.name,status:"已验证"}]));
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+quoteId,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId:offerKey,currency:"CNY",supplierUnitCents:2000,id:quoteId}));
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:decision:"+quoteId,JSON.stringify({schema:1,quoteId,supplierUnitCents:2000,currency:"CNY",rule,customerCents:unit.customerCents,delivery}));
+ },{applicationId,warehouse,skuId,offerKey,quoteId,unit,delivery,rule});
+
+
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),row=root.getByRole("row").filter({hasText:"新入选核价商品"});
+ await expect(row).toContainText("20.00");
+ await row.getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"申请变更价格",exact:true}).click();
+ await d.getByLabel("拟变更供货价 "+skuId,{exact:true}).fill("25");
+ await d.getByLabel("变更原因").fill("原料成本调整");
+ await d.getByRole("button",{name:"提交变更审核",exact:true}).click();
+ await expect(d).toContainText("待审核");await expect(row).toContainText("20.00");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/apparelVersions");
+  const ar=admin.getByRole("row").filter({hasText:productId});
+  await ar.getByRole("button",{name:"去审核"}).click();await admin.locator("#versionNote").fill("核对供货成本");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await expect(ar).toContainText("待核价发布");await expect(row).toContainText("20.00");
+  await ar.getByRole("button",{name:"去核价"}).click();await admin.locator("#versionRate").fill("20");await admin.getByRole("button",{name:"确认核价发布",exact:true}).click();
+  await expect(ar).toContainText("已发布");await expect(row).toContainText("25.00");await expect(d).toContainText("¥30.00");
+  const preserved=await page.evaluate(id=>JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+id)||"null"),quoteId);
+  expect(preserved.supplierUnitCents).toBe(2000);expect(preserved.customerCents).toBe(unit.customerCents);
+  await d.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.goto("/shuomi/#/workbench/supply/selected");await page.getByRole("textbox",{name:"搜索优选商品"}).fill("新入选核价商品");await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
+  await expect(page.locator('[data-selected-product="'+productId+'"]')).toContainText("30.00");
+ }finally{await admin.close()}
+});
