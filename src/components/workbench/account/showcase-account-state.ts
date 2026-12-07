@@ -296,7 +296,7 @@ export function readSuite():SuiteState{
    return [{...item,id:item.id+"-"+id,amount:taken/100,status:"已提现" as const},{...item,amount:(cents-taken)/100,status:"已结算" as const}];
   });
   if(remaining!==0)throw Error("推广收益与钱包划转凭证不一致，请核对账本");
-  state={...state,referrals,withdrawals:[{id,at:Date.parse(credit.at),amount:credit.amountCny,account:"硕米钱包",status:"已转入钱包"},...state.withdrawals]};
+  state={...state,referrals,withdrawals:[{id,at:Date.parse(credit.at),amount:credit.amountCny,account:"硕米钱包",status:"已转入钱包"},...state.withdrawals],audit:[{id:"AUDIT-"+id,at:Date.parse(credit.at),actor:tenant.admin,category:"提现管理",message:"推广收益转入硕米钱包："+credit.amountCny.toFixed(2)+" 元 · "+id},...state.audit.filter(a=>a.id!=="AUDIT-"+id)]};
  }
  return state;
 }
