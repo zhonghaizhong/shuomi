@@ -2,7 +2,7 @@
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,supplierMayFulfill,purchaseWarehouse,type PurchaseServiceProgress} from "./showcase-procurement-model";
 import {deliveryFeeKeys,type DeliveryFeeKey} from "@/lib/workbench/provider-commerce";
-import {apparelInventory,demoInventoryLock} from "./provider-demo-inventory";
+import {approvedSelfInventory,apparelInventory,demoInventoryLock} from "./provider-demo-inventory";
 import type {Order} from "./stores/showcase-order-demo";
 import {aftercareKey,readAftercare,sameSource,caseOpen,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
 const key=(org:string,storeId:string)=>"shuomi:demo-orders:"+org+":"+storeId;
@@ -28,7 +28,8 @@ async function shipPurchase(org:string,member:string,storeId:string,orderId:stri
   const rows=readRows(org,storeId),r=rows.find(x=>x.id===orderId&&x.purchaseId===purchaseId);
   if(!r||!paid(r,org,member)||purchaseStatusOf(r)!=="待发货"||r.stage>=3||r.platformOrderClosed)throw Error("采购单未付款或状态已变化");
   if(actor==="supplier"?!supplierMayFulfill(r):purchaseWarehouse(r)?.kind!=="platform")throw Error("当前处理方无权履约该订单");
-  const s=r.providerPurchase!,inventory=apparelInventory(org,member,s.productId,s.skuId);
+  const s=r.providerPurchase!,inventory=s.productId.startsWith("OWN-DEMO-")?approvedSelfInventory(org,member,s.productId,s.skuId):apparelInventory(org,member,s.productId,s.skuId);
+  if(s.productId.startsWith("OWN-DEMO-")&&(!inventory?.valid||inventory.onHand<s.price.quantity||inventory.reserved<s.price.quantity))throw Error("自有仓实际库存或采购占用待核实，无法发货");
   if(actor==="platform"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("硕米仓库库存不足或待核实，无法出库");
   if(actor==="supplier"&&purchaseWarehouse(r)?.id==="DEMO-SUP-A-WH"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("认证自有仓库存不足或待核实，无法发货");
   const scope={organizationId:org,memberId:member},source={kind:"preferred" as const,id:purchaseId,storeId,originalId:orderId};
