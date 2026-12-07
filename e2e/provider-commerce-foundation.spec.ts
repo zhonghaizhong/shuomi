@@ -901,8 +901,8 @@ test("order fulfillment reuses the existing store switch dialog, preserves colum
  const orderDetail=page.getByRole("dialog",{name:"订单详情"});
  await expect(orderDetail.getByText("平台订单状态",{exact:true})).toBeVisible();
  await expect(orderDetail.getByText("履约状态",{exact:true})).toBeVisible();
- await expect(orderDetail.locator("dl > div").filter({has:orderDetail.getByText("平台订单状态",{exact:true})}).locator("dd")).toHaveText("待发货");
- await expect(orderDetail.locator("dl > div").filter({has:orderDetail.getByText("履约状态",{exact:true})}).locator("dd")).toHaveText("待支付");
+ await expect(orderDetail.locator("dl > div").filter({has:page.getByText("平台订单状态",{exact:true})}).locator("dd")).toHaveText("待发货");
+ await expect(orderDetail.locator("dl > div").filter({has:page.getByText("履约状态",{exact:true})}).locator("dd")).toHaveText("待支付");
  await orderDetail.getByRole("button",{name:"关闭",exact:true}).first().click();
  await filter.selectOption("待采购");
  await expect(row).toHaveCount(0);
