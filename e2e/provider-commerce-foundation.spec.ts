@@ -280,7 +280,8 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
  await root.getByRole("button",{name:"费用扣减",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
- await expect(root.getByText("¥-60.00",{exact:true})).toBeVisible();
+ await expect(root.getByRole("table").getByRole("row").filter({hasText:"负向退款调整"}).getByRole("cell",{name:"¥-60.00",exact:true})).toBeVisible();
+ await expect(root.getByLabel("当前资金汇总")).toContainText("¥-60.00");
 });
 
 test("preferred SKU delivery quote must be complete and paid procurement retains supplier snapshot",async()=>{
