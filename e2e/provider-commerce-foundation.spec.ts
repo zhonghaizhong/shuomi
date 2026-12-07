@@ -171,6 +171,17 @@ test("ecology service access requires approval independently of preferred suppli
    await expect(wd).not.toBeVisible();
    await expect(cards.getByRole("button",{name:/可提现/}).locator("strong")).toHaveText("¥0.00");
    await expect(cards.getByRole("button",{name:/提现中/}).locator("strong")).toHaveText("¥980.00");
+   const historyTab=workspace.getByLabel("结算记录分类").getByRole("button",{name:"提现记录",exact:true});
+   await expect(historyTab).toHaveAttribute("aria-pressed","true");
+   const history=workspace.getByRole("table");
+   await expect(history.locator("tbody tr")).toHaveCount(1);
+   await expect(history.locator("tbody")).toContainText("¥980.00");
+   await expect(history.locator("tbody")).toContainText("提现中");
+   await expect(history.locator("tbody")).toContainText("支付宝");
+   await history.getByRole("button",{name:"查看账单",exact:true}).click();
+   const statementDetail=workspace.getByRole("dialog",{name:"结算账单详情",exact:true});
+   await expect(statementDetail).toBeVisible();
+   await statementDetail.getByRole("button",{name:"关闭",exact:true}).click();
    await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
    await expect(wd.getByRole("button",{name:"确认申请提现",exact:true})).toBeDisabled();
    await wd.getByRole("button",{name:"取消",exact:true}).click();
@@ -179,6 +190,9 @@ test("ecology service access requires approval independently of preferred suppli
    await settlementAdmin.locator("#withdrawalRejectReason").fill("模拟资料复核");
    await settlementAdmin.getByRole("button",{name:"确认驳回",exact:true}).click();
    await expect(cards.getByRole("button",{name:/可提现/}).locator("strong")).toHaveText("¥980.00");
+   await historyTab.click();
+   await expect(history.locator("tbody")).toContainText("已驳回");
+   await expect(history.locator("tbody")).toContainText("模拟资料复核");
    await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
    await wd.getByRole("button",{name:"确认申请提现",exact:true}).click();
    await expect(wd).not.toBeVisible();
@@ -187,6 +201,17 @@ test("ecology service access requires approval independently of preferred suppli
    await expect(settlementAdmin.getByRole("button",{name:"确认模拟到账",exact:true})).toHaveCount(0);
    await expect(cards.getByRole("button",{name:/累计已到账/}).locator("strong")).toHaveText("¥980.00");
    await expect(cards.getByRole("button",{name:/提现中/}).locator("strong")).toHaveText("¥0.00");
+   await cards.getByRole("button",{name:/累计已到账/}).click();
+   await expect(historyTab).toHaveAttribute("aria-pressed","true");
+   await expect(history.locator("tbody tr")).toHaveCount(1);
+   await expect(history.locator("tbody")).toContainText("PAYOUT-DEMO-ST-DEMO-");
+   await expect(history.locator("tbody")).toContainText("¥980.00");
+   await historyTab.click();
+   await expect(history.locator("tbody tr")).toHaveCount(2);
+   await workspace.getByLabel("搜索结算记录").fill("PAYOUT-DEMO-ST-DEMO-");
+   await expect(history.locator("tbody tr")).toHaveCount(1);
+   await workspace.getByRole("button",{name:"重置",exact:true}).click();
+   await expect(history.locator("tbody tr")).toHaveCount(2);
   }finally{await settlementAdmin.close()}
   const after=dialog.getByRole("region",{name:"订单售后"});
   await after.getByRole("button",{name:"申请售后",exact:true}).click();
@@ -1281,7 +1306,7 @@ test("supplier settlement actions align right and records switch independently",
  const root=page.locator("[data-my-supply]");
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
  const tabs=root.getByLabel("结算记录分类",{exact:true});
- await expect(tabs.getByRole("button",{name:"应收及结算进度"})).toHaveAttribute("aria-pressed","true");
+ await expect(tabs.getByRole("button",{name:"应收明细"})).toHaveAttribute("aria-pressed","true");
  const account=root.locator('[class*="accountBar"]'),actions=account.locator('[class*="accountActions"]');
  await expect(actions.getByRole("button",{name:"配置账户"})).toBeVisible();
  await expect(actions.getByRole("button",{name:"导出结算明细"})).toBeVisible();
@@ -1301,8 +1326,11 @@ test("supplier settlement actions align right and records switch independently",
  await tabs.getByRole("button",{name:"结算明细"}).click();
  await expect(table).toHaveCount(1);await expect(table.getByRole("columnheader",{name:"到账状态"})).toBeVisible();
  await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/未满足结算条件/}).click();
- await expect(tabs.getByRole("button",{name:"应收及结算进度"})).toHaveAttribute("aria-pressed","true");
+ await expect(tabs.getByRole("button",{name:"应收明细"})).toHaveAttribute("aria-pressed","true");
  await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/累计已到账/}).click();
+ await expect(tabs.getByRole("button",{name:"提现记录"})).toHaveAttribute("aria-pressed","true");
+ await expect(table.getByRole("columnheader",{name:"到账凭证",exact:true})).toBeVisible();
+ await root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/可提现/}).click();
  await expect(tabs.getByRole("button",{name:"结算账单"})).toHaveAttribute("aria-pressed","true");
 });
 
@@ -1621,7 +1649,7 @@ test("supplier product, aftercare and settlement filters expose attributes witho
  await root.getByRole("button",{name:"重置",exact:true}).click();await root.getByRole("button",{name:"结算账单",exact:true}).click();await expect(root.getByLabel("开始日期")).toBeVisible();await expect(root.getByLabel("履约仓库")).toHaveCount(0);await expect(root.getByLabel("结算类型")).toHaveCount(0);
  await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("结算类型")).toBeVisible();await root.getByLabel("结算类型").selectOption("dispatch_fee");for(const row of await table.locator("tbody tr").all())await expect(row).toContainText("调货代发费用");
  await root.getByLabel("开始日期").fill("2099-01-01");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(root.getByLabel("当前资金汇总")).toContainText("¥0.00");
- await root.getByRole("button",{name:"应收及结算进度",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveCount(0);await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveValue("");await expect(root.getByLabel("结算类型")).toHaveValue("");
+ await root.getByRole("button",{name:"应收明细",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveCount(0);await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveValue("");await expect(root.getByLabel("结算类型")).toHaveValue("");
 });
 
 test("supplier payout configuration has readable inputs and primary actions in both themes",async({page})=>{
