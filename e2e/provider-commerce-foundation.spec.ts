@@ -1849,7 +1849,8 @@ test("refund carry-forward release requires complete verified offset and never j
  expect(b.settlementAdjustmentCovered({...book,statements:book.statements.map(s=>s.id==="B3"?{...s,carryInCents:0}:s)},line.id,[{statementId:"B3",amountCents:16000}])).toBe(false);
 });
 
-test("new approved platform warehouse product counts only accepted inbound inventory",async({page,context})=>{
+test("new approved platform warehouse product completes inbound, returns, dispatch and stop-sale",async({page,context})=>{
+ test.setTimeout(120000);
  const productId="OWN-DEMO-INBOUND-SUPPLY",applicationId="SQ-DEMO-INBOUND",skuId="INBOUND-1",offerKey="INBOUND-SUPPLY:1";
  const warehouse={kind:"supplier" as const,id:"DEMO-COUNTED-WH",name:"测试认证自有仓",revision:"DEMO-VERIFIED:DEMO-COUNTED-WH"};
  const price=quoteProviderOrder({kind:"preferred",providerId:"SM-ENT-000001",itemId:offerKey,currency:"CNY",quantity:3,supplierUnitCents:2000,rules:{item:rule}});
