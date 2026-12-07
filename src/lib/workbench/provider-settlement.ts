@@ -2,10 +2,34 @@ import {aftercareSettlementCandidate,type AftercareCase} from "./provider-afterc
 import {type CommerceOrder,type ProviderKind} from "./provider-commerce";
 export type SettlementLine=Readonly<{id:string;orderId:string;amountCents:number;kind:"settlement"|"refund_adjustment"|"dispatch_fee";refundIds:readonly string[];at:string}>;
 export type SettlementStatement=Readonly<{id:string;cutoff:string;at:string;lineIds:readonly string[];positiveCents:number;adjustmentCents:number;carryInCents:number;payableCents:number;carryOutCents:number}>;
-export type SettlementBook=Readonly<{providerId:string;kind:ProviderKind;currency:string;lines:readonly SettlementLine[];statements:readonly SettlementStatement[]}>;
+export type SettlementOffset=Readonly<{id:string;statementId:string;lineIds:readonly string[];amountCents:number;at:string;reason:string}>;
+export type SettlementBook=Readonly<{offsets?:readonly SettlementOffset[];providerId:string;kind:ProviderKind;currency:string;lines:readonly SettlementLine[];statements:readonly SettlementStatement[]}>;
 export type SettlementSource={order:CommerceOrder;cases:readonly AftercareCase[]};
 const sum=(ns:readonly number[])=>ns.reduce((a,b)=>{const n=a+b;if(!Number.isSafeInteger(n))throw Error("结算金额超出安全范围");return n},0);
 export function emptySettlementBook(providerId:string,kind:ProviderKind,currency:string):SettlementBook{return {providerId,kind,currency,lines:[],statements:[]}}
+/** Append-only corrections against an unpaid bill. Negative entries may be
+ * consumed exactly once, either by a periodic bill or by a bill correction. */
+export function statementLineIds(book:SettlementBook,id:string):string[]{return [...(book.statements.find(s=>s.id===id)?.lineIds??[]),...(book.offsets??[]).filter(o=>o.statementId===id).flatMap(o=>o.lineIds)]}
+export function statementPayable(book:SettlementBook,id:string):number{
+ const s=book.statements.find(s=>s.id===id);if(!s)throw Error("账单不存在");
+ const n=s.payableCents-sum((book.offsets??[]).filter(o=>o.statementId===id).map(o=>o.amountCents));
+ if(!Number.isSafeInteger(n)||n<0)throw Error("账单修正金额异常");return n;
+}
+export function usedSettlementLines(book:SettlementBook){return new Set(book.statements.flatMap(s=>statementLineIds(book,s.id)))}
+export function reconcileUnpaidStatement(book:SettlementBook,input:{id:string;statementId:string;now:string;reason:string;paidIds:readonly string[];pendingIds:readonly string[]}):SettlementBook{
+ const st=book.statements.find(s=>s.id===input.statementId);
+ if(!st||input.paidIds.includes(st.id)||input.pendingIds.includes(st.id))throw Error("已到账或提现中的账单不得调整");
+ if(!input.id||!input.reason.trim()||input.reason.length>500||!Number.isFinite(Date.parse(input.now)))throw Error("请填写有效核对说明");
+ if((book.offsets??[]).some(o=>o.id===input.id))throw Error("重复核对指令");
+ const original=book.lines.filter(l=>st.lineIds.includes(l.id)&&l.kind==="settlement");
+ const related=new Set(original.map(l=>l.orderId)),used=usedSettlementLines(book);
+ const candidates=book.lines.filter(l=>l.kind==="refund_adjustment"&&related.has(l.orderId)&&!used.has(l.id)&&Date.parse(l.at)>=Date.parse(st.at));
+ if(!candidates.length)throw Error("没有未抵扣的关联退款；已结转的退款需人工核对，不得重复扣减");
+ if(candidates.some(l=>l.amountCents>=0||!Number.isSafeInteger(l.amountCents)||book.lines.some(p=>p.kind==="settlement"&&p.orderId===l.orderId&&!st.lineIds.includes(p.id))))throw Error("退款涉及多个账单或金额异常，需人工核对");
+ const amountCents=-sum(candidates.map(l=>l.amountCents));
+ if(amountCents>statementPayable(book,st.id))throw Error("退款超过本账单可抵扣金额，需人工核对");
+ return {...book,offsets:[...(book.offsets??[]),{id:input.id,statementId:st.id,lineIds:candidates.map(l=>l.id),amountCents,at:input.now,reason:input.reason.trim()}]};
+}
 function validSource(book:SettlementBook,source:SettlementSource){const p=source.order.price;return source.order.paid&&p.providerId===book.providerId&&p.kind===book.kind&&p.currency===book.currency}
 export function bookedFor(book:SettlementBook,orderId:string){return sum(book.lines.filter(x=>x.orderId===orderId).map(x=>x.amountCents))}
 export function appendRefundAdjustments(book:SettlementBook,sources:readonly SettlementSource[],now:string):SettlementBook{
@@ -49,7 +73,7 @@ export function closeSettlement(book:SettlementBook,sources:readonly SettlementS
  const last=next.statements[next.statements.length-1];
  if(last&&Date.parse(input.cutoff)<Date.parse(last.cutoff))throw Error("结算截止日不能早于前期");
  const pending=pendingSettlement(next,sources,input.cutoff);
- const used=new Set(next.statements.flatMap(s=>s.lineIds));
+ const used=usedSettlementLines(next);
  const adjustments=next.lines.filter(x=>(x.kind==="refund_adjustment"||x.kind==="dispatch_fee"&&Date.parse(x.at)<=Date.parse(input.cutoff))&&!used.has(x.id));
  if(!pending.length&&!adjustments.length)throw Error("没有新增可结算记录");
  const added:SettlementLine[]=pending.map(p=>({id:"SET:"+input.id+":"+p.orderId,orderId:p.orderId,amountCents:p.amountCents,kind:"settlement",refundIds:[],at:input.now}));
