@@ -1,3 +1,4 @@
+import {readDemoSelectedCatalog,preferredApprovedSku,preferredReviewBridgePrefix} from "./preferred-application-store";
 import {skuOperationLock,skuReplenishmentStopped} from "./provider-demo-sku-operations";
 /** Repository demo only. No production warehouse certification, receipt or shipping. */
 export type WarehouseAssignment={kind:"platform"|"supplier";id:string;name:string;revision:string};
@@ -20,6 +21,21 @@ export function approvedWarehouse(org:string,supply:{warehouseMode?:string;wareh
  }catch{}
  return undefined;
 }
+/** The approved application is the source of warehouse assignment. A platform
+ * assignment alone does not create any stock; only accepted receipts do. */
+export function approvedPlatformSupply(org:string,member:string,productId:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined"||!productId.startsWith("OWN-DEMO-"))return null;
+ try{
+  const row=readDemoSelectedCatalog(org,member).find(r=>"OWN-DEMO-"+r.product.sourceProductId===productId);
+  if(!row||row.supply.warehouseMode!=="硕米仓库")return null;
+  const review=JSON.parse(localStorage.getItem(preferredReviewBridgePrefix+encodeURIComponent(row.applicationId))||"null");
+  if(review?.schema!==1||review.section!=="selectionReview"||review.id!==row.applicationId||review.organizationId!==org||review.memberId!==member||review.status!=="已通过")return null;
+  const offers=Object.keys(row.supply.skuPrices??{}).filter(k=>k.startsWith(row.product.sourceProductId+":")),skus=offers.map(k=>preferredApprovedSku(row.product,k)?.skuCode??"");
+  if(!skus.length||skus.length!==row.product.skuCount||skus.length>100||new Set(skus).size!==skus.length||!skus.every(validSkuId))return null;
+  return {applicationId:row.applicationId,warehouse:apparelWarehouse("SMYX-DEMO-001")!,skus};
+ }catch{return null}
+}
+function validSkuId(v:unknown):v is string{return typeof v==="string"&&v.trim()===v&&v.length>0&&v.length<=160}
 export function validWarehouse(value:unknown):value is WarehouseAssignment{
  if(!value||typeof value!=="object")return false;
  const w=value as WarehouseAssignment;
@@ -31,20 +47,20 @@ export const replenishmentStates=["待硕米确认","待供应商发货","运输
 export type ReplenishmentStatus=typeof replenishmentStates[number];
 type QuantityLine={sku:string;quantity:number};
 type WarehouseEvent={status:ReplenishmentStatus;at:string;actor:"supplier"|"platform";note:string};
-export type DemoReplenishment={id:string;productId:string;warehouse:WarehouseAssignment;lines:QuantityLine[];createdAt:string;expectedDate:string;note:string;status:ReplenishmentStatus;revision?:number;events?:WarehouseEvent[];carrier?:string;tracking?:string;received?:QuantityLine[];accepted?:QuantityLine[]};
+export type DemoReplenishment={id:string;productId:string;applicationId?:string;warehouse:WarehouseAssignment;lines:QuantityLine[];createdAt:string;expectedDate:string;note:string;status:ReplenishmentStatus;revision?:number;events?:WarehouseEvent[];carrier?:string;tracking?:string;received?:QuantityLine[];accepted?:QuantityLine[]};
 const key="shuomi:demo-replenishment-v1:SM-ENT-000001:admin";
 const allowed=["SMYX-001-BK-M","SMYX-001-BK-L","SMYX-001-WH-M","SMYX-001-WH-L"];
 export const replenishmentChanged="shuomi:demo-replenishment-changed";
 export function replenishmentActive(r:DemoReplenishment){return ["待硕米确认","待供应商发货","运输中","待入库验收"].includes(r.status)}
-function validLines(lines:unknown,positive:boolean):lines is QuantityLine[]{
- return Array.isArray(lines)&&lines.length>0&&lines.length<=allowed.length&&new Set(lines.map(l=>l?.sku)).size===lines.length&&lines.every(l=>l&&allowed.includes(l.sku)&&Number.isSafeInteger(l.quantity)&&l.quantity>=(positive?1:0)&&l.quantity<=100000);
+function validLines(lines:unknown,positive:boolean,skus?:readonly string[]):lines is QuantityLine[]{
+ return Array.isArray(lines)&&lines.length>0&&lines.length<=100&&new Set(lines.map(l=>l?.sku)).size===lines.length&&lines.every(l=>l&&validSkuId(l.sku)&&(!skus||skus.includes(l.sku))&&Number.isSafeInteger(l.quantity)&&l.quantity>=(positive?1:0)&&l.quantity<=100000);
 }
 function boundedLines(lines:unknown,maximum:QuantityLine[]):lines is QuantityLine[]{
  return validLines(lines,false)&&lines.length===maximum.length&&maximum.every(m=>lines.some(l=>l.sku===m.sku&&l.quantity<=m.quantity));
 }
 function validRecord(r:DemoReplenishment){
  const w=apparelWarehouse("SMYX-DEMO-001")!;
- if(!r||typeof r.id!=="string"||r.productId!=="SMYX-DEMO-001"||!validWarehouse(r.warehouse)||r.warehouse.kind!=="platform"||r.warehouse.id!==w.id||!validLines(r.lines,true)||!replenishmentStates.includes(r.status)||!Number.isSafeInteger(r.revision??0)||(r.revision??0)<0)return false;
+ if(!r||typeof r.id!=="string"||!(r.productId==="SMYX-DEMO-001"&&r.applicationId===undefined||typeof r.productId==="string"&&r.productId.startsWith("OWN-DEMO-")&&validSkuId(r.applicationId))||!validWarehouse(r.warehouse)||r.warehouse.kind!=="platform"||r.warehouse.id!==w.id||!validLines(r.lines,true,r.productId==="SMYX-DEMO-001"?allowed:undefined)||!replenishmentStates.includes(r.status)||!Number.isSafeInteger(r.revision??0)||(r.revision??0)<0)return false;
  if(["运输中","待入库验收","已入库","验收未通过"].includes(r.status)&&(!r.carrier?.trim()||!r.tracking?.trim()))return false;
  if(["待入库验收","已入库","验收未通过"].includes(r.status)&&!boundedLines(r.received,r.lines))return false;
  if(["已入库","验收未通过"].includes(r.status)&&(!boundedLines(r.accepted,r.received!)||(r.status==="已入库")!==r.accepted!.some(l=>l.quantity>0)))return false;
@@ -62,16 +78,22 @@ export function readDemoReplenishments(org:string,member:string):DemoReplenishme
 export function demoInboundAccepted(org:string,member:string,productId:string,sku:string){
  return readDemoReplenishments(org,member).filter(r=>r.productId===productId&&r.status==="已入库").reduce((sum,r)=>sum+(r.accepted?.find(l=>l.sku===sku)?.quantity??0),0);
 }
+export function approvedInboundPosition(org:string,member:string,productId:string,applicationId:string,sku:string){
+ const source=approvedPlatformSupply(org,member,productId);if(!source||source.applicationId!==applicationId||!source.skus.includes(sku))throw Error("入库来源待核对");
+ const rows=readStrict().filter(r=>r.productId===productId&&r.applicationId===applicationId&&r.warehouse.id===source.warehouse.id);
+ return {accepted:rows.filter(r=>r.status==="已入库").reduce((n,r)=>n+(r.accepted?.find(l=>l.sku===sku)?.quantity??0),0),incoming:rows.filter(replenishmentActive).reduce((n,r)=>n+(r.lines.find(l=>l.sku===sku)?.quantity??0),0)};
+}
 export async function requestDemoReplenishment(org:string,member:string,productId:string,lines:QuantityLine[],expectedDate:string,note:string){
- const w=apparelWarehouse(productId);
+ const source=approvedPlatformSupply(org,member,productId),w=apparelWarehouse(productId)??source?.warehouse;
  if(org!=="SM-ENT-000001"||member!=="admin"||!w||w.kind!=="platform"||!navigator.locks?.request)throw Error("当前商品不允许向硕米仓库申请补货");
- if(!validLines(lines,true)||!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)||!Number.isFinite(Date.parse(expectedDate))||expectedDate<new Date().toISOString().slice(0,10)||note.length>500)throw Error("请检查补货 SKU、数量、预计日期及备注");
+ if(!validLines(lines,true,source?.skus??allowed)||!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)||!Number.isFinite(Date.parse(expectedDate))||expectedDate<new Date().toISOString().slice(0,10)||note.length>500)throw Error("请检查补货 SKU、数量、预计日期及备注");
  return navigator.locks.request(skuOperationLock,()=>navigator.locks.request(key+":write",()=>{
+  if(source){const fresh=approvedPlatformSupply(org,member,productId);if(!fresh||fresh.applicationId!==source.applicationId||!validLines(lines,true,fresh.skus))throw Error("商品审核来源已变化，请重新核对");}
   if(lines.some(l=>skuReplenishmentStopped(org,member,productId,l.sku)))throw Error("当前 SKU 已申请停售，不再补货");
   const rows=readStrict();
-  if(rows.some(r=>r.productId===productId&&replenishmentActive(r)))throw Error("已有进行中的补货单，请先查看现有申请");
+  if(rows.some(r=>r.productId===productId&&r.applicationId===source?.applicationId&&replenishmentActive(r)))throw Error("已有进行中的补货单，请先查看现有申请");
   const now=new Date().toISOString();
-  const row:DemoReplenishment={id:"BH-DEMO-"+crypto.randomUUID(),productId,warehouse:w,lines,expectedDate,note,status:"待硕米确认",createdAt:now,revision:1,events:[{status:"待硕米确认",at:now,actor:"supplier",note}]};
+  const row:DemoReplenishment={id:"BH-DEMO-"+crypto.randomUUID(),productId,...(source?{applicationId:source.applicationId}:{}),warehouse:w,lines,expectedDate,note,status:"待硕米确认",createdAt:now,revision:1,events:[{status:"待硕米确认",at:now,actor:"supplier",note}]};
   localStorage.setItem(key,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(replenishmentChanged));return row;
  }));
 }
@@ -82,6 +104,7 @@ export async function dispatchDemoReplenishment(org:string,member:string,id:stri
  return navigator.locks.request(key+":write",()=>{
   const rows=readStrict(),row=rows.find(r=>r.id===id);
   if(!row||row.status!=="待供应商发货"||(row.revision??0)!==revision)throw Error("补货单状态已变化，请刷新");
+  if(row.applicationId){const source=approvedPlatformSupply(org,member,row.productId);if(!source||source.applicationId!==row.applicationId||!validLines(row.lines,true,source.skus))throw Error("商品申请来源待核对");}
   const now=new Date().toISOString(),status="运输中" as const;
   const next:DemoReplenishment={...row,status,revision:revision+1,carrier,tracking,events:[...(row.events??[]),{status,at:now,actor:"supplier",note:"供应商填写演示补货物流"}]};
   localStorage.setItem(key,JSON.stringify(rows.map(r=>r.id===id?next:r)));window.dispatchEvent(new Event(replenishmentChanged));return next;
