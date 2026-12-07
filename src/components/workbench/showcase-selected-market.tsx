@@ -10,7 +10,7 @@ import {readDemoCollectionBatches,addSelectedCatalogProducts,type DemoCollectedP
 import {QrCode} from "lucide-react";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
-import {approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
+import {approvedPlatformSupply,approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
 import {activeApparelVersion,apparelSkuQuote,versionedApparelProduct,apparelVersionChanged} from "./provider-demo-apparel-versions";
 import {skuPurchaseStopped} from "./provider-demo-sku-operations";
 import {approvedSelfInventory,apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged,demoSupplyPaused} from "./provider-demo-inventory";
@@ -246,7 +246,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
    const expected=source.product.skuSnapshots?.map(s=>source.product.sourceProductId+":"+String(s.id));
    const allOffers=Object.entries(source.supply.skuPrices??{}).filter(([k])=>k.startsWith(productId+":"));
    if(!expected||expected.length!==source.product.skuCount||new Set(expected).size!==expected.length||allOffers.length!==expected.length||!expected.every(k=>allOffers.some(([key,value])=>key===k&&!!readDemoProviderPrice(makeDemoProviderQuote(organizationId,memberId,"preferred",source.applicationId,key,value.price,source.supply.currency)))))throw Error("商品 SKU 核价尚未完整，暂不可采购");
-   const warehouse=approvedWarehouse(organizationId,source.supply);
+   const warehouse=approvedWarehouse(organizationId,source.supply)??approvedPlatformSupply(organizationId,memberId,current.id)?.warehouse;
    if(!warehouse)throw Error(source.supply.warehouseMode==="硕米仓库"?"尚未确认硕米仓库入库验收，暂不可采购":"仓库履约资格尚未确认，暂不可采购");
    const snapshot:ProviderPurchaseSnapshot={schema:1,applicationId:source.applicationId,productId:current.id,skuId:selectedSku.id,price,delivery,deliveryCents,totalCents,ownerMemberId:memberId,warehouse};
    if(order.purchaseStatus==="待支付"){
