@@ -1689,3 +1689,28 @@ test("supplier payout configuration has readable inputs and primary actions in b
   await d.getByRole("button",{name:"关闭",exact:true}).click();
  }
 });
+
+test("supplier navigation buttons retain fixed dimensions when status filtering reduces records",async({page})=>{
+ await page.goto("/shuomi/#/workbench/store-orders");
+ await expect.poll(()=>page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01")||"[]") as {id:string}[];return rows.filter(r=>r.id.startsWith("SIM-AFTERCARE-DEMO-")).length})).toBe(13);
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),nav=root.getByLabel("供应业务",{exact:true}),cards=root.getByLabel("当前板块状态",{exact:true});
+ const geometry=()=>nav.getByRole("button").evaluateAll(buttons=>buttons.map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height})));
+ await nav.getByRole("button",{name:"售后管理",exact:true}).click();
+ const initial=await geometry();expect(initial.every(b=>b.height===38)).toBe(true);
+ await cards.getByRole("button",{name:/已关闭/}).click();
+ await expect(root.getByRole("table").locator("tbody tr")).toHaveCount(1);
+ expect(await geometry()).toEqual(initial);
+ await root.getByLabel("搜索供应记录").fill("NO-RESULT-TAB-HEIGHT-TEST");
+ await expect(root.getByRole("table").locator("tbody tr")).toHaveCount(0);
+ expect(await geometry()).toEqual(initial);
+ await root.getByRole("button",{name:"重置",exact:true}).click();
+ expect(await geometry()).toEqual(initial);
+ await nav.getByRole("button",{name:"结算管理",exact:true}).click();
+ const subnav=root.getByLabel("结算记录分类",{exact:true});
+ await expect(subnav.getByRole("button")).toHaveCount(4);
+ for(const label of ["应收明细","结算账单","提现记录","结算明细"]){
+  await subnav.getByRole("button",{name:label,exact:true}).click();
+  expect(await subnav.getByRole("button").evaluateAll(buttons=>buttons.every(b=>b.getBoundingClientRect().height===38))).toBe(true);
+ }
+});
