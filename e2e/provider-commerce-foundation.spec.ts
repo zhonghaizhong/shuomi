@@ -1546,6 +1546,14 @@ test("supplier order source, status cards and fulfillment filters share the same
  await form.getByLabel("客户收货地址").fill("演示地址");
  await form.getByRole("button",{name:"提交调货代发申请"}).click();
  await expect(d.getByRole("heading",{name:"调货代发记录"})).toBeVisible();
+ await d.getByRole("button",{name:"新建调货代发申请",exact:true}).click();
+ await form.getByLabel("代发数量 SMYX-001-BK-L",{exact:true}).fill("1");
+ await form.getByLabel("外部订单编号").fill("EXT-SOURCE-FILTER-01");
+ await form.getByLabel("收货人",{exact:true}).fill("另一个客户");
+ await form.getByLabel("联系电话",{exact:true}).fill("DEMO-456");
+ await form.getByLabel("客户收货地址").fill("另一个地址");
+ await form.getByRole("button",{name:"提交调货代发申请"}).click();
+ await expect(d.getByRole("alert")).toContainText("同一外部订单的收货信息必须一致");
  await d.getByRole("button",{name:"关闭",exact:true}).click();
  await root.getByRole("button",{name:"订单管理",exact:true}).click();
  const source=root.getByLabel("订单来源"),warehouse=root.getByLabel("履约仓库"),cards=root.getByLabel("当前板块状态",{exact:true}),table=root.getByRole("table");
@@ -1713,4 +1721,42 @@ test("supplier navigation buttons retain fixed dimensions when status filtering 
   await subnav.getByRole("button",{name:label,exact:true}).click();
   expect(await subnav.getByRole("button").evaluateAll(buttons=>buttons.every(b=>b.getBoundingClientRect().height===38))).toBe(true);
  }
+});
+
+test("approved stop-return can reserve stock released by a later rejected dispatch",async({page,context})=>{
+ await page.addInitScript(()=>{localStorage.setItem("shuomi:demo-dispatch-rates-v1:SM-ENT-000001:admin",JSON.stringify({version:"STOP-RETURN-TEST",handlingCents:100,shippingCents:100,packingCents:0,extraCents:0}))});
+ await page.goto("/shuomi/#/workbench/store-orders");
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-orders:SM-ENT-000001:SIM-ADMIN-01")||"[]").filter((r:{id:string})=>r.id.startsWith("SIM-AFTERCARE-DEMO-")).length)).toBe(13);
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]"),product=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"});
+ await product.getByRole("button",{name:"管理",exact:true}).click();
+ const d=root.getByRole("dialog",{name:"供应记录详情"});
+ await d.getByRole("button",{name:"调货代发",exact:true}).click();
+ const form=d.locator("#supplier-dispatch-form");
+ await form.getByLabel("代发数量 SMYX-001-BK-M",{exact:true}).fill("2");
+ await form.getByLabel("外部订单编号").fill("EXT-STOP-RELEASE");
+ await form.getByLabel("收货人",{exact:true}).fill("演示客户");await form.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await form.getByLabel("客户收货地址").fill("演示地址");
+ await form.getByRole("button",{name:"提交调货代发申请"}).click();
+ await expect(form).not.toBeVisible();
+ await d.getByRole("button",{name:"申请停售",exact:true}).click();
+ const stop=d.locator("#supplier-stop-form");
+ await stop.getByLabel("停售 SKU SMYX-001-BK-M",{exact:true}).check();
+ await stop.getByRole("button",{name:"退货回去",exact:true}).click();
+ await stop.getByLabel("收货人",{exact:true}).fill("演示退仓人");await stop.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await stop.getByLabel("供应商退回地址").fill("演示原退仓地址");await stop.getByLabel("申请原因").fill("停售后处理剩余库存");
+ await stop.getByRole("button",{name:"提交停售申请",exact:true}).click();
+ await expect(stop).not.toBeVisible();
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/skuOperations");
+  const stopRow=admin.getByRole("row").filter({hasText:"停售·退货回去"}),dispatchRow=admin.getByRole("row").filter({hasText:"商家代发"});
+  await stopRow.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意退仓");await admin.getByRole("button",{name:"审核通过"}).click();
+  await stopRow.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("STOP-OUT-001");await admin.getByRole("button",{name:"确认发货"}).click();
+  await dispatchRow.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("演示驳回");await admin.getByRole("button",{name:"驳回",exact:true}).click();
+  await expect(d.getByText("SMYX-001-BK-M · 剩余库存待处理",{exact:true})).toBeVisible();
+  await d.getByRole("button",{name:"申请剩余库存退仓",exact:true}).click();
+  await expect(d.getByRole("heading",{name:"硕米仓库退货记录"})).toBeVisible();
+  const rows=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-warehouse-return-v1:SM-ENT-000001:admin")||"[]"));
+  expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({skuId:"SMYX-001-BK-M",quantity:2,destination:"演示原退仓地址",status:"待审核"});
+  await d.getByRole("button",{name:"关闭",exact:true}).click();await expect(product).toContainText("部分 SKU 停售或停止补货");
+ }finally{await admin.close()}
 });
