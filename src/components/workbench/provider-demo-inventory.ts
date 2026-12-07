@@ -4,7 +4,7 @@ import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-se
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,purchaseWarehouse,purchaseStatusOf,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import {readDemoSelectedCatalog,preferredApprovedSkuId} from "./preferred-application-store";
-import {approvedWarehouse,apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
+import {approvedPlatformSupply,approvedInboundPosition,approvedWarehouse,apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
 import {readAftercare,sameSource,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
 import type {Order} from "./stores/showcase-order-demo";
 import {readSkuOperationsStrict,activeSkuStop,skuOperationKey,validAddress,readDispatchRate,quoteDispatchFee,type SkuOperation,type Address} from "./provider-demo-sku-operations";
@@ -202,7 +202,7 @@ function approvedStockSource(org:string,member:string,productId:string,skuId:str
  if(org!=="SM-ENT-000001"||member!=="admin"||!productId.startsWith("OWN-DEMO-")||typeof window==="undefined")return null;
  const rows=readDemoSelectedCatalog(org,member).filter(r=>"OWN-DEMO-"+r.product.sourceProductId===productId);
  if(rows.length!==1)return null;
- const row=rows[0],warehouse=approvedWarehouse(org,row.supply),offers=Object.keys(row.supply.skuPrices??{}).filter(k=>k.startsWith(row.product.sourceProductId+":")&&preferredApprovedSkuId(row.product,k)===skuId);
+ const row=rows[0],warehouse=approvedWarehouse(org,row.supply)??approvedPlatformSupply(org,member,productId)?.warehouse,offers=Object.keys(row.supply.skuPrices??{}).filter(k=>k.startsWith(row.product.sourceProductId+":")&&preferredApprovedSkuId(row.product,k)===skuId);
  if(!warehouse||offers.length!==1||!row.product.skuSnapshots?.some(s=>s.skuCode===skuId))return null;
  return {applicationId:row.applicationId,warehouse,offerKey:offers[0]};
 }
@@ -241,6 +241,12 @@ function approvedStockMovements(org:string,member:string,productId:string,skuId:
 export function approvedSelfInventory(org:string,member:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string}):InventoryPosition|null{
  const source=approvedStockSource(org,member,productId,skuId);if(!source)return null;
  try{
+  if(source.warehouse.kind==="platform"){
+   const inbound=approvedInboundPosition(org,member,productId,source.applicationId,skuId),m=approvedStockMovements(org,member,productId,skuId,source,exclude);
+   const onHand=inbound.accepted+m.returned-m.outbound;
+   const valid=[onHand,inbound.accepted,inbound.incoming].every(Number.isSafeInteger)&&onHand>=m.reserved;
+   return {opening:0,accepted:inbound.accepted,returned:m.returned,outbound:m.outbound,adjustments:0,onHand:Math.max(0,onHand),reserved:m.reserved,available:valid?onHand-m.reserved:0,incoming:inbound.incoming,valid};
+  }
   const count=readApprovedStockCounts().find(r=>r.applicationId===source.applicationId&&r.productId===productId&&r.skuId===skuId&&r.warehouseId===source.warehouse.id);
   if(!count)return null;
   const m=approvedStockMovements(org,member,productId,skuId,source,exclude);
@@ -252,7 +258,7 @@ export function approvedSelfInventory(org:string,member:string,productId:string,
 export async function countApprovedSelfStock(org:string,member:string,productId:string,skuId:string,expectedOnHand:number|null,count:number,reason:string){
  if(!navigator.locks?.request||!Number.isSafeInteger(count)||count<0||count>100000||!reason.trim()||reason.length>500)throw Error("请填写实际盘点数量与原因");
  return navigator.locks.request(demoInventoryLock,()=>{
-  const source=approvedStockSource(org,member,productId,skuId);if(!source)throw Error("尚未核验该商品的自有仓及 SKU");
+  const source=approvedStockSource(org,member,productId,skuId);if(!source||source.warehouse.kind!=="supplier")throw Error("尚未核验该商品的自有仓及 SKU");
   const current=approvedSelfInventory(org,member,productId,skuId);
   if(current&&!current.valid||expectedOnHand!==(current?.onHand??null))throw Error("库存已变化或来源待核实，请重新检查");
   const m=approvedStockMovements(org,member,productId,skuId,source);
