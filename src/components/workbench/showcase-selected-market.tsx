@@ -273,7 +273,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
   if(paid&&paymentMethod==="钱包余额"){
    if(!providerPurchase||providerPurchase.totalCents!==Math.round(quote.total*100))throw Error("采购成交凭证不完整，不能使用钱包支付");
    await commitDemoProcurementWalletPayment(organizationId,memberId,{storeId:purchase.storeId,orderId:order.id,purchaseId:id},Math.round(quote.total*100),save);
-  }else{if(hasDemoProcurementDebit(organizationId,purchase.storeId,id))throw Error("该采购单已有钱包扣款凭证，请选择钱包支付完成原交易");save(now)}
+  }else{if(paid&&hasDemoProcurementDebit(organizationId,purchase.storeId,id))throw Error("该采购单已有钱包扣款凭证，请选择钱包支付完成原交易");save(now)}
   window.dispatchEvent(new Event("shuomi:demo-orders-updated"));
   return id;
   }));
@@ -284,7 +284,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
  useEffect(()=>{if(!embedded||paymentOpen)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!purchaseBusyRef.current){e.preventDefault();nav.back()}};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[embedded,paymentOpen,nav]);
  const withPurchaseBusy=async(operation:()=>Promise<void>)=>{if(purchaseBusyRef.current)return;purchaseBusyRef.current=true;setPurchaseBusy(true);try{await operation()}finally{purchaseBusyRef.current=false;setPurchaseBusy(false)}};
  const submitProcurement=()=>withPurchaseBusy(async()=>{setPurchaseError("");try{const id=await persistPurchase(false,purchase?.pendingPurchaseId);openPurchaseRecord(id)}catch(e){setPurchaseError(e instanceof Error?e.message:"采购单创建失败")}});
- const beginPayment=()=>withPurchaseBusy(async()=>{setPurchaseError("");try{const id=await persistPurchase(false,purchase?.pendingPurchaseId);paymentPurchaseId.current=id;setPurchase(p=>p?{...p,pendingPurchaseId:id}:p);refreshPayment(canUseWallet?"钱包余额":"微信支付");setPaymentOpen(true)}catch(e){setPurchaseError(e instanceof Error?e.message:"采购单创建失败")}});
+ const beginPayment=()=>withPurchaseBusy(async()=>{setPurchaseError("");try{const id=await persistPurchase(false,purchase?.pendingPurchaseId);paymentPurchaseId.current=id;setPurchase(p=>p?{...p,pendingPurchaseId:id}:p);refreshPayment(hasDemoProcurementDebit(organizationId,purchase!.storeId,id)?"钱包余额":"微信支付");setPaymentOpen(true)}catch(e){setPurchaseError(e instanceof Error?e.message:"采购单创建失败")}});
  const deferPayment=()=>{if(purchaseBusyRef.current)return;const id=paymentPurchaseId.current;if(id)openPurchaseRecord(id);else closePayment()};
  const confirmPurchase=()=>withPurchaseBusy(async()=>{
   // Only the explicit demonstration callback can complete this local purchase.
