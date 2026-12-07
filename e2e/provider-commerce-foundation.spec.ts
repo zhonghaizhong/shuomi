@@ -1891,5 +1891,32 @@ test("new approved platform warehouse product counts only accepted inbound inven
   await arow.getByRole("button",{name:"去验收"}).click();await admin.getByLabel("合格数量 "+skuId).fill("8");await admin.locator("#whNote").fill("2件不合格");await admin.getByRole("button",{name:"确认验收入库"}).click();
   await expect(arow).toContainText("已入库");await expect(overview.locator("td").nth(3)).toHaveText("8");await expect(overview.locator("td").nth(5)).toHaveText("8");await expect(overview.locator("td").nth(6)).toHaveText("0");await expect(overview).toContainText("8 件");
   await page.reload();await row.getByRole("button",{name:"管理",exact:true}).click();await expect(overview.locator("td").nth(5)).toHaveText("8");
+  // Unfulfilled return reserves the stock; warehouse outbound consumes it.
+  await detail.getByRole("button",{name:"申请退货",exact:true}).click();
+  const ret=detail.locator("#supplier-return-form");
+  await ret.getByLabel("退货数量 "+skuId,{exact:true}).fill("2");
+  await ret.getByLabel("收货人",{exact:true}).fill("演示供应商");await ret.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await ret.getByLabel("退回供应商仓库（演示）").fill("演示退仓地址");await ret.getByLabel("退货原因").fill("新商品退仓");
+  await ret.getByRole("button",{name:"提交退货申请"}).click();await expect(ret).not.toBeVisible();
+  await detail.getByRole("button",{name:"商品概况",exact:true}).click();
+  await expect(overview.locator("td").nth(3)).toHaveText("8");await expect(overview.locator("td").nth(4)).toHaveText("2");await expect(overview.locator("td").nth(5)).toHaveText("6");
+  await admin.goto("/shuomi/admin/#supply/warehouseReturns");
+  const returnRow=admin.getByRole("row").filter({hasText:skuId});await returnRow.getByRole("button",{name:"去审核"}).click();await admin.locator("#whReturnNote").fill("核准退仓");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await returnRow.getByRole("button",{name:"去退货"}).click();await admin.locator("#whReturnCarrier").fill("演示物流");await admin.locator("#whReturnTracking").fill("RETURN-NEW-001");await admin.getByRole("button",{name:"确认退货出库"}).click();
+  await expect(overview.locator("td").nth(3)).toHaveText("6");await expect(overview.locator("td").nth(4)).toHaveText("0");
+  await page.evaluate(()=>{localStorage.setItem("shuomi:demo-dispatch-rates-v1:SM-ENT-000001:admin",JSON.stringify({version:"NEW-PRODUCT-RATE",handlingCents:100,shippingCents:300,packingCents:50,extraCents:0}));window.dispatchEvent(new Event("shuomi:demo-apparel-inventory-changed"))});
+  await detail.getByRole("button",{name:"调货代发",exact:true}).click();const dispatch=detail.locator("#supplier-dispatch-form");
+  await dispatch.getByLabel("代发数量 "+skuId,{exact:true}).fill("1");await dispatch.getByLabel("外部订单编号").fill("NEW-INBOUND-EXT-001");await dispatch.getByLabel("收货人",{exact:true}).fill("演示客户");await dispatch.getByLabel("联系电话",{exact:true}).fill("DEMO-123");await dispatch.getByLabel("客户收货地址").fill("演示客户地址");await dispatch.getByRole("button",{name:"提交调货代发申请"}).click();await expect(dispatch).not.toBeVisible();
+  await detail.getByRole("button",{name:"商品概况",exact:true}).click();await expect(overview.locator("td").nth(5)).toHaveText("5");
+  await admin.goto("/shuomi/admin/#supply/skuOperations");const dispatchRow=admin.getByRole("row").filter({hasText:skuId}).filter({hasText:"商家代发"});
+  await dispatchRow.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("核准代发");await admin.getByRole("button",{name:"审核通过",exact:true}).click();await dispatchRow.getByRole("button",{name:"去发货"}).click();await admin.locator("#skuOpCarrier").fill("演示物流");await admin.locator("#skuOpTracking").fill("DISPATCH-NEW-001");await admin.getByRole("button",{name:"确认发货",exact:true}).click();
+  await expect(overview.locator("td").nth(3)).toHaveText("5");await expect(overview.locator("td").nth(4)).toHaveText("0");
+  await detail.getByRole("button",{name:"申请停售",exact:true}).click();const stop=detail.locator("#supplier-stop-form");
+  await stop.getByLabel("停售 SKU "+skuId,{exact:true}).check();await stop.getByRole("button",{name:"售完即止",exact:true}).click();await stop.getByLabel("申请原因").fill("演示售完即止");await stop.getByRole("button",{name:"提交停售申请"}).click();await expect(stop).not.toBeVisible();
+  const stopRow=admin.getByRole("row").filter({hasText:skuId}).filter({hasText:"停售·售完即止"});
+  await stopRow.getByRole("button",{name:"去审核"}).click();await admin.locator("#skuOpNote").fill("同意停售");await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await detail.getByRole("button",{name:"商品概况",exact:true}).click();await expect(overview).toContainText("售完即止");await expect(overview.locator("td").nth(5)).toHaveText("5");
+  await detail.getByRole("button",{name:"申请补货",exact:true}).click();await expect(detail.getByLabel("补货数量 "+skuId,{exact:true})).toBeDisabled();
+  await detail.getByRole("button",{name:"关闭",exact:true}).click();await root.getByRole("button",{name:"结算管理",exact:true}).click();await root.getByRole("button",{name:"结算明细",exact:true}).click();
+  await expect(root.getByRole("row").filter({hasText:"NEW-INBOUND-EXT-001"})).toContainText("¥-4.50");
  }finally{await admin.close()}
 });
