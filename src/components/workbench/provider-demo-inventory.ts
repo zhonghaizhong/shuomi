@@ -62,17 +62,31 @@ export async function requestWarehouseReturn(org:string,member:string,productId:
  const [row]=await requestWarehouseReturns(org,member,productId,[{skuId,quantity}],reason,destination,recipient,phone);return row;
 }
 
-export async function requestSkuOperation(org:string,member:string,productId:string,skuId:string,kind:SkuOperation["kind"],quantity:number,reason:string,address?:Address,externalOrder?:string){
+/** Continue an approved stop-return when previously reserved or incoming stock
+ * becomes available. Keep the original stop and outbound records immutable. */
+export async function requestRemainingStopReturn(org:string,member:string,productId:string,skuId:string,stopId:string){
+ if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!warehouseReturnSku.test(skuId)||!navigator.locks?.request)throw Error("无权申请剩余库存退仓");
+ return navigator.locks.request(demoInventoryLock,()=>{
+  const stop=activeSkuStop(org,member,productId,skuId);
+  if(!stop||stop.id!==stopId||stop.kind!=="stop_return"||!["已发货","已通过"].includes(stop.status)||!validAddress(stop.address))throw Error("原停售退仓尚未完成或地址待核实");
+  const rows=readWarehouseReturnsStrict(),p=apparelInventory(org,member,productId,skuId);
+  if(!p?.valid||p.available<=0||p.available>100000)throw Error("当前无可退库存或库存待核实");
+  if(rows.some(r=>r.skuId===skuId&&["待审核","待仓库退货"].includes(r.status)))throw Error("已有待处理退仓申请");
+  const row:WarehouseReturn={id:"WH-RETURN-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId,quantity:p.available,reason:"停售剩余库存退仓 · "+stop.id,destination:stop.address.address,recipient:stop.address.recipient,phone:stop.address.phone,createdAt:new Date().toISOString(),status:"待审核"};
+  localStorage.setItem(warehouseReturnKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
+ });
+}
+export async function requestSkuOperation(org:string,member:string,productId:string,skuId:string,kind:SkuOperation["kind"],quantity:number,reason:string,address?:Address,externalOrder?:string,expectedRateVersion?:string){
+ if(kind==="dispatch"){if(!address||!externalOrder||!expectedRateVersion)throw Error("调货代发必须确认费用及收货信息");const [row]=await requestSkuDispatches(org,member,productId,[{skuId,quantity}],reason,address,externalOrder,expectedRateVersion);return row}
  if(org!=="SM-ENT-000001"||member!=="admin"||productId!=="SMYX-DEMO-001"||!/^SMYX-001-(BK|WH)-(M|L)$/.test(skuId)||!navigator.locks?.request||!["dispatch","stop_return","stop_sell"].includes(kind))throw Error("无权申请当前仓库操作");
  reason=reason.trim();externalOrder=externalOrder?.trim();
- if(!reason||reason.length>500||kind!=="stop_sell"&&!validAddress(address)||kind==="dispatch"&&(!externalOrder||externalOrder.length>100||!Number.isSafeInteger(quantity)||quantity<1))throw Error("请填写完整地址、数量、订单编号及申请说明");
+ if(!reason||reason.length>500||kind!=="stop_sell"&&!validAddress(address))throw Error("请填写完整地址、数量、订单编号及申请说明");
  return navigator.locks.request(demoInventoryLock,()=>{
   const rows=readSkuOperationsStrict(),p=apparelInventory(org,member,productId,skuId);
   if(!p?.valid)throw Error("库存待核实");
   const stop=activeSkuStop(org,member,productId,skuId);
-  if(kind!=="dispatch"&&stop)throw Error("该 SKU 已有停售申请");
-  if(kind==="dispatch"&&(stop?.kind==="stop_return"||rows.some(r=>r.kind==="dispatch"&&r.externalOrder===externalOrder&&r.skuId===skuId&&!["已取消","已驳回"].includes(r.status))))throw Error("停售退仓中或该外部订单已提交");
-  const qty=kind==="stop_sell"?0:kind==="stop_return"?p.available:quantity;
+  if(stop)throw Error("该 SKU 已有停售申请");
+  const qty=kind==="stop_sell"?0:p.available;
   if(qty>p.available||qty>100000)throw Error("可售库存不足");
   const row:SkuOperation={id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId,skuId,kind,quantity:qty,reason,address,externalOrder,status:"待审核",createdAt:new Date().toISOString()};
   localStorage.setItem(skuOperationKey,JSON.stringify([row,...rows]));window.dispatchEvent(new Event(inventoryChanged));return row;
@@ -86,11 +100,14 @@ export async function requestSkuDispatches(org:string,member:string,productId:st
  return navigator.locks.request(demoInventoryLock,()=>{
   const rate=readDispatchRate();if(!rate||rate.version!==expectedRateVersion)throw Error("代发收费标准未配置或已变化，请重新确认费用");
   const rows=readSkuOperationsStrict(),createdAt=new Date().toISOString();
+  const normalized={recipient:address.recipient.trim(),phone:address.phone.trim(),address:address.address.trim()};
+  const prior=rows.filter(r=>r.kind==="dispatch"&&r.externalOrder===externalOrder&&!["已取消","已驳回"].includes(r.status));
+  if(prior.some(r=>!r.address||r.address.recipient.trim()!==normalized.recipient||r.address.phone.trim()!==normalized.phone||r.address.address.trim()!==normalized.address))throw Error("同一外部订单的收货信息必须一致；请使用原收货信息或不同订单编号");
   const next:SkuOperation[]=lines.map(l=>{
    const p=apparelInventory(org,member,productId,l.skuId);
    if(!p?.valid||l.quantity>p.available)throw Error(l.skuId+"：可用库存不足或待核实");
    if(activeSkuStop(org,member,productId,l.skuId)?.kind==="stop_return"||rows.some(r=>r.kind==="dispatch"&&r.externalOrder===externalOrder&&r.skuId===l.skuId&&!["已取消","已驳回"].includes(r.status)))throw Error(l.skuId+"：停售退仓中或该外部订单已提交");
-   return {id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId:l.skuId,kind:"dispatch",quantity:l.quantity,reason,address,externalOrder,status:"待审核",createdAt,fee:quoteDispatchFee(rate,l.quantity)};
+   return {id:"SKU-OP-DEMO-"+crypto.randomUUID(),productId:"SMYX-DEMO-001",skuId:l.skuId,kind:"dispatch",quantity:l.quantity,reason,address:normalized,externalOrder,status:"待审核",createdAt,fee:quoteDispatchFee(rate,l.quantity)};
   });
   localStorage.setItem(skuOperationKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(inventoryChanged));return next;
  });
