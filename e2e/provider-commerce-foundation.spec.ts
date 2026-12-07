@@ -1830,3 +1830,21 @@ test("new approved self-warehouse SKU needs a confirmed count and shares stock w
  await root.getByRole("button",{name:"商品管理",exact:true}).click();await row.getByRole("button",{name:"管理",exact:true}).click();
  await expect(stock.locator("td").nth(1)).toHaveText("7");await expect(stock.locator("td").nth(2)).toHaveText("0");await expect(stock.locator("td").nth(3)).toHaveText("7");
 });
+
+test("refund carry-forward release requires complete verified offset and never just a generated bill",async()=>{
+ const b=await import("../src/lib/workbench/provider-settlement");
+ const at="2026-12-11T00:00:00Z",later="2026-12-12T00:00:00Z",next="2026-12-13T00:00:00Z";
+ const initial=order(),refunded=applyConfirmedRefund(initial,{id:"R-CARRY",customerCents:4800,supplierCents:4000,reason:"售后扣减"});
+ let book=b.closeSettlement(b.emptySettlementBook("P1","preferred","CNY"),[{order:initial,cases:[]}],{id:"B1",cutoff:at,now:at});
+ book=b.closeSettlement(book,[{order:refunded,cases:[]}],{id:"B2",cutoff:later,now:later});
+ const line=book.lines.find(l=>l.kind==="refund_adjustment")!;
+ expect(book.statements[1]).toMatchObject({payableCents:0,carryOutCents:4000});
+ expect(b.settlementAdjustmentCovered(book,line.id,[])).toBe(false);
+ const additional={...initial,id:"O-COVER"};
+ book=b.closeSettlement(book,[{order:refunded,cases:[]},{order:additional,cases:[]}],{id:"B3",cutoff:next,now:next});
+ expect(book.statements[2]).toMatchObject({carryInCents:4000,payableCents:16000,carryOutCents:0});
+ expect(b.settlementAdjustmentCovered(book,line.id,[])).toBe(false);
+ expect(b.settlementAdjustmentCovered(book,line.id,[{statementId:"B3",amountCents:15999}])).toBe(false);
+ expect(b.settlementAdjustmentCovered(book,line.id,[{statementId:"B3",amountCents:16000}])).toBe(true);
+ expect(b.settlementAdjustmentCovered({...book,statements:book.statements.map(s=>s.id==="B3"?{...s,carryInCents:0}:s)},line.id,[{statementId:"B3",amountCents:16000}])).toBe(false);
+});
