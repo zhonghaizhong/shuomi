@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {appendDispatchFees,appendRefundAdjustments,bookedFor,closeSettlement,emptySettlementBook,pendingSettlement,statementLineIds,statementPayable,reconcileUnpaidStatement,type SettlementBook,type SettlementSource} from "@/lib/workbench/provider-settlement";
+import {appendDispatchFees,appendRefundAdjustments,bookedFor,closeSettlement,emptySettlementBook,pendingSettlement,statementLineIds,statementPayable,reconcileUnpaidStatement,settlementAdjustmentCovered,type SettlementBook,type SettlementSource} from "@/lib/workbench/provider-settlement";
 import {orderAmounts,type ProviderKind} from "@/lib/workbench/provider-commerce";
 import {aftercareSettlementCandidate} from "@/lib/workbench/provider-aftercare";
 import {aftercareKey,aftercareChanged,readAftercare,readAftercareOrder,sameSource,type SourceRef} from "./provider-demo-aftercare";
@@ -97,7 +97,7 @@ function withdrawalBlock(book:SettlementBook,statement:SettlementBook["statement
   // covered settlement actually collected the refund adjustment. Never release
   // based merely on generating a new bill or carrying a negative balance.
   const adjustments=book.lines.filter(l=>l.orderId===line.orderId&&l.kind==="refund_adjustment"&&!statementLineIds(book,statement.id).includes(l.id)&&Date.parse(l.at)>=Date.parse(statement.at));
-  if(adjustments.some(l=>!book.statements.some(st=>st.id!==statement.id&&st.lineIds.includes(l.id)&&st.carryOutCents===0&&st.payableCents>0&&receipts.some(r=>r.statementId===st.id&&r.amountCents===st.payableCents))))return "账单生成后出现退款调整，待后续已到账账单足额抵扣或人工核对";
+  if(adjustments.some(l=>!settlementAdjustmentCovered(book,l.id,receipts)))return "账单生成后出现退款调整，待后续账单足额抵扣并核验到账或人工核对";
  }
  return "";
 }
