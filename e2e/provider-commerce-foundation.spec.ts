@@ -635,13 +635,13 @@ test("procurement submit and immediate payment are separate and keep the same pe
  await linkedSale.getByRole("button",{name:"查看采购",exact:true}).click();
  await expect(detail).toBeVisible();
  await expect(page.locator("[data-commerce-dialog-host]")).toHaveCount(1);
- await expect(page.getByRole("dialog",{name:"扫码支付"})).toHaveCount(0);
+ await expect(page.getByRole("dialog",{name:"确认支付"})).toHaveCount(0);
  const before=await read(id1);expect(before.purchaseStatus).toBe("待支付");expect(before.purchasePayment).toBeUndefined();
  await detail.getByRole("button",{name:"去支付",exact:true}).click();
  product=page.getByRole("dialog",{name:"优选商品详情"});
  await expect(product.getByRole("button",{name:"提交采购",exact:true})).toHaveCount(0);
  await product.getByRole("button",{name:"继续支付",exact:true}).click();
- let pay=page.getByRole("dialog",{name:"扫码支付"});
+ let pay=page.getByRole("dialog",{name:"确认支付"});
  await expect(pay).toBeVisible();
  await pay.getByRole("button",{name:"稍后支付",exact:true}).click();
  await expect(detail).toContainText("待支付");
@@ -664,9 +664,19 @@ test("procurement submit and immediate payment are separate and keep the same pe
  await product.getByRole("button",{name:"立即支付",exact:true}).click();
  await expect(pay).toBeVisible();
  const second=await read(id2);expect(second.purchaseStatus).toBe("待支付");
- await pay.getByRole("button",{name:"模拟支付成功",exact:true}).click();
+ const walletKey="shuomi-showcase-plans-direct-purchases-v1";
+ const walletBefore=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),walletKey);
+ await pay.getByRole("button",{name:"钱包余额"}).click();
+ await expect(pay).toContainText("企业钱包可用余额");
+ await pay.getByRole("button",{name:"确认钱包支付",exact:true}).click();
  await expect(detail).toContainText("待发货");
- expect((await read(id2)).purchaseId).toBe(second.purchaseId);
+ const paid=await read(id2);expect(paid.purchaseId).toBe(second.purchaseId);expect(paid.purchasePayment.method).toBe("钱包余额");
+ const walletAfter=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),walletKey);
+ expect(walletAfter).toHaveLength(walletBefore.length+1);
+ expect(walletAfter[0]).toMatchObject({type:"商品采购",amountCny:paid.purchasePayment.amountCny,procurementSource:{purchaseId:paid.purchaseId,orderId:id2}});
+ await page.reload();
+ expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),walletKey)).toEqual(walletAfter);
+ expect((await read(id2)).purchasePayment.method).toBe("钱包余额");
 });
 
 test("delivery refund eligibility is separate from retained paid fees and blocks shipped delivery refunds",async()=>{
