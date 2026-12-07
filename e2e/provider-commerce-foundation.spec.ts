@@ -1760,3 +1760,29 @@ test("approved stop-return can reserve stock released by a later rejected dispat
   await d.getByRole("button",{name:"关闭",exact:true}).click();await expect(product).toContainText("部分 SKU 停售或停止补货");
  }finally{await admin.close()}
 });
+
+test("unpaid bill reconciliation consumes each confirmed refund only once and preserves original payable",async()=>{
+ const b=await import("../src/lib/workbench/provider-settlement");
+ const at="2026-12-11T00:00:00Z",later="2026-12-12T00:00:00Z";
+ const src={order:order(),cases:[]};
+ const original=b.closeSettlement(b.emptySettlementBook("P1","preferred","CNY"),[src],{id:"B1",cutoff:at,now:at});
+ expect(b.statementPayable(original,"B1")).toBe(20000);
+ const refunded=applyConfirmedRefund(src.order,{id:"R1",customerCents:4800,supplierCents:4000,reason:"退货2件"});
+ const updated=b.appendRefundAdjustments(original,[{order:refunded,cases:[]}],later);
+ const cmd={id:"OFFSET1",statementId:"B1",now:later,reason:"确认退款",paidIds:[],pendingIds:[]};
+ expect(()=>b.reconcileUnpaidStatement(updated,{...cmd,paidIds:["B1"]})).toThrow();
+ expect(()=>b.reconcileUnpaidStatement(updated,{...cmd,pendingIds:["B1"]})).toThrow();
+ const corrected=b.reconcileUnpaidStatement(updated,cmd);
+ expect(corrected.statements).toEqual(original.statements);
+ expect(b.statementPayable(corrected,"B1")).toBe(16000);
+ expect(corrected.offsets?.[0]).toMatchObject({amountCents:4000,statementId:"B1",lineIds:[updated.lines[1].id]});
+ expect(b.bookedFor(corrected,"O1")).toBe(16000);
+ expect(b.statementLineIds(corrected,"B1")).toHaveLength(2);
+ expect(()=>b.reconcileUnpaidStatement(corrected,{...cmd,id:"OFFSET2"})).toThrow();
+ expect(()=>b.closeSettlement(corrected,[{order:refunded,cases:[]}],{id:"B2",cutoff:later,now:later})).toThrow();
+ const nextOrder={...order(),id:"O2"};
+ const next=b.closeSettlement(corrected,[{order:refunded,cases:[]},{order:nextOrder,cases:[]}],{id:"B2",cutoff:later,now:later});
+ expect(next.statements[1]).toMatchObject({payableCents:20000,adjustmentCents:0,carryOutCents:0});
+ const alreadyAllocated=b.closeSettlement(updated,[{order:refunded,cases:[]}],{id:"B3",cutoff:later,now:later});
+ expect(()=>b.reconcileUnpaidStatement(alreadyAllocated,cmd)).toThrow();
+});
