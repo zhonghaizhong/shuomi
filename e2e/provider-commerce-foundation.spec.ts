@@ -1652,10 +1652,10 @@ test("supplier product, aftercare and settlement filters expose attributes witho
  await root.getByLabel("开始日期").fill("2099-01-01");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(cards.getByRole("button",{name:/待我处理/}).locator("strong")).toHaveText("0");
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
  await expect(root.getByLabel("搜索结算记录")).toBeVisible();await expect(root.getByLabel("当前资金汇总")).toBeVisible();await expect(root.getByLabel("履约仓库")).toBeVisible();
- await root.getByLabel("搜索结算记录").fill("NO-SUCH-RECORD-20261206");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(cards.getByRole("button",{name:/待结算/}).locator("strong")).toHaveText("¥0.00");
+ await root.getByLabel("搜索结算记录").fill("NO-SUCH-RECORD-20261206");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(cards.getByRole("button",{name:/待结算/}).locator("strong")).toHaveText("¥0.00");await expect(root.getByRole("button",{name:"导出结算明细",exact:true})).toBeDisabled();
  await root.getByRole("button",{name:"重置",exact:true}).click();await root.getByRole("button",{name:"结算账单",exact:true}).click();await expect(root.getByLabel("开始日期")).toBeVisible();await expect(root.getByLabel("履约仓库")).toHaveCount(0);await expect(root.getByLabel("结算类型")).toHaveCount(0);
  await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("结算类型")).toBeVisible();await root.getByLabel("结算类型").selectOption("dispatch_fee");for(const row of await table.locator("tbody tr").all())await expect(row).toContainText("调货代发费用");
- await root.getByLabel("开始日期").fill("2099-01-01");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(root.getByLabel("当前资金汇总")).toContainText("¥0.00");
+ await root.getByLabel("开始日期").fill("2099-01-01");await expect(table.locator("tbody tr")).toHaveCount(0);await expect(root.getByLabel("当前资金汇总")).toContainText("¥0.00");await expect(root.getByRole("button",{name:"导出结算明细",exact:true})).toBeDisabled();
  await root.getByRole("button",{name:"应收及结算进度",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveCount(0);await root.getByRole("button",{name:"结算明细",exact:true}).click();await expect(root.getByLabel("开始日期")).toHaveValue("");await expect(root.getByLabel("结算类型")).toHaveValue("");
 });
 
