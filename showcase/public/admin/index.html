@@ -296,7 +296,7 @@ const ecologyExpansionKey="shuomi:demo-ecology-expansion-v1:SM-ENT-000001:admin"
 const ecologyExpansionLock="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin:write";
 function ecologyBase(){
  const key="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin",p=JSON.parse(localStorage.getItem(key)||localStorage.getItem("shuomi:eco-demo-provider-v1")||"null");
- if(!p||p.status!=="已入驻"||!p.subjectVerified||!p.agreementAt||!p.offer||!p.bridgeReviewId)return null;
+ if(!p||p.status!=="已入驻"||!p.subjectVerified||!p.agreementAt||!p.bridgeReviewId)return null;
  const review=JSON.parse(localStorage.getItem("shuomi:admin-review-demo-v1:providerReview:"+encodeURIComponent(p.bridgeReviewId))||"null");
  if(review?.organizationId!=="SM-ENT-000001"||review?.memberId!=="admin"||review.status!=="已通过")return null;
  return p;
