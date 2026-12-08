@@ -373,6 +373,15 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
    expect(saved.commerce.fulfillment).toBe("pending");
    expect(saved.commerce.acceptedAt).toBeUndefined();
    expect(saved.procurement.costClosures).toHaveLength(1);
+   await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+   await admin.getByRole("row").filter({hasText:"中国公司注册"}).getByRole("button",{name:"查看",exact:true}).click();
+   const quality=admin.locator('[aria-label="履约质量统计"]');
+   await expect(quality.locator("dd").nth(0)).toHaveText("1");
+   await expect(quality.locator("dd").nth(1)).toHaveText("0");
+   await expect(quality.locator("dd").nth(2)).toHaveText("1");
+   await expect(quality.locator("dd").nth(3)).toHaveText("1/1（100.0%）");
+   await expect(quality.locator("dd").nth(4)).toHaveText("暂无有效样本");
+   await admin.locator("#qualificationClose").click();
    await admin.goto("/shuomi/admin/#finance/settlement");
    await admin.getByRole("button",{name:"确认本期模拟结算"}).click();
    await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"{}").books?.ecology?.statements?.at(-1)?.payableCents,ledgerKey)).toBe(5000);
@@ -422,6 +431,15 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   expect(saved[0].procurement).toMatchObject({saleId:saved[0].id,supplierCents:35000,status:"已完成",assignee:{organizationId:"SM-ENT-000001",memberId:"admin",offerId:expect.stringMatching(/^ECO-QUAL-/)}});
   expect(saved[0].procurement.deliveries.map((d:{status:string})=>d.status)).toEqual(["已退回","已通过"]);
   expect(saved[0].commerce).toMatchObject({fulfillment:"completed",price:{supplierCents:35000,customerCents:50000,platformDifferenceCents:15000}});
+  await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+  await admin.getByRole("row").filter({hasText:"中国公司注册"}).getByRole("button",{name:"查看",exact:true}).click();
+  const quality=admin.locator('[aria-label="履约质量统计"]');
+  await expect(quality).toContainText("已承接订单");
+  await expect(quality.locator("dd").nth(0)).toHaveText("1");
+  await expect(quality.locator("dd").nth(1)).toHaveText("1");
+  await expect(quality.locator("dd").nth(3)).toHaveText("0/1（0.0%）");
+  await expect(quality.locator("dd").nth(4)).toHaveText("0/1（0.0%）");
+  await expect(quality.locator("dd").nth(6)).toContainText("不计算");
  }finally{await supplier.close();await admin.close()}
 });
 
