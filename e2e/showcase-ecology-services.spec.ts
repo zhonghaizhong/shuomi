@@ -278,13 +278,36 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
  await modal.getByRole("button",{name:"模拟审核通过",exact:true}).click();
  await modal.getByRole("checkbox",{name:/我已阅读并同意合作规则/}).check();
  await modal.getByRole("button",{name:"确认签署协议"}).click();
- await modal.getByRole("textbox",{name:/服务名称/}).fill("中国公司注册");
+ await modal.getByRole("textbox",{name:/服务名称/}).fill("历史注册咨询");
  await modal.getByRole("textbox",{name:/服务价格/}).fill("¥ 350 / 次");
  await modal.getByRole("textbox",{name:/交付周期/}).fill("3 天");
  await modal.getByRole("textbox",{name:/服务介绍/}).fill("演示注册资料办理");
  await modal.getByRole("button",{name:"提交服务审核"}).click();
  await modal.getByRole("button",{name:"模拟服务审核通过并上线"}).click();
  await modal.getByRole("button",{name:"关闭",exact:true}).click();
+ await page.goto(base+"/my-supply/ecology");
+ const qualificationWorkspace=page.locator("[data-my-supply]");
+ await qualificationWorkspace.getByRole("button",{name:"申请承接服务",exact:true}).click();
+ const application=qualificationWorkspace.getByRole("dialog",{name:"申请承接服务"});
+ await application.getByRole("checkbox",{name:/中国公司注册/}).check();
+ await application.getByLabel("服务能力及资质说明").fill("演示注册服务承接资格");
+ await application.getByRole("button",{name:"提交审核"}).click();
+ await qualificationWorkspace.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭"}).click();
+ const qualificationAdmin=await context.newPage();
+ try{
+  await qualificationAdmin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+  const review=qualificationAdmin.getByRole("row").filter({hasText:"中国公司注册"});
+  await review.getByRole("button",{name:"去审核"}).click();
+  await qualificationAdmin.locator("#qualificationNote").fill("资质通过");
+  await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
+  const qualification=qualificationWorkspace.getByRole("row").filter({hasText:"中国公司注册"});
+  await expect(qualification).toContainText("待确认结算价");
+  await qualification.getByRole("button",{name:"查看详情"}).click();
+  const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
+  await q.getByRole("button",{name:"确认结算价"}).click();
+  await expect(q).toContainText("可接单");
+  await q.getByRole("button",{name:"关闭"}).click();
+ }finally{await qualificationAdmin.close()}
  await page.goto(root+"/market");
  const card=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})});
  await card.getByRole("button",{name:"查看详情"}).click();
@@ -336,7 +359,7 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   await expect(purchase).toContainText("已完成");
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:SM-ENT-000001:admin")||"[]"));
   expect(saved).toHaveLength(1);
-  expect(saved[0].procurement).toMatchObject({saleId:saved[0].id,supplierCents:35000,status:"已完成",assignee:{organizationId:"SM-ENT-000001",memberId:"admin"}});
+  expect(saved[0].procurement).toMatchObject({saleId:saved[0].id,supplierCents:35000,status:"已完成",assignee:{organizationId:"SM-ENT-000001",memberId:"admin",offerId:expect.stringMatching(/^ECO-QUAL-/)}});
   expect(saved[0].commerce).toMatchObject({fulfillment:"completed",price:{supplierCents:35000,customerCents:50000,platformDifferenceCents:15000}});
  }finally{await supplier.close();await admin.close()}
 });
