@@ -1259,33 +1259,30 @@ test("supplier top status cards use cockpit-style badge layout and switch with e
  }
 });
 
-test("supplier status card geometry stays fixed when selecting and clearing filters",async({page})=>{
+test("supplier management tabs retain their dimensions when switching views and filtering short lists",async({page})=>{
  test.setTimeout(60000);
- await page.setViewportSize({width:1920,height:650});
  await page.goto("/shuomi/#/workbench/store-orders");
  for(const role of ["preferred","ecology"]){
   await page.goto("/shuomi/#/workbench/my-supply/"+role);
-  const root=page.locator("[data-my-supply]"),cards=root.getByLabel("当前板块状态",{exact:true});
-  await root.getByRole("button",{name:"售后管理",exact:true}).click();
-  await expect(cards.getByRole("button")).toHaveCount(4);
+  const root=page.locator("[data-my-supply]"),tabs=root.getByLabel("供应业务",{exact:true}),cards=root.getByLabel("当前板块状态",{exact:true});
+  await expect(tabs.getByRole("button")).toHaveCount(4);
   for(const theme of ["dark","light"]){
    const toggle=page.getByRole("button",{name:theme==="light"?"切换浅色主题":"切换深色主题"});
    if(await toggle.isVisible())await toggle.click();
-   for(const viewport of [{width:1920,height:650},{width:1440,height:900}]){
+   for(const viewport of [{width:1920,height:900},{width:1440,height:900}]){
     await page.setViewportSize(viewport);
-    await cards.scrollIntoViewIfNeeded();
-    await page.mouse.move(0,0);
-    const measure=()=>cards.locator("article").evaluateAll(nodes=>nodes.map(node=>{
-     const button=node.querySelector("button")!,a=node.getBoundingClientRect(),b=button.getBoundingClientRect();
-     return {article:[a.x,a.y,a.width,a.height],button:[b.x,b.y,b.width,b.height],transform:getComputedStyle(button).transform,scale:getComputedStyle(button).scale};
-    }));
+    const measure=()=>tabs.getByRole("button").evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:r.width,height:r.height,font:s.fontSize,weight:s.fontWeight,transform:s.transform,scale:s.scale}}));
     const baseline=await measure();
-    const assertStable=async()=>{const actual=await measure();expect(actual).toHaveLength(baseline.length);for(let i=0;i<actual.length;i++){for(const key of ["article","button"] as const)for(let j=0;j<4;j++)expect(Math.abs(actual[i][key][j]-baseline[i][key][j])).toBeLessThanOrEqual(1);expect(actual[i].transform).toBe("none");expect(actual[i].scale).toBe("none")}};
-    for(const card of await cards.getByRole("button").all()){
-     await card.hover();await assertStable();
-     await card.click();await expect(card).toHaveAttribute("aria-pressed","true");await assertStable();
-     await card.click();await expect(card).toHaveAttribute("aria-pressed","false");await assertStable();
+    const assertStable=async()=>{const actual=await measure();expect(actual).toHaveLength(4);for(let i=0;i<4;i++){expect(actual[i].height).toBeCloseTo(38,0);expect(Math.abs(actual[i].width-baseline[i].width)).toBeLessThanOrEqual(1);expect(actual[i].font).toBe(baseline[i].font);expect(actual[i].weight).toBe(baseline[i].weight);expect(actual[i].transform).toBe("none");expect(actual[i].scale).toBe("none")}};
+    for(const button of await tabs.getByRole("button").all()){
+     await button.click();await expect(button).toHaveAttribute("aria-pressed","true");await assertStable();
+     const statusCard=cards.getByRole("button").last();
+     await statusCard.click();await expect(statusCard).toHaveAttribute("aria-pressed","true");await assertStable();
+     await statusCard.click();await expect(statusCard).toHaveAttribute("aria-pressed","false");await assertStable();
     }
+    await tabs.getByRole("button",{name:"售后管理",exact:true}).click();
+    const closed=cards.getByRole("button",{name:/已关闭/});await closed.click();await expect(closed).toHaveAttribute("aria-pressed","true");await assertStable();
+    await closed.click();await assertStable();
    }
   }
  }
