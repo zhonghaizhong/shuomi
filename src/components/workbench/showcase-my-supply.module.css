@@ -79,5 +79,5 @@
    into its intrinsic rows. This also preserves the existing settlement tabs. */
 :global([data-my-supply]) .supplyPanel{align-content:start;grid-auto-rows:max-content;min-width:0}
 :global([data-my-supply]) .supplyPanel>.tabs{align-items:center;align-content:flex-start;align-self:start;min-width:0}
-:global([data-my-supply]) .supplyPanel>.tabs>button{box-sizing:border-box;flex:0 0 auto;height:38px;min-height:38px;max-height:38px;padding:0 14px;line-height:20px;font-size:14px;font-weight:550;transform:none;scale:none;translate:none}
+:global([data-my-supply]) .supplyPanel>.tabs>button{box-sizing:border-box;flex:0 0 auto;height:38px;min-height:38px;max-height:38px;padding:0 14px;line-height:20px;font-size:14px;font-weight:550;transform:none;scale:none;translate:none;transition:background-color .15s,border-color .15s,color .15s}
 :global([data-my-supply]) .supplyPanel>.tabs>button:is(:hover,:active,[aria-pressed=true]){transform:none;scale:none;translate:none}
