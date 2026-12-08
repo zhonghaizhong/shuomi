@@ -206,7 +206,8 @@ export async function confirmEcologyQualification(org:string,member:string,id:st
  });
 }
 function matchingCatalogQualification(org:string,member:string,serviceId:string,cents:number){
- const rows=readEcologyQualifications(org,member).filter(r=>r.serviceId===serviceId);
+ const provider=readApprovedEcologyProvider(org,member);if(!provider||!expansionScoped(org,member))return undefined;
+ let rows:EcologyQualification[];try{rows=qualificationRows().filter(r=>r.providerId===provider.id&&r.serviceId===serviceId)}catch{return undefined}
  if(rows.length)return rows.find(r=>r.status==="可接单"&&r.supplierCents===cents&&!!r.confirmedAt);
  // Retain exact previously-approved catalog offers as migrated cooperation; new
  // qualification applications supersede them, including paused/rejected records.
