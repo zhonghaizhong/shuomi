@@ -54,13 +54,11 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")||"null")?.status)).not.toBe("已入驻");
  await dialog.getByRole("checkbox",{name:/我已阅读并同意合作规则/}).check();
  await dialog.getByRole("button",{name:"确认签署协议"}).click();
- await dialog.getByRole("textbox",{name:/服务名称/}).fill("供应验收海外仓");
- await dialog.getByRole("textbox",{name:/服务价格/}).fill("¥ 980 / 次");
- await dialog.getByRole("textbox",{name:/交付周期/}).fill("3 天");
- await dialog.getByRole("textbox",{name:/服务介绍/}).fill("验收服务范围");
- await dialog.getByRole("button",{name:"提交服务审核"}).click();
- await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")||"null")?.status)).not.toBe("已入驻");
- await dialog.getByRole("button",{name:"模拟服务审核通过并上线"}).click();
+ await expect(dialog.getByRole("textbox",{name:/服务名称/})).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")||"null")?.status)).toBe("已入驻");
+ // Explicit historical fixture for the legacy priced-order regression only.
+ // The current onboarding UI must never require or create this offer.
+ await page.evaluate(()=>{const key="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin",join=JSON.parse(localStorage.getItem(key)!);if(join.offer)throw Error("unexpected supplier-created offer");localStorage.setItem(key,JSON.stringify({...join,offerRevision:"legacy-fixture",offer:{name:"供应验收海外仓",price:"¥ 980 / 次",duration:"3 天",description:"验收服务范围"}}));window.dispatchEvent(new Event("shuomi:ecology-catalog-changed"))});
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await nav.getByRole("link",{name:"我的供应",exact:true}).click();
@@ -133,14 +131,14 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   await expect(dialog.getByRole("button",{name:"模拟推进至下一阶段"})).toHaveCount(0);
   const row=workspace.getByRole("row").filter({hasText:orderId});
   await expect(row).toContainText("¥980.00");
-  await expect(row).toContainText("待确认");
+  await expect(row).toContainText("待接单");
   await row.getByRole("button",{name:"去处理"}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"确认需求（演示）"}).click();
   await expect(row).toContainText("服务中");
   await expect(dialog).toContainText("服务中");
   await row.getByRole("button",{name:"去处理"}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"提交交付（演示）"}).click();
-  await expect(row).toContainText("待验收");
+  await expect(row).toContainText("待客户验收");
   await dialog.getByRole("button",{name:"确认验收（演示）"}).click();
   await expect(row).toContainText("已完成");
   await expect(dialog).toContainText("已完成");
