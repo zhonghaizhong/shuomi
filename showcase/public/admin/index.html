@@ -383,10 +383,10 @@ function ecologyQualificationPerformance(q){
  const cases=readAdminAftercare(),valid=[],excluded=[];
  const stamp=t=>typeof t==="string"&&Number.isFinite(Date.parse(t))?Date.parse(t):NaN;
  for(const r of rows){
-  const p=r.procurement,n=safePlatformEcoNet(r),claim=stamp(p.claimedAt);
-  if(!n||p.serviceId!==q.serviceId||p.assignee.organizationId!=="SM-ENT-000001"||p.assignee.memberId!=="admin"||!Number.isFinite(claim)||claim<stamp(p.createdAt)){excluded.push(r.id);continue}
+  const p=r.procurement,n=safePlatformEcoNet(r),claim=stamp(p.claimedAt),created=stamp(p.createdAt);
+  if(!n||p.serviceId!==q.serviceId||p.assignee.organizationId!=="SM-ENT-000001"||p.assignee.memberId!=="admin"||!Number.isFinite(claim)||!Number.isFinite(created)||claim<created){excluded.push(r.id);continue}
   const first=p.deliveries?.[0],submitted=stamp(first?.at),accepted=stamp(r.commerce.acceptedAt);
-  valid.push({id:r.id,claim,submitted,accepted:Number.isFinite(accepted)&&accepted>=claim&&p.status==="已完成"&&r.commerce.fulfillment==="completed",firstReviewed:!!first&&["已通过","已退回"].includes(first.status)&&Number.isFinite(stamp(first.reviewedAt)),firstPassed:first?.status==="已通过",closed:n.netSale===0,aftercare:cases.some(c=>c.source.kind==="ecology"&&c.source.id===r.id&&c.orderId===r.id)});
+  valid.push({id:r.id,claim,submitted,accepted:Number.isFinite(accepted)&&accepted>=claim&&p.status==="已完成"&&r.commerce.fulfillment==="completed",firstReviewed:!!first&&["已通过","已退回"].includes(first.status)&&Number.isFinite(submitted)&&submitted>=claim&&Number.isFinite(stamp(first.reviewedAt))&&stamp(first.reviewedAt)>=submitted,firstPassed:first?.status==="已通过",closed:n.netSale===0,aftercare:cases.some(c=>c.source.kind==="ecology"&&c.source.id===r.id&&c.orderId===r.id)});
  }
  const reviewed=valid.filter(v=>v.firstReviewed),submitted=valid.filter(v=>Number.isFinite(v.submitted)&&v.submitted>=v.claim);
  const ratio=(num,den)=>den?num+"/"+den+"（"+(num/den*100).toFixed(1)+"%）":"暂无有效样本";
