@@ -340,6 +340,9 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   await row.getByRole("button",{name:"去处理"}).click();
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待硕米审核");
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待硕米审核/}).click();
+  await expect(row).toHaveCount(1);
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待硕米审核/}).click();
   await expect(modal.getByRole("button",{name:"确认验收（演示）"})).toHaveCount(0);
   await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
   const purchase=admin.locator("#tablearea tbody tr");
@@ -353,7 +356,10 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   await expect(purchase).toContainText("待硕米审核");
   await purchase.getByRole("button",{name:"审核交付"}).click();
   await admin.getByRole("button",{name:"审核通过并交付"}).click();
-  await expect(row).toContainText("待用户验收");
+  await expect(row).toContainText("待客户验收");
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待客户验收/}).click();
+  await expect(row).toHaveCount(1);
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待客户验收/}).click();
   await modal.getByRole("button",{name:"确认验收（演示）"}).click();
   await expect(row).toContainText("已完成");
   await expect(purchase).toContainText("已完成");
