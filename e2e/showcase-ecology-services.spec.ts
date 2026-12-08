@@ -278,12 +278,9 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
  await modal.getByRole("button",{name:"模拟审核通过",exact:true}).click();
  await modal.getByRole("checkbox",{name:/我已阅读并同意合作规则/}).check();
  await modal.getByRole("button",{name:"确认签署协议"}).click();
- await modal.getByRole("textbox",{name:/服务名称/}).fill("历史注册咨询");
- await modal.getByRole("textbox",{name:/服务价格/}).fill("¥ 350 / 次");
- await modal.getByRole("textbox",{name:/交付周期/}).fill("3 天");
- await modal.getByRole("textbox",{name:/服务介绍/}).fill("演示注册资料办理");
- await modal.getByRole("button",{name:"提交服务审核"}).click();
- await modal.getByRole("button",{name:"模拟服务审核通过并上线"}).click();
+ await expect(modal.getByRole("textbox",{name:/服务价格/})).toHaveCount(0);
+ await expect(modal.getByRole("button",{name:"前往申请承接服务"})).toBeVisible();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")!).offer??null)).toBeNull();
  await modal.getByRole("button",{name:"关闭",exact:true}).click();
  await page.goto(base+"/my-supply/ecology");
  const qualificationWorkspace=page.locator("[data-my-supply]");
