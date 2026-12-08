@@ -4,7 +4,7 @@ import {makeDemoProviderQuote,readDemoProviderPrice,providerPricingChanged,provi
 import {quoteProviderOrder,type CommerceOrder} from "@/lib/workbench/provider-commerce";
 import {parseDemoCny} from "./provider-demo-pricing";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
-import {readAftercare,readAftercareOrder,caseOpen} from "./provider-demo-aftercare";
+import {readAftercare,readAftercareOrder,caseOpen,aftercareChanged,aftercareKey} from "./provider-demo-aftercare";
 import {orderAmounts} from "@/lib/workbench/provider-commerce";
 import {readDemoPurchases,reconcileDemoPurchases,commitDemoEcologyWalletPayment,useDemoPurchases} from "./showcase-purchases";
 
@@ -338,7 +338,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
   const [requestDraft,setRequestDraft]=useState<RequestDraft>({region:"",details:"",contactName:"",contactWay:""});
   const [joinDraft,setJoinDraft]=useState<JoinDraft>({company:"",contact:"",category:"企业服务",region:"",description:""});
   const [joinRecord,setJoinRecord]=useState<JoinRecord|null>(()=>readScopedJoin(organizationId,memberId));
-  useEffect(()=>{setJoinRecord(readScopedJoin(organizationId,memberId));const refresh=()=>{const rows=readScopedEcoOrders(organizationId,memberId);setExtraRecords(rows);setDialog(d=>d?.kind==="record"&&rows.some(r=>r.id===d.record.id)?{kind:"record",record:rows.find(r=>r.id===d.record.id)!}:d)};const onStorage=(e:StorageEvent)=>{if(e.key===requestKey||e.key===null)refresh()};refresh();window.addEventListener(ecologyRequestChanged,refresh);window.addEventListener("storage",onStorage);return()=>{window.removeEventListener(ecologyRequestChanged,refresh);window.removeEventListener("storage",onStorage)}},[organizationId,memberId,requestKey]);
+  useEffect(()=>{setJoinRecord(readScopedJoin(organizationId,memberId));const refresh=()=>{const rows=readScopedEcoOrders(organizationId,memberId);setExtraRecords(rows);setDialog(d=>d?.kind==="record"&&rows.some(r=>r.id===d.record.id)?{kind:"record",record:rows.find(r=>r.id===d.record.id)!}:d)};const onStorage=(e:StorageEvent)=>{if(e.key===requestKey||e.key===aftercareKey||e.key===null)refresh()};refresh();window.addEventListener(ecologyRequestChanged,refresh);window.addEventListener(aftercareChanged,refresh);window.addEventListener("storage",onStorage);return()=>{window.removeEventListener(ecologyRequestChanged,refresh);window.removeEventListener(aftercareChanged,refresh);window.removeEventListener("storage",onStorage)}},[organizationId,memberId,requestKey]);
   const onboardingReview=useDemoReview("providerReview",organizationId,memberId,joinRecord?.bridgeReviewId);
   const [joinError,setJoinError]=useState("");
   useEffect(()=>{
@@ -550,7 +550,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         const current=dialog.record.status==="待支付"?0:dialog.record.status==="待确认"?1:dialog.record.status==="服务中"?2:dialog.record.status==="待验收"?3:4;
         return <div key={step} data-complete={i<current} data-active={i===Math.min(current-1,3)}><b>{i+1}</b><span><strong>{step}</strong><small>{i<current?"示例阶段":"待开始"}</small></span></div>;
       })}</div>
-      <h3>当前事项</h3><p>{dialog.record.next}</p>{dialog.record.procurement?.workflowVersion===1&&<div className={styles.requestIntro}><strong>办理资料状态</strong><p>{dialog.record.procurement.materials?"硕米已核验演示办理资料":"等待硕米核验演示办理资料"}</p>{["待验收","已完成"].includes(dialog.record.status)&&dialog.record.procurement.deliveries?.at(-1)?.status==="已通过"&&<><strong>硕米已审核交付的成果（演示）</strong><p>{dialog.record.procurement.deliveries.at(-1)?.summary}</p></>}</div>}
+      <h3>当前事项</h3><p>{dialog.record.next}</p>{dialog.record.procurement&&ecologyProcurementHold(organizationId,memberId,dialog.record.id,!!dialog.record.procurement.assignee)&&<p role="status">{ecologyProcurementHold(organizationId,memberId,dialog.record.id,!!dialog.record.procurement.assignee)}</p>}{dialog.record.procurement?.workflowVersion===1&&<div className={styles.requestIntro}><strong>办理资料状态</strong><p>{dialog.record.procurement.materials?"硕米已核验演示办理资料":"等待硕米核验演示办理资料"}</p>{["待验收","已完成"].includes(dialog.record.status)&&dialog.record.procurement.deliveries?.at(-1)?.status==="已通过"&&<><strong>硕米已审核交付的成果（演示）</strong><p>{dialog.record.procurement.deliveries.at(-1)?.summary}</p></>}</div>}
       {dialog.record.detail?<div className={styles.requestIntro}><strong>申请信息</strong><p>{dialog.record.region} · {dialog.record.detail}</p><small>{dialog.record.contact}</small></div>:null}
       {dialog.record.commerce&&<div className={styles.requestIntro}><strong>成交价：¥{(dialog.record.commerce.price.customerCents/100).toFixed(2)}</strong><p>{validDemoPayment(dialog.record)?"模拟支付成功 · "+dialog.record.commerce.payment?.id:"待模拟支付"}</p></div>}
       {commerceError&&<p role="alert">{commerceError}</p>}
