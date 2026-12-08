@@ -335,6 +335,12 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   await detail.getByRole("button",{name:"接单（演示）"}).click();
   await expect(row).toContainText("服务中");
   await row.getByRole("button",{name:"去处理"}).click();
+  await expect(detail.getByRole("button",{name:"提交交付（演示）"})).toBeDisabled();
+  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+  await admin.getByRole("button",{name:"核验办理资料"}).click();
+  await admin.locator("#ecoMaterialChecked").check();
+  await admin.getByRole("button",{name:"确认中转"}).click();
+  await detail.getByLabel("交付成果说明").fill("第一次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待硕米审核");
   await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待硕米审核/}).click();
@@ -346,13 +352,20 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   await expect(purchase).toHaveCount(1);
   await expect(purchase).toContainText("¥150.00");
   await purchase.getByRole("button",{name:"审核交付"}).click();
+  await expect(admin.getByRole("dialog")).toContainText("第一次演示成果");
+  await admin.locator("#ecoDeliveryNote").fill("补充演示成果说明");
   await admin.getByRole("button",{name:"退回重做"}).click();
   await expect(row).toContainText("服务中");
   await row.getByRole("button",{name:"去处理"}).click();
+  await expect(detail).toContainText("补充演示成果说明");
+  await detail.getByLabel("交付成果说明").fill("第二次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(purchase).toContainText("待硕米审核");
   await purchase.getByRole("button",{name:"审核交付"}).click();
+  await admin.locator("#ecoDeliveryNote").fill("演示审核通过");
   await admin.getByRole("button",{name:"审核通过并交付"}).click();
+  await expect(modal).toContainText("第二次演示成果");
+  await expect(modal).not.toContainText("第一次演示成果");
   await expect(row).toContainText("待客户验收");
   await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待客户验收/}).click();
   await expect(row).toHaveCount(1);
@@ -363,6 +376,7 @@ test("platform ecology purchase requires qualified supplier and Shuomi approval 
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:SM-ENT-000001:admin")||"[]"));
   expect(saved).toHaveLength(1);
   expect(saved[0].procurement).toMatchObject({saleId:saved[0].id,supplierCents:35000,status:"已完成",assignee:{organizationId:"SM-ENT-000001",memberId:"admin",offerId:expect.stringMatching(/^ECO-QUAL-/)}});
+  expect(saved[0].procurement.deliveries.map((d:{status:string})=>d.status)).toEqual(["已退回","已通过"]);
   expect(saved[0].commerce).toMatchObject({fulfillment:"completed",price:{supplierCents:35000,customerCents:50000,platformDifferenceCents:15000}});
  }finally{await supplier.close();await admin.close()}
 });
