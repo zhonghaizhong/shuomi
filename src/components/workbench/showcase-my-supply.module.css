@@ -74,10 +74,10 @@
 
 .withdrawalChoices{display:grid;gap:8px;border:0;margin:0;padding:0}.withdrawalChoices legend{font-weight:650;margin-bottom:8px}.withdrawalForm .withdrawalChoices label{display:flex;align-items:center;gap:10px;border:1px solid var(--payout-line,#555a73);border-radius:7px;padding:12px;cursor:pointer}.withdrawalChoices label:has(input:checked){border-color:#7367f0}.withdrawalChoices input[type=radio]{width:16px;height:16px;accent-color:#7367f0;flex:none}.withdrawalChoices label span{display:grid;gap:4px}.withdrawalChoices small{font-size:12px;opacity:.85}
 
-/* Status filtering changes data, not the dimensions of the status-card row. */
-:global([data-my-supply]) .metrics{min-width:0;grid-auto-rows:1fr;align-items:stretch}
-:global([data-my-supply]) .metrics>article{box-sizing:border-box;align-self:stretch;transform:none;scale:none;translate:none;transition:border-color .15s,background-color .15s}
-:global([data-my-supply]) .metrics>article .metric{box-sizing:border-box;min-width:0;width:100%;border:0;background:transparent;box-shadow:none;transform:none;scale:none;translate:none;white-space:normal;transition:none}
-:global([data-my-supply]) .metrics>article .metric:is(:hover,:active,[aria-pressed=true]){border:0;background:transparent;box-shadow:none;transform:none;scale:none;translate:none}
-:global([data-my-supply]) .metrics>article .metric:focus-visible{outline:2px solid #7367f0;outline-offset:-3px}
-:global([data-my-supply]) .metrics>article:has(.metric[aria-pressed=true]){border-color:var(--metric-accent)}
+/* Keep management tabs at their normal 38px height even with a short filtered list.
+   The shared records panel has a minimum height; distribute no spare grid height
+   into its intrinsic rows. This also preserves the existing settlement tabs. */
+:global([data-my-supply]) .supplyPanel{align-content:start;grid-auto-rows:max-content;min-width:0}
+:global([data-my-supply]) .supplyPanel>.tabs{align-items:center;align-content:flex-start;align-self:start;min-width:0}
+:global([data-my-supply]) .supplyPanel>.tabs>button{box-sizing:border-box;flex:0 0 auto;height:38px;min-height:38px;max-height:38px;padding:0 14px;line-height:20px;font-size:14px;font-weight:550;transform:none;scale:none;translate:none}
+:global([data-my-supply]) .supplyPanel>.tabs>button:is(:hover,:active,[aria-pressed=true]){transform:none;scale:none;translate:none}
