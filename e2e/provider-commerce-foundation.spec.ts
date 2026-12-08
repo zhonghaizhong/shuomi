@@ -1273,7 +1273,7 @@ test("supplier management tabs retain their dimensions when switching views and 
     await page.setViewportSize(viewport);
     const measure=()=>tabs.getByRole("button").evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:r.width,height:r.height,font:s.fontSize,weight:s.fontWeight,transform:s.transform,scale:s.scale}}));
     const baseline=await measure();
-    const assertStable=async()=>{const actual=await measure();expect(actual).toHaveLength(4);for(let i=0;i<4;i++){expect(actual[i].height).toBeCloseTo(38,0);expect(Math.abs(actual[i].width-baseline[i].width)).toBeLessThanOrEqual(1);expect(actual[i].font).toBe(baseline[i].font);expect(actual[i].weight).toBe(baseline[i].weight);expect(actual[i].transform).toBe("none");expect(actual[i].scale).toBe("none")}};
+    const assertStable=async()=>{const actual=await measure();expect(actual).toHaveLength(4);for(let i=0;i<4;i++){expect(actual[i].height).toBeCloseTo(38,0);expect(Math.abs(actual[i].width-baseline[i].width)).toBeLessThanOrEqual(1);expect(actual[i].font).toBe(baseline[i].font);expect(actual[i].weight).toBe(baseline[i].weight);expect(["none","matrix(1, 0, 0, 1, 0, 0)"]).toContain(actual[i].transform);expect(["none","1"]).toContain(actual[i].scale)}};
     for(const button of await tabs.getByRole("button").all()){
      await button.click();await expect(button).toHaveAttribute("aria-pressed","true");await assertStable();
      const statusCard=cards.getByRole("button").last();
