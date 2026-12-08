@@ -258,7 +258,7 @@ function dispatchAllowsClaim(r:ServiceRecord,org:string,member:string,qualificat
  if(history===undefined)return true; // legacy orders retain their original pool behavior
  if(!Array.isArray(history)||!history.length)return false;
  const d=history.at(-1);
- if(!d||typeof d.id!=="string"||!d.note?.trim()||!Number.isFinite(Date.parse(d.at)))return false;
+ if(!d||typeof d.id!=="string"||typeof d.note!=="string"||!d.note.trim()||d.note.length>500||typeof d.at!=="string"||!Number.isFinite(Date.parse(d.at)))return false;
  const order=readAftercareOrder({organizationId:org,memberId:member},{kind:"ecology",id:r.id});
  if(!order||d.fingerprint!==ecologyRefundFingerprint(order))return false;
  if(d.mode==="pool")return !d.target;
