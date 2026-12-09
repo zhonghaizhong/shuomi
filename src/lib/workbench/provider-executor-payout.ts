@@ -15,11 +15,12 @@ const date=(s:string)=>Number.isFinite(Date.parse(s))&&/(?:Z|[+-]\d{2}:\d{2})$/.
 function accountValid(a:DemoExecutorAccount){return !!a&&nonempty(a.recipientId)&&nonempty(a.id)&&typeof a.label==="string"&&/^[\u4e00-\u9fa5A-Za-z0-9 *·_-]{3,60}$/.test(a.label)&&a.label.includes("*")&&!/\d{5,}/.test(a.label)&&date(a.at)}
 export const emptyExecutorPayout=():ExecutorPayoutState=>({accounts:[],withdrawals:[]});
 export function validateExecutorPayout(p:ExecutorPayoutState,books:readonly ExecutorBook[]){
- if(!p||!Array.isArray(p.accounts)||!Array.isArray(p.withdrawals)||new Set(p.accounts.map(a=>a.recipientId)).size!==p.accounts.length||new Set(p.accounts.map(a=>a.id)).size!==p.accounts.length||new Set(p.withdrawals.map(w=>w.id)).size!==p.withdrawals.length)throw Error("履约提现账本异常");
+ if(!p||!Array.isArray(p.accounts)||!Array.isArray(p.withdrawals)||new Set(p.accounts.map((a:DemoExecutorAccount)=>a.recipientId)).size!==p.accounts.length||new Set(p.accounts.map((a:DemoExecutorAccount)=>a.id)).size!==p.accounts.length||new Set(p.withdrawals.map((w:DemoExecutorWithdrawal)=>w.id)).size!==p.withdrawals.length)throw Error("履约提现账本异常");
  books.forEach(validateExecutorBook);
  for(const a of p.accounts as readonly DemoExecutorAccount[]){if(!accountValid(a)||!books.some(b=>b.recipientId===a.recipientId))throw Error("履约收款账户异常")}
  const active=new Set<string>();
  for(const w of p.withdrawals as readonly DemoExecutorWithdrawal[]){
+  if(!w)throw Error("履约提现凭证异常");
   const s=books.find(b=>b.recipientId===w.recipientId)?.statements.find(s=>s.id===w.statementId),key=JSON.stringify([w.recipientId,w.statementId]);
   if(!w||!nonempty(w.id)||!s||s.payableCents<=0||w.amountCents!==s.payableCents||!accountValid(w.account)||w.account.recipientId!==w.recipientId||!date(w.at)||Date.parse(w.at)<Date.parse(s.at)||Date.parse(w.account.at)>Date.parse(w.at)||!["pending","paid","rejected"].includes(w.status)||w.status==="pending"&&(w.resolvedAt!==undefined||w.reference!==undefined)||w.status!=="pending"&&(!w.resolvedAt||!date(w.resolvedAt)||Date.parse(w.resolvedAt)<Date.parse(w.at))||w.status==="paid"&&w.reference!=="EX-PAYOUT-DEMO-"+w.id||w.status==="rejected"&&(!nonempty(w.reason!)||w.reference!==undefined))throw Error("履约提现凭证异常");
   if(w.status!=="rejected"){if(active.has(key))throw Error("重复履约提现");active.add(key)}
