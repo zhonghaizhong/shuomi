@@ -180,6 +180,36 @@ test("subaccounts inherit roles; warehouse assignment is maintained from warehou
  await expect(account).toContainText("验收仓库人员更新");
  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!).warehouseAssignments,key)).toEqual(saved.warehouseAssignments);
 });
+test("demo staff generation preserves existing configuration and is idempotent",async({page})=>{
+ const key="shuomi:admin-subaccount-config-demo-v1";
+ await page.goto("/shuomi/admin/#system/admins");
+ await page.locator("#subAdd").click();
+ await page.locator("#subName").fill("保留原有人员");
+ await page.locator("#subLogin").fill("existing-user");
+ await page.locator("#subRole").selectOption("warehouse");
+ await page.locator("#subSave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),key);
+ for(let i=0;i<2;i++){
+  await page.locator("#subSeed").click();
+  await page.locator("#seedSubConfirm").click();
+  await expect(page.locator("#dialog")).not.toBeVisible();
+ }
+ const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),key);
+ expect(after.roles).toEqual(before.roles);
+ expect(after.accounts).toHaveLength(8);
+ expect(after.accounts[0]).toEqual(before.accounts[0]);
+ expect(after.warehouseAssignments).toHaveLength(4);
+ expect(after.accounts.find((a:{id:string})=>a.id==="demo-staff-v1:disabled").enabled).toBe(false);
+ expect(after.warehouseAssignments.some((a:{accountId:string})=>a.accountId==="demo-staff-v1:unassigned")).toBe(false);
+ await page.goto("/shuomi/admin/#supply/warehouseRegistry");
+ const warehouse=page.getByRole("row").filter({hasText:"DEMO-SHUOMI-WH-YIWU"});
+ await expect(warehouse).toContainText("演示·义乌操作员");
+ await expect(warehouse).not.toContainText("演示·自有仓操作员");
+ await warehouse.getByRole("button",{name:"分配人员",exact:true}).click();
+ await expect(page.locator("#dialog").getByRole("checkbox",{name:"演示·义乌操作员",exact:true})).toBeChecked();
+ await expect(page.locator("#dialog").getByRole("checkbox",{name:"演示·自有仓操作员",exact:true})).not.toBeChecked();
+});
 test("legacy account override migrates without privilege expansion or losing warehouse assignment",async({page})=>{
  const key="shuomi:admin-subaccount-config-demo-v1";
  await page.addInitScript(k=>{if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({roles:[{id:"warehouse",name:"仓库操作员",permissions:["warehouse.orders.read","warehouse.ship","warehouse.tracking"]}],accounts:[{id:"old",name:"旧账号",login:"old-user",role:"warehouse",enabled:true,permissions:["warehouse.orders.read"],warehouses:["DEMO-SHUOMI-WH-YIWU"]}]}))},key);
