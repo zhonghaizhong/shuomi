@@ -915,13 +915,23 @@ function warehousePreviewAllowed(scope,warehouseId,permission,executorId,executo
 }
 function warehousePreviewData(d,id){
  const scope=warehousePreviewScope(d,id),has=p=>scope.permissions.includes(p),warehouses=readWarehouseRegistry().filter(w=>scope.assignments.some(x=>x.warehouseId===w.id));
- const output={scope,warehouses:scope.permissions.some(p=>p.startsWith("warehouse."))?warehouses:[],tables:[]};
+ const output={scope,warehouses:scope.permissions.some(p=>p.startsWith("warehouse."))?warehouses:[],tables:[],dispatchRows:[]};
  const add=(title,columns,load)=>{try{output.tables.push({title,columns,rows:load()})}catch{output.tables.push({title,columns,rows:[],error:"原始记录待核实"})}};
  const allowed=(r,p)=>warehousePreviewAllowed(scope,r.warehouseId,p);
  if(has("warehouse.stock.read"))add("库存管理",["仓库","商品 / SKU","实物库存","占用","可用"],()=>{
   const original=(readWarehouseInventory()?.rows||[]).filter(r=>allowed(r,"warehouse.stock.read")).map(r=>[r.warehouseId,r.productName+" / "+r.skuId,r.position?.valid?r.position.onHand:"待核实",r.position?.valid?r.position.reserved:"待核实",r.position?.valid?r.position.available:"待核实"]);
-  const partner=readPartnerStockPositions(readPartnerInbound())||[];
-  return [...original,...partner.filter(r=>allowed(r,"warehouse.stock.read")).map(r=>[r.warehouseId,r.skuId,r.position.onHand,r.position.reserved,r.position.available])];
+  const receipts=readPartnerInbound(),partner=readPartnerStockPositions(receipts)||[];
+  // Partner stock is aggregated by supplier/SKU rather than by executor.
+  // Do not disclose an aggregate if its receipts or configured links span multiple executors.
+  const links=readSupplyAgreements().links;
+  const partnerAllowed=r=>{
+   if(!allowed(r,"warehouse.stock.read"))return false;
+   const a=scope.assignments.find(x=>x.warehouseId===r.warehouseId);
+   if(!a?.executorId)return true;
+   const matching=receipts.filter(x=>x.warehouseId===r.warehouseId&&x.supplierId===r.supplierId&&x.productId===r.productId&&x.skuId===r.skuId);
+   return matching.length>0&&matching.every(x=>x.executorId===a.executorId)&&!links.some(x=>x.warehouseId===r.warehouseId&&x.supplierId===r.supplierId&&x.executorId!==a.executorId);
+  };
+  return [...original,...partner.filter(partnerAllowed).map(r=>[r.warehouseId,r.skuId,r.position.onHand,r.position.reserved,r.position.available])];
  });
  if(has("warehouse.orders.read"))add("采购与履约订单",["仓库","采购单","SKU","数量","状态","物流"],()=>{
   const outbound=readPlatformOutbound().rows;
@@ -940,16 +950,72 @@ function warehousePreviewData(d,id){
   const permission=has("warehouse.inbound")?"warehouse.inbound":"warehouse.quality";
   return [...readReplenishment().filter(r=>warehousePreviewAllowed(scope,r.warehouse.id,permission)).map(r=>[r.warehouse.id,r.id,r.lines.map(l=>l.sku+" × "+l.quantity).join("、"),r.status]),...readPartnerInbound().filter(r=>warehousePreviewAllowed(scope,r.warehouseId,permission,r.executorId,true)).map(r=>[r.warehouseId,r.reference,r.skuId+" × "+r.quantity,r.status])];
  });
+ if(has("warehouse.orders.read")&&has("warehouse.ship")&&has("warehouse.tracking")){
+  try{output.dispatchRows=readPlatformOutbound().rows.filter(r=>scopeOutboundAllowed(scope,r)&&r.status==="待发货"&&!r.blocked)}catch{}
+ }
+ if(has("warehouse.returns"))add("订单退货验收",["仓库","售后单号","采购单","状态"],()=>{
+  const orders=readUnifiedPurchases()?.rows||[],outbound=readPlatformOutbound().rows;
+  return readAdminAftercare().filter(c=>{
+   if(c.source?.kind!=="preferred"||c.kind!=="return_refund"||!c.receiptWarehouse?.id)return false;
+   const w=c.receiptWarehouse.id;
+   if(!warehousePreviewAllowed(scope,w,"warehouse.returns"))return false;
+   const rows=orders.filter(o=>o.purchaseId===c.source.id&&o.storeId===c.source.storeId&&o.orderId===c.source.originalId&&o.warehouseId===w);
+   if(rows.length!==1)return false;
+   const a=scope.assignments.find(x=>x.warehouseId===w);
+   if(rows[0].warehouseKind==="partner"){
+    const match=outbound.filter(o=>o.purchaseId===c.source.id&&o.storeId===c.source.storeId&&o.orderId===c.source.originalId&&o.warehouseId===w);
+    return match.length===1&&!!a?.executorId&&match[0].executorId===a.executorId;
+   }
+   return !a?.executorId||a.executorId==="platform";
+  }).map(c=>[c.receiptWarehouse.id,c.id,c.source.id,aftercareStates[c.status]||"待核实"]);
+ });
  if(has("warehouse.returns"))add("库存退货",["仓库","退货单","SKU","数量","状态"],()=>readWarehouseReturnRows().filter(()=>warehousePreviewAllowed(scope,"DEMO-SHUOMI-WH-YIWU","warehouse.returns")).map(r=>["DEMO-SHUOMI-WH-YIWU",r.id,r.skuId,r.quantity,r.status]));
  if(has("warehouse.dispatch"))add("停售与调货代发",["仓库","业务单号","SKU","数量","状态"],()=>skuOpRows().filter(()=>warehousePreviewAllowed(scope,"DEMO-SHUOMI-WH-YIWU","warehouse.dispatch")).map(r=>["DEMO-SHUOMI-WH-YIWU",r.id,r.skuId,r.quantity,r.status]));
  return output;
 }
+function scopeOutboundAllowed(scope,r){
+ if(!r.warehouseId||!["platform","partner"].includes(r.executorMode)||!["warehouse.orders.read","warehouse.ship","warehouse.tracking"].every(p=>scope.permissions.includes(p)))return false;
+ const a=scope.assignments.find(x=>x.warehouseId===r.warehouseId);
+ return !!a&&(r.executorMode==="partner"?!!a.executorId&&a.executorId===r.executorId:!a.executorId||a.executorId==="platform");
+}
+function showScopeOutbound(accountId,ref){
+ const read=()=>{
+  const scope=warehousePreviewScope(subaccountRead(),accountId),book=readPlatformOutbound();
+  const matches=book.rows.filter(r=>r.purchaseId===ref.purchaseId&&r.storeId===ref.storeId&&r.orderId===ref.orderId&&r.warehouseId===ref.warehouseId&&r.executorMode===ref.executorMode&&r.executorId===ref.executorId);
+  if(matches.length!==1||!scopeOutboundAllowed(scope,matches[0])||matches[0].status!=="待发货"||matches[0].blocked)throw Error("人员权限、履约仓库或订单状态已变化");
+  return {book,row:matches[0]};
+ };
+ let r;try{r=read().row}catch(e){notify(e.message);return}
+ modal("模拟仓库发货",'<div class="warehouse-scope-preview"><p class="muted">管理员模拟指定人员处理原采购单，非真实登录或真实发货。提交后由原客户端重新校验角色、仓库、库存和售后。</p><dl><dt>采购单</dt><dd>'+esc(r.purchaseId)+'</dd><dt>仓库</dt><dd>'+esc(warehouseName(r.warehouseId))+'</dd><dt>SKU / 数量</dt><dd>'+esc(r.skuId)+' / '+esc(String(r.quantity))+'</dd></dl><label>物流商<input id="scopeCarrier" maxlength="80"></label><label>运单号<input id="scopeTracking" maxlength="100"></label></div>','<button type="button" id="scopeBack">返回</button><button type="button" id="scopeShip" class="primary">确认模拟发货</button>');
+ $("scopeBack").onclick=()=>{close();showWarehouseScopePreview(accountId)};
+ $("scopeShip").onclick=async()=>{try{
+  const carrier=$("scopeCarrier").value.trim(),tracking=$("scopeTracking").value.trim();
+  if(!carrier||carrier.length>80||!tracking||tracking.length>100||!navigator.locks?.request)throw Error("请填写有效物流信息");
+  await navigator.locks.request(outboundKey+":write",()=>{
+   const {book,row}=read();if(book.command)throw Error("已有待处理发货指令，请刷新");
+   localStorage.setItem(outboundKey,JSON.stringify({...book,command:{id:"OUT-DEMO-"+crypto.randomUUID(),purchaseId:row.purchaseId,storeId:row.storeId,orderId:row.orderId,carrier,tracking,actor:row.executorMode,warehouseId:row.warehouseId,executorId:row.executorMode==="platform"?"platform":row.executorId,operatorId:accountId},result:undefined}));
+  });close();showWarehouseScopePreview(accountId);notify("模拟发货指令已提交，等待原客户端核验");
+ }catch(e){notify(e.message)}};
+}
 function showWarehouseScopePreview(id){
  const d=subaccountRead(),view=warehousePreviewData(d,id),a=view.scope.account;if(!a)return;
+ const renderDispatch=warehouseId=>{
+  const rows=view.dispatchRows.filter(r=>!warehouseId||r.warehouseId===warehouseId);
+  if(!rows.length)return "";
+  return '<div class="detail-section"><h3>待发货任务</h3><div class="tablewrap"><table><thead><tr><th>仓库</th><th>采购单</th><th>SKU</th><th>数量</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(warehouseName(r.warehouseId))+'</td><td>'+esc(r.purchaseId)+'</td><td>'+esc(r.skuId)+'</td><td>'+esc(String(r.quantity))+'</td><td><button type="button" data-scope-ship="'+view.dispatchRows.indexOf(r)+'">模拟发货</button></td></tr>').join("")+'</tbody></table></div></div>';
+ };
+ const bindDispatch=()=>document.querySelectorAll("[data-scope-ship]").forEach(b=>b.onclick=()=>{const r=view.dispatchRows[Number(b.dataset.scopeShip)];if(r){close();showScopeOutbound(id,r)}});
  const renderRows=(t,warehouseId)=>{const rows=t.rows.filter(r=>!warehouseId||r[0]===warehouseId);return '<div class="detail-section"><h3>'+esc(t.title)+'</h3><div class="tablewrap"><table><thead><tr>'+t.columns.map(c=>'<th>'+esc(c)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>'<td>'+esc(String(i===0?warehouseName(v):v))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'+(t.error?'<p role="alert">'+esc(t.error)+'</p>':rows.length?"":'<p class="muted">暂无授权范围内的记录</p>')+'</div>'};
- modal("工作范围 · "+a.name,'<div class="warehouse-scope-preview"><p class="muted">管理员只读演示预览，不是子账号真实登录。仅显示当前角色与业务分配交集，不显示采购金额、账号或其他仓库数据。</p><p>所属角色：'+esc(subaccountRoleName(d,a.role))+' · '+esc(a.enabled?"正常":"已停用")+'</p>'+(view.warehouses.length?'<label>已分配仓库<select id="scopeWarehouse"><option value="">全部已分配仓库</option>'+view.warehouses.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join("")+'</select></label><div id="scopeRows">'+view.tables.map(t=>renderRows(t,"")).join("")+'</div>':'<p class="empty">当前账号未获授权仓库数据或已停用</p>')+'</div>','<button type="button" id="scopeClose">关闭</button>');
- $("scopeClose").onclick=close;if($("scopeWarehouse"))$("scopeWarehouse").onchange=()=>{$("scopeRows").innerHTML=view.tables.map(t=>renderRows(t,$("scopeWarehouse").value)).join("")};
+ modal("工作范围 · "+a.name,'<div class="warehouse-scope-preview"><p class="muted">管理员演示工作范围，不是子账号真实登录。仅显示角色与仓库分配交集；授权发货可提交模拟指令，其他记录只读。不显示采购金额或其他仓库数据。</p><p>所属角色：'+esc(subaccountRoleName(d,a.role))+' · '+esc(a.enabled?"正常":"已停用")+'</p>'+(view.warehouses.length?'<label>已分配仓库<select id="scopeWarehouse"><option value="">全部已分配仓库</option>'+view.warehouses.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join("")+'</select></label><div id="scopeRows">'+renderDispatch("")+view.tables.map(t=>renderRows(t,"")).join("")+'</div>':'<p class="empty">当前账号未获授权仓库数据或已停用</p>')+'</div>','<button type="button" id="scopeClose">关闭</button>');
+ $("scopeClose").onclick=close;bindDispatch();if($("scopeWarehouse"))$("scopeWarehouse").onchange=()=>{
+  // Reopen from current storage if the administrator changed the account or role.
+  const latest=subaccountRead();if(JSON.stringify(latest)!==JSON.stringify(d)){close();showWarehouseScopePreview(id);return}
+  $("scopeRows").innerHTML=renderDispatch($("scopeWarehouse").value)+view.tables.map(t=>renderRows(t,$("scopeWarehouse").value)).join("");bindDispatch()
+ };
 }
+window.addEventListener("storage",e=>{
+ if(e.key===subaccountKey&&$("dialog").open&&$("dialogBody").querySelector(".warehouse-scope-preview")){close();notify("人员权限已变化，请重新打开工作范围")}
+});
 function protectedRole(r){return r.name==="超级管理员"||["admin","super-admin","super_admin","superadmin","root"].includes(r.id.toLowerCase())}
 function roleAccounts(id){
  const d=subaccountRead(),r=d.roles.find(x=>x.id===id);if(!r)return;
