@@ -23,7 +23,7 @@ export function readOfficialApprovals():OfficialApproval[]{
 }
 export function validateOfficialCompatibility(a:PurchaseAgreement,s:ProviderPurchaseSnapshot,available:number){
  const base=existingWarehouse(a.productId),w=a.warehouseKind==="partner"&&s.warehouse?.kind==="partner"?s.warehouse:base;
- const executorOK=a.mode==="platform"&&a.executorId==="platform"||w?.kind==="supplier"&&a.mode==="delegated"&&a.executorId==="DEMO-SUP-A"||w?.kind==="partner"&&a.mode==="delegated"&&!!a.executorId&&a.executorId!=="platform"&&a.executorId!=="DEMO-SUP-A";
+ const executorOK=w?.kind==="partner"?a.mode==="delegated"&&!!a.executorId&&a.executorId!=="platform"&&a.executorId!=="DEMO-SUP-A":a.mode==="platform"&&a.executorId==="platform"||w?.kind==="supplier"&&a.mode==="delegated"&&a.executorId==="DEMO-SUP-A";
  if(!base||!w||!supportedSku(a.productId,a.skuId)||a.supplierId!=="DEMO-SUP-A"||a.warehouseId!==w.id||a.warehouseKind!==w.kind||!executorOK||
  s.warehouse?.id!==a.warehouseId||s.warehouse.kind!==w.kind||s.applicationId!=="APPAREL-DEMO-CATALOG:"+a.supplierId||s.productId!==a.productId||s.skuId!==a.skuId||s.price.providerId!==a.providerAccountId||s.ownerMemberId!=="admin"||
  a.supplierCents!==s.price.supplierUnitCents||a.customerCents*s.price.quantity!==s.price.customerCents)throw Error("履约配置与当前成交来源不一致");
