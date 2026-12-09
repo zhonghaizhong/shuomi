@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {emptyExecutorBook,executorPositions,appendExecutorAdjustments,closeExecutorSettlement,validateExecutorBook,type ExecutorSource} from "./provider-executor-settlement";
 import {quoteApprovedPurchase,type PurchaseAgreement} from "./provider-purchase-agreement";
 import {fulfillmentAllocation,type AllocationRefund,type ExecutionEvidence} from "./provider-fulfillment-settlement";
+import {canDemoWarehouseOperate} from "./provider-demo-warehouse-scope";
 import {applyExecutorPayout,emptyExecutorPayout,validateExecutorPayout} from "./provider-executor-payout";
 import {allocateExecutorRefunds} from "./provider-executor-refund";
 import {fulfillmentServiceKeys} from "./provider-fulfillment-pricing";
@@ -128,5 +129,18 @@ describe("independent executor demo withdrawal",()=>{
   expect(()=>applyExecutorPayout(pending,[adjusted],[refunded],confirm,at(9))).toThrow();
   const rejected=applyExecutorPayout(pending,[adjusted],[refunded],{type:"reject_withdrawal",id:"REJECT",recipientId:"X",withdrawalId:"WD",reason:"售后核验"},at(9));
   expect(rejected.withdrawals[0].status).toBe("rejected");
+ });
+});
+
+describe("local demo warehouse scope",()=>{
+ const permissions=["warehouse.orders.read","warehouse.ship","warehouse.tracking"];
+ const role={id:"R",permissions};
+ const account={id:"A",role:"R",enabled:true,warehouses:["W"],executorId:"X"};
+ const scope={accountId:"A",warehouseId:"W",executorId:"X",permissions};
+ it("allows only an enabled operator in its configured warehouse and executor",()=>{
+  expect(canDemoWarehouseOperate({roles:[role],accounts:[account]},scope)).toBe(true);
+  for(const patch of [{enabled:false},{warehouses:["OTHER"]},{executorId:"OTHER"},{permissions:["warehouse.orders.read"]}])expect(canDemoWarehouseOperate({roles:[role],accounts:[{...account,...patch}]},scope)).toBe(false);
+  expect(canDemoWarehouseOperate({roles:[role],accounts:[account,account]},scope)).toBe(false);
+  expect(canDemoWarehouseOperate(null,scope)).toBe(false);
  });
 });
