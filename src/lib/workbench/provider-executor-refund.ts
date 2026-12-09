@@ -17,6 +17,7 @@ function prorated(cost:number,refunded:number,sale:number){
  return Number(BigInt(cost)*BigInt(refunded)/BigInt(sale));
 }
 export function allocateExecutorRefunds(s:ApprovedPurchaseSnapshot,sources:readonly ConfirmedSource[]):AllocationRefund[]{
+ if(s.fulfillment.serviceSettlementCents>0&&s.executorRefundPolicy!==executorRefundPolicy)throw Error("履约退款政策未固定");
  const lines=s.fulfillment.lines;
  if(lines.length!==fulfillmentServiceKeys.length||new Set(lines.map(l=>l.key)).size!==lines.length||fulfillmentServiceKeys.some(k=>!lines.some(l=>l.key===k)))throw Error("履约费明细异常");
  const prior=new Map<FulfillmentServiceKey,number>(),ids=new Set<string>();
