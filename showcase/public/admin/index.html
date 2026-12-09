@@ -83,6 +83,36 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-shop-table td,.customer-shop-table th{white-space:normal;overflow-wrap:anywhere;padding:9px 8px}
 .customer-shop-table th{font-size:12px;font-weight:500}
 .customer-shop-detail{display:grid;gap:12px}
+#dialog:has(.customer-org-overview){width:min(1100px,96vw)}
+#dialog:has(.customer-org-overview) .dialoghead{padding:14px 20px}
+#dialog:has(.customer-org-overview) .dialogbody{padding:16px 20px;min-width:0}
+#dialog:has(.customer-org-overview) .dialogfoot{padding:10px 20px}
+.customer-org-overview{display:grid;gap:14px;min-width:0}
+.customer-org-overview h3{margin:0;font-size:15px}
+.customer-overview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.customer-overview-header h3{font-size:19px;line-height:1.4;margin:0 0 4px;overflow-wrap:anywhere}
+.customer-overview-header>span{flex-shrink:0;font-size:12px}
+.customer-overview-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.customer-overview-meta>span{display:flex;align-items:center;gap:14px}
+.customer-overview-meta small,.customer-resource-values small{color:var(--muted);font-size:12px}
+.customer-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.customer-resource-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.customer-overview-card,.customer-resource-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--card);text-align:left}
+.customer-overview-card>strong{font-size:22px;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.customer-overview-card>span:first-child{font-size:13px}
+.customer-overview-link{font-size:12px;color:#aea5ff}
+.light .customer-overview-link{color:#6457d3}
+.customer-resource-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.customer-resource-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.customer-resource-values>span{display:grid;gap:3px;min-width:0}
+.customer-resource-values strong{font-size:16px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.customer-overview-detail{display:grid;gap:12px;min-width:0}
+#dialog:has(.customer-overview-detail){width:min(960px,94vw)}
+.customer-overview-records{overflow:auto;border:1px solid var(--border);border-radius:8px;min-width:0;max-width:100%;max-height:380px}
+.customer-overview-records table{min-width:0;table-layout:fixed}
+.customer-overview-records th,.customer-overview-records td{white-space:normal;overflow-wrap:anywhere;padding:9px}
+.customer-overview-records th:first-child{width:29%}.customer-overview-records th:nth-child(2){width:45%}.customer-overview-records th:last-child{width:12%}
+@media(max-width:650px){.customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-overview-header{align-items:flex-start;flex-wrap:wrap}.customer-resource-grid{grid-template-columns:1fr}.customer-overview-meta>span{flex-wrap:wrap}.customer-overview-card>strong{font-size:18px}}
 @media(max-width:800px){.customer-shop-table table{min-width:780px}.customer-shop-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){#dialog:has(.customer-relation-dialog) .dialoghead,#dialog:has(.customer-relation-dialog) .dialogbody,#dialog:has(.customer-relation-table) .dialogfoot{padding-left:12px;padding-right:12px}.customer-relation-avatar{display:none}.customer-relation-table th,.customer-relation-table td{padding:8px 5px;font-size:11px}.customer-relation-link,.customer-relation-status{font-size:12px}.customer-relation-summary{gap:6px 12px}}.nav-backdrop{display:none}
 body.nav-collapsed{--nav-width:76px}body.nav-collapsed .brand{justify-content:center;padding:12px 0;flex-direction:column;gap:6px;min-height:91px}body.nav-collapsed .brand-copy,body.nav-collapsed .nav-label,body.nav-collapsed .nav-chevron,body.nav-collapsed .nav-sub,body.nav-collapsed .group,body.nav-collapsed .nav-person{display:none}
@@ -373,7 +403,8 @@ function drawCustomerDirectory(){
   $("dialogBody").querySelectorAll("[data-relation-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.relationOrg,restore));
  };
  const fields=items=>'<dl class="customer-details">'+items.map(([n,v])=>'<dt>'+esc(n)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>';
- document.querySelectorAll("[data-customer-members]").forEach(b=>b.onclick=()=>{const id=b.dataset.customerMembers;show("组织成员",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(orgName(id))+'</p>'+customerMembershipTable(memberRows(id),d,"members",true)+'</section>')});
+ const showMembers=(id,back=null)=>show("组织成员",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(orgName(id))+'</p>'+customerMembershipTable(memberRows(id),d,"members",true)+'</section>',false,back);
+ document.querySelectorAll("[data-customer-members]").forEach(b=>b.onclick=()=>showMembers(b.dataset.customerMembers));
  document.querySelectorAll("[data-customer-orgs]").forEach(b=>b.onclick=()=>{const id=b.dataset.customerOrgs,u=d.users.find(u=>u.id===id);if(!u)return;show("所属组织",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(u.name+" · "+u.email)+'</p>'+customerMembershipTable(userRows(id),d,"organizations",true)+'</section>')});
  const storeConnection=s=>s.connection||(s.status==="连接异常"?"连接异常":s.status==="待核验"?"待核验":"—");
  const storeService=s=>s.service||(s.status==="服务有效"?"有效":s.status==="未开通或已到期"?"未开通或已到期":"—");
@@ -406,7 +437,47 @@ function drawCustomerDirectory(){
  }
  document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>{const o=d.organizations.find(x=>x.id===b.dataset.customerShops);if(o)showStores(o)});
  const showUser=(id,back=null)=>{const u=d.users.find(x=>x.id===id);if(!u)return;show("用户详情 · "+u.name,fields([["登录账号",u.email],["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin],["全局账号状态","—"]])+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations"),false,back)};
- const showOrg=(id,back=null)=>{const o=d.organizations.find(x=>x.id===id);if(!o)return;const own=primary(o);const res=own&&commercialUpdated?state.records.filter(r=>r.section==="enterpriseResources"&&r.commercialProjection):[];show("组织详情 · "+o.name,fields([["组织编号",o.id],["主体类型",o.type],["认证状态",orgCertification(o)],["管理员",manager(o)],["创建时间","—"],["组织状态","—"],["钱包余额",orgWallet(o)],["累计消费",orgSpent(o)],["账本状态",orgWallet(o)==="待核对"?"对账异常，需核对原账本":orgWallet(o)==="—"?"暂无有效快照":"已对账（演示）"],["店铺数量",shopRows(o)!==null?String(shopRows(o).length):"—"]])+'<h3>组织成员</h3>'+customerMembershipTable(memberRows(o.id),d,"members")+'<h3>业务资源</h3>'+(res.length?fields(res.map(r=>[r.name,r.fields[1]+" · "+r.fields[2]])):'<p class="muted">'+(own?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。")+'</p>'),own,back)};
+ const scopedCommercial=o=>primary(o)&&commercialUpdated?state.records.filter(r=>r.commercialProjection):[];
+ const resourceSpecs=[["store","店铺续费期数"],["ai","AI积分"],["data","数据额度"],["storage","存储空间"]];
+ const resourceValues=r=>{
+  if(!r)return null;
+  const total=/^总量 ([0-9,.]+) \/ 分配 ([0-9,.]+)$/.exec(r.fields[1]),available=/^可分配 ([0-9,.]+)$/.exec(r.fields[2]),unit=/^企业资源 · (期|积分|条|GiB)$/.exec(r.fields[0]);
+  return total&&available&&unit?{total:total[1]+" "+unit[1],allocated:total[2]+" "+unit[1],available:available[1]+" "+unit[1]}:null;
+ };
+ const showOverviewRecords=(o,title,items,rows,back,empty)=>{
+  const table=rows.length?'<div class="customer-overview-records"><table><thead><tr><th>记录</th><th>业务信息</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.fields.join(" · "))+'</td><td>'+esc(r.status)+'</td><td><button type="button" class="customer-relation-link" data-overview-record="'+esc(r.id)+'">查看</button></td></tr>').join("")+'</tbody></table></div>':'<p class="muted">'+esc(empty)+'</p>';
+  const body='<section class="customer-overview-detail"><p class="customer-relation-subtitle">'+esc(o.name)+'</p>'+fields(items)+table+'</section>';
+  const restore=()=>showOverviewRecords(o,title,items,rows,back,empty);
+  show(title,body,false,back);
+  $("dialogBody").querySelectorAll("[data-overview-record]").forEach(b=>b.onclick=()=>{const row=rows.find(r=>r.id===b.dataset.overviewRecord);if(row)show("原业务记录",details(row),false,restore)});
+ };
+ const showFinance=(o,kind,back)=>{
+  const wallet=kind==="wallet",records=scopedCommercial(o),value=wallet?orgWallet(o):orgSpent(o);
+  const rows=records.filter(r=>wallet?r.section==="topup"||r.section==="billing"&&r.fields[0]==="收益转入钱包":r.section==="consumption");
+  const items=[[wallet?"钱包余额":"累计消费",value]];
+  if(wallet)items.push(["账本状态",value==="待核对"?"对账异常，需核对原账本":value==="—"?"暂无有效快照":"已对账（演示）"]);
+  showOverviewRecords(o,wallet?"钱包与充值记录":"消费账单",items,rows,back,"暂无本组织对应的明细记录，不读取其他组织账本。");
+ };
+ const showResource=(o,key,back)=>{
+  const records=scopedCommercial(o),r=records.find(x=>x.id==="commercial:enterpriseResources:"+key),v=resourceValues(r);
+  if(!v)return;
+  const label=resourceSpecs.find(x=>x[0]===key)?.[1]||r.name;
+  const rows=records.filter(x=>key==="store"?x.section==="renewal":key==="ai"?x.section==="metering"&&x.fields[0]==="AI积分":key==="data"?x.section==="metering"&&x.fields[0]==="数据交付":x.section==="storage");
+  showOverviewRecords(o,label,[["资源总量",v.total],["已分配额度",v.allocated],["可分配额度",v.available],["统计说明",r.description]],rows,back,"暂无本组织对应的使用记录。");
+ };
+ const showOrg=(id,back=null)=>{
+  const o=d.organizations.find(x=>x.id===id);if(!o)return;
+  const records=scopedCommercial(o),resources=resourceSpecs.map(([key,label])=>({key,label,value:resourceValues(records.find(r=>r.id==="commercial:enterpriseResources:"+key))}));
+  const card=(key,label,value,enabled)=>enabled?'<button type="button" class="customer-overview-card" data-overview-action="'+key+'"><span class="muted">'+label+'</span><strong>'+esc(value)+'</strong><span class="customer-overview-link">查看详情</span></button>':'<div class="customer-overview-card"><span class="muted">'+label+'</span><strong>'+esc(value)+'</strong><small class="muted">暂无可用来源</small></div>';
+  const overview=card("wallet","钱包余额",orgWallet(o),orgWallet(o)!=="—"||records.some(r=>r.section==="topup"))+card("spent","累计消费",orgSpent(o),orgSpent(o)!=="—"||records.some(r=>r.section==="consumption"))+card("members","组织成员",knownMembers(o)+" 人",true)+card("shops","绑定店铺",shopRows(o)===null?"—":shopRows(o).length+" 家",shopRows(o)!==null);
+  const res=resources.map(({key,label,value:v})=>v?'<button type="button" class="customer-resource-card" data-overview-resource="'+key+'"><span class="customer-resource-title"><strong>'+label+'</strong><span class="customer-overview-link">查看</span></span><span class="customer-resource-values"><span><small>资源总量</small><strong>'+esc(v.total)+'</strong></span><span><small>可分配额度</small><strong>'+esc(v.available)+'</strong></span></span></button>':'<div class="customer-resource-card"><strong>'+label+'</strong><span class="muted">暂无本组织资源快照</span></div>').join("");
+  const cert=orgCertification(o),subtitle=o.id+" · "+(o.type==="未核实"?"主体待核实":o.type+" · "+cert);
+  const body='<section class="customer-org-overview"><div class="customer-overview-header"><div><h3>'+esc(o.name)+'</h3><p class="customer-relation-subtitle">'+esc(subtitle)+'</p></div><span class="muted" title="尚无组织全局状态来源">组织状态：—</span></div><div class="customer-overview-meta"><span><small>管理员</small><strong>'+esc(manager(o))+'</strong></span><span><small>创建时间</small><strong>—</strong></span></div><h3>经营概况</h3><div class="customer-overview-grid">'+overview+'</div><h3>资源与权益</h3><div class="customer-resource-grid">'+res+'</div>'+(!resources.some(r=>r.value)?'<p class="muted">'+(primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。")+'</p>':"")+'</section>';
+  const restore=()=>showOrg(id,back);
+  show("组织详情",body,false,back);
+  $("dialogBody").querySelectorAll("[data-overview-action]").forEach(b=>b.onclick=()=>{const key=b.dataset.overviewAction;if(key==="members")showMembers(id,restore);else if(key==="shops")showStores(o,"all","",1,restore);else showFinance(o,key,restore)});
+  $("dialogBody").querySelectorAll("[data-overview-resource]").forEach(b=>b.onclick=()=>showResource(o,b.dataset.overviewResource,restore));
+ };
  document.querySelectorAll("[data-customer-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.customerUser));
  document.querySelectorAll("[data-customer-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.customerOrg));
 }
