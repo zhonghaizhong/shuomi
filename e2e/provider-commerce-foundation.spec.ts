@@ -1837,6 +1837,7 @@ test("assigned warehouse operator submits original platform dispatch; revoked sc
   await d.locator("#scopeCarrier").fill("演示仓物流");await d.locator("#scopeTracking").fill("SCOPE-OUT-001");
   await admin.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k)!);v.roles[0].permissions=["warehouse.orders.read"];localStorage.setItem(k,JSON.stringify(v))},configKey);
   await d.locator("#scopeShip").click();
+  await expect(admin.locator("#toast")).toContainText("人员权限、履约仓库或订单状态已变化");
   await expect(d.locator("#scopeShip")).toBeVisible();
   expect(await admin.evaluate(k=>JSON.parse(localStorage.getItem(k)!).command??null,outboundKey)).toBeNull();
   await admin.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k)!);v.roles[0].permissions=["warehouse.orders.read","warehouse.ship","warehouse.tracking"];localStorage.setItem(k,JSON.stringify(v))},configKey);
