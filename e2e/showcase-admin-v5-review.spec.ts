@@ -194,11 +194,15 @@ test("role deletion is guarded and linked accounts can be inspected",async({page
  const role=page.getByRole("row").filter({hasText:"仓库操作员"});
  await expect(page.getByRole("columnheader",{name:"功能权限",exact:true})).toHaveCount(0);
  await expect(role.getByRole("button",{name:"删除",exact:true})).toBeDisabled();
- await role.getByRole("button",{name:/查看 仓库操作员 关联账号/}).click();
+ await expect(page.getByRole("columnheader",{name:"使用人数",exact:true})).toBeVisible();
+ await expect(role.getByRole("button",{name:"查看 仓库操作员 使用人员",exact:true})).toHaveText("1 人");
+ await role.getByRole("button",{name:"查看 仓库操作员 使用人员",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("验收人员");
  await expect(page.locator("#dialog")).toContainText("已停用");
  await page.locator("#roleAccountsClose").click();
  const unused=page.getByRole("row").filter({hasText:"待删除角色"});
+ await expect(unused.getByText("0 人",{exact:true})).toBeVisible();
+ await expect(unused.locator("[data-role-accounts]")).toHaveCount(0);
  await unused.getByRole("button",{name:"删除",exact:true}).click();
  await page.locator("#roleDeleteCancel").click();
  await expect(unused).toHaveCount(1);
