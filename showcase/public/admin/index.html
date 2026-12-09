@@ -70,6 +70,20 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-relation-status.disabled{color:var(--red)}
 .customer-relation-status.pending{color:var(--yellow)}
 .customer-relation-date{font-size:12px;font-variant-numeric:tabular-nums}
+#dialog:has(.customer-shop-dialog){width:min(1280px,96vw)}
+#dialog:has(.customer-shop-dialog) .dialogbody{padding:12px 20px 16px;min-width:0}
+#dialog:has(.customer-shop-dialog) .dialoghead{padding:14px 20px}
+#dialog:has(.customer-shop-dialog) .dialogfoot{padding:10px 20px}
+.customer-shop-dialog{display:grid;gap:12px;min-width:0}
+.customer-shop-metrics{margin:0;gap:10px}
+.customer-shop-metrics .metric{padding:10px 14px}
+.customer-shop-metrics .number{font-size:22px;margin:4px 0}
+.customer-shop-table{border:1px solid var(--border);border-radius:8px;min-width:0;max-width:100%;overflow:auto}
+.customer-shop-table table{min-width:0;width:100%;table-layout:fixed}
+.customer-shop-table td,.customer-shop-table th{white-space:normal;overflow-wrap:anywhere;padding:9px 8px}
+.customer-shop-table th{font-size:12px;font-weight:500}
+.customer-shop-detail{display:grid;gap:12px}
+@media(max-width:800px){.customer-shop-table table{min-width:780px}.customer-shop-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){#dialog:has(.customer-relation-dialog) .dialoghead,#dialog:has(.customer-relation-dialog) .dialogbody,#dialog:has(.customer-relation-table) .dialogfoot{padding-left:12px;padding-right:12px}.customer-relation-avatar{display:none}.customer-relation-table th,.customer-relation-table td{padding:8px 5px;font-size:11px}.customer-relation-link,.customer-relation-status{font-size:12px}.customer-relation-summary{gap:6px 12px}}.nav-backdrop{display:none}
 body.nav-collapsed{--nav-width:76px}body.nav-collapsed .brand{justify-content:center;padding:12px 0;flex-direction:column;gap:6px;min-height:91px}body.nav-collapsed .brand-copy,body.nav-collapsed .nav-label,body.nav-collapsed .nav-chevron,body.nav-collapsed .nav-sub,body.nav-collapsed .group,body.nav-collapsed .nav-person{display:none}
 body.nav-collapsed #nav{padding:6px 10px}body.nav-collapsed .nav{justify-content:center;padding:9px 0;min-height:43px}body.nav-collapsed .nav-section{padding:5px 0}body.nav-collapsed .nav-footer{flex-direction:column;padding:10px 0;gap:6px}body.nav-collapsed .tabs{display:flex}
@@ -317,7 +331,7 @@ function drawCustomerDirectory(){
    if(typeof env.payload!=="string"||env.payload.length>200000||typeof env.updatedAt!=="string"||!Number.isFinite(Date.parse(env.updatedAt)))throw Error("invalid");
    const x=JSON.parse(env.payload),validAmount=n=>n===null||(typeof n==="number"&&Number.isFinite(n)&&n>=0);
    if(x.schema!==1||x.organizationId!==o.id||!validAmount(x.wallet)||!validAmount(x.spent)||!["verified","mismatch","unavailable"].includes(x.walletStatus)||x.walletStatus==="verified"&&x.wallet===null||x.walletStatus!=="verified"&&x.wallet!==null)throw Error("invalid");
-   if(x.shops!==null&&(!Array.isArray(x.shops)||x.shops.some(s=>!s||typeof s.id!=="string"||typeof s.platform!=="string"||typeof s.status!=="string")||new Set(x.shops.map(s=>s.id)).size!==x.shops.length))throw Error("invalid");
+   if(x.shops!==null&&(!Array.isArray(x.shops)||x.shops.some(s=>!s||typeof s.id!=="string"||typeof s.platform!=="string"||typeof s.status!=="string"||["name","region","type","ownerMemberId"].some(k=>s[k]!==undefined&&typeof s[k]!=="string")||s.connection!==undefined&&!["正常","连接异常","待核验"].includes(s.connection)||s.service!==undefined&&!["有效","即将到期","已到期","未开通","待核实"].includes(s.service)||s.expiresAt!==undefined&&s.expiresAt!==null&&(typeof s.expiresAt!=="string"||!Number.isFinite(Date.parse(s.expiresAt))))||new Set(x.shops.map(s=>s.id)).size!==x.shops.length))throw Error("invalid");
    return {...x,updatedAt:env.updatedAt};
   }catch{return {wallet:null,spent:null,walletStatus:"unavailable",shops:null,updatedAt:null}}
  };
@@ -332,7 +346,7 @@ function drawCustomerDirectory(){
  const walletIssue=state.records.find(r=>r.section==="cost"&&r.id==="commercial:cost:wallet-reconcile"&&r.commercialProjection&&r.status==="对账异常");
  const orgWallet=o=>summary(o)?summary(o).walletStatus==="mismatch"?"待核对":amount(summary(o).wallet):primary(o)&&commercialUpdated?walletIssue?"待核对":money(wallet):"—";
  const orgSpent=o=>summary(o)?amount(summary(o).spent):primary(o)&&commercialUpdated&&wallet?money(spent):"—";
- const shopRows=o=>summary(o)?summary(o).shops:primary(o)&&operationsUpdated?shops.map(s=>({id:s.name,platform:s.fields[0],status:s.status})):null;
+ const shopRows=o=>summary(o)?summary(o).shops:primary(o)&&operationsUpdated?shops.map(s=>({id:s.id.slice("operations:shops:".length),platform:s.fields[0],status:s.status})):null;
  const shopDate=o=>summary(o)?.updatedAt||(primary(o)?operationsUpdated:"");
  const certificationLabel=o=>o.type==="未核实"?"待核实":o.type+" · "+orgCertification(o).replace("（后台演示）","").replace("（演示）","");
  const knownMembers=o=>memberRows(o.id).filter(m=>m.status!=="邀请中").length;
@@ -361,7 +375,36 @@ function drawCustomerDirectory(){
  const fields=items=>'<dl class="customer-details">'+items.map(([n,v])=>'<dt>'+esc(n)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>';
  document.querySelectorAll("[data-customer-members]").forEach(b=>b.onclick=()=>{const id=b.dataset.customerMembers;show("组织成员",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(orgName(id))+'</p>'+customerMembershipTable(memberRows(id),d,"members",true)+'</section>')});
  document.querySelectorAll("[data-customer-orgs]").forEach(b=>b.onclick=()=>{const id=b.dataset.customerOrgs,u=d.users.find(u=>u.id===id);if(!u)return;show("所属组织",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(u.name+" · "+u.email)+'</p>'+customerMembershipTable(userRows(id),d,"organizations",true)+'</section>')});
- document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>{const o=d.organizations.find(x=>x.id===b.dataset.customerShops);if(!o||shopRows(o)===null)return;show("店铺列表 · "+o.name,'<div class="tablewrap"><table><thead><tr><th>店铺编号</th><th>平台</th><th>状态</th></tr></thead><tbody>'+shopRows(o).map(s=>'<tr><td>'+esc(s.id)+'</td><td>'+esc(s.platform)+'</td><td>'+esc(s.status)+'</td></tr>').join("")+'</tbody></table></div><p class="muted">本组织客户端会话快照：'+esc(shopDate(o))+'</p>')});
+ const storeConnection=s=>s.connection||(s.status==="连接异常"?"连接异常":s.status==="待核验"?"待核验":"—");
+ const storeService=s=>s.service||(s.status==="服务有效"?"有效":s.status==="未开通或已到期"?"未开通或已到期":"—");
+ const storeOwner=(o,s)=>s.ownerMemberId?memberRows(o.id).find(m=>m.userId===s.ownerMemberId)?.name||"—":"—";
+ const storeDate=s=>s.expiresAt?new Date(s.expiresAt).toISOString().slice(0,10):"—";
+ const storeStatus=(value,kind)=>'<span class="customer-relation-status '+(value==="正常"||value==="有效"?"active":value==="连接异常"||value==="已到期"?"disabled":value==="即将到期"||value==="待核验"||value==="待核实"?"pending":"unknown")+'">'+esc(value)+'</span>';
+ function showStores(o,filter="all",search="",page=1,back=null){
+  const records=shopRows(o);if(records===null)return;
+  const isMatch=(s,key)=>key==="all"||key==="active"&&["有效","即将到期"].includes(storeService(s))||key==="expired"&&storeService(s)==="已到期"||key==="error"&&storeConnection(s)==="连接异常";
+  const cards=[["all","全部店铺"],["active","服务有效"],["expired","服务到期"],["error","连接异常"]];
+  const filtered=records.filter(s=>isMatch(s,filter)&&[s.id,s.name||"",s.platform,s.region||"",s.type||"",storeOwner(o,s)].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const pages=Math.max(1,Math.ceil(filtered.length/10));page=Math.max(1,Math.min(page,pages));
+  const visible=filtered.slice((page-1)*10,page*10);
+  const stats=cards.map(([key,label])=>'<button type="button" class="metric customer-metric '+(filter===key?"customer-selected":"")+'" data-shop-filter="'+key+'" aria-pressed="'+(filter===key)+'"><p class="muted">'+label+'</p><div class="number">'+records.filter(s=>isMatch(s,key)).length+'</div></button>').join("");
+  const rows=visible.map(s=>'<tr><td><span class="customer-name">'+esc(s.name||s.id)+'</span>'+(s.name?'<small class="customer-id">'+esc(s.id)+'</small>':"")+'</td><td>'+esc(s.platform||"—")+'</td><td>'+esc(s.region||"—")+'</td><td>'+esc(s.type||"—")+'</td><td>'+esc(storeOwner(o,s))+'</td><td>'+storeStatus(storeConnection(s))+'</td><td>'+storeStatus(storeService(s))+'</td><td>'+esc(storeDate(s))+'</td><td><button type="button" class="customer-relation-link" data-store-detail="'+esc(s.id)+'">查看</button></td></tr>').join("");
+  const body='<section class="customer-shop-dialog"><p class="customer-relation-subtitle">'+esc(o.name)+'</p><div class="metrics customer-shop-metrics">'+stats+'</div><div class="filters"><input type="search" id="customerShopSearch" aria-label="搜索店铺" placeholder="搜索店铺名称、编号、负责人" value="'+esc(search)+'"><button type="button" id="customerShopFind">确定</button></div><div class="customer-shop-table"><table><colgroup><col style="width:25%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:13%"><col style="width:7%"></colgroup><thead><tr>'+["店铺信息","平台","站点","类型","负责人","连接状态","服务状态","到期时间","操作"].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(rows?"":'<p class="empty">暂无符合条件的店铺</p>')+'<div class="foot customer-footer"><span>共 '+filtered.length+' 家 · 每页 10 条</span><div class="customer-pages"><button type="button" id="customerShopPrev" aria-label="上一页" '+(page===1?"disabled":"")+'>‹</button><span>'+page+' / '+pages+'</span><button type="button" id="customerShopNext" aria-label="下一页" '+(page===pages?"disabled":"")+'>›</button></div></div></section>';
+  show("组织店铺",body,false,back);
+  $("dialogBody").querySelectorAll("[data-shop-filter]").forEach(b=>b.onclick=()=>showStores(o,b.dataset.shopFilter,search,1,back));
+  $("customerShopFind").onclick=()=>showStores(o,filter,$("customerShopSearch").value.trim(),1,back);
+  $("customerShopSearch").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("customerShopFind").click()}};
+  $("customerShopPrev").onclick=()=>showStores(o,filter,search,page-1,back);
+  $("customerShopNext").onclick=()=>showStores(o,filter,search,page+1,back);
+  $("dialogBody").querySelectorAll("[data-store-detail]").forEach(b=>b.onclick=()=>{
+   const s=records.find(r=>r.id===b.dataset.storeDetail);if(!s)return;
+   const restore=()=>showStores(o,filter,search,page,back);
+   const monitor=primary(o)?shops.find(r=>r.id==="operations:shops:"+s.id):null;
+   show("店铺详情",'<section class="customer-shop-detail"><p class="customer-relation-subtitle">'+esc(o.name)+'</p>'+fields([["店铺名称",s.name||"—"],["店铺编号",s.id],["平台",s.platform||"—"],["站点",s.region||"—"],["店铺类型",s.type||"—"],["负责人",storeOwner(o,s)],["连接状态",storeConnection(s)],["服务状态",storeService(s)],["到期时间",storeDate(s)]])+(monitor?'<button type="button" id="customerShopMonitor" class="customer-relation-link">查看原店铺监控记录</button>':'<p class="muted">当前组织暂无可定位的原监控记录。</p>')+'</section>',false,restore);
+   if(monitor)$("customerShopMonitor").onclick=()=>{viewer(monitor);const button=document.createElement("button");button.type="button";button.textContent="返回店铺详情";button.onclick=b.onclick;$("dialogFoot").prepend(button)};
+  });
+ }
+ document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>{const o=d.organizations.find(x=>x.id===b.dataset.customerShops);if(o)showStores(o)});
  const showUser=(id,back=null)=>{const u=d.users.find(x=>x.id===id);if(!u)return;show("用户详情 · "+u.name,fields([["登录账号",u.email],["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin],["全局账号状态","—"]])+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations"),false,back)};
  const showOrg=(id,back=null)=>{const o=d.organizations.find(x=>x.id===id);if(!o)return;const own=primary(o);const res=own&&commercialUpdated?state.records.filter(r=>r.section==="enterpriseResources"&&r.commercialProjection):[];show("组织详情 · "+o.name,fields([["组织编号",o.id],["主体类型",o.type],["认证状态",orgCertification(o)],["管理员",manager(o)],["创建时间","—"],["组织状态","—"],["钱包余额",orgWallet(o)],["累计消费",orgSpent(o)],["账本状态",orgWallet(o)==="待核对"?"对账异常，需核对原账本":orgWallet(o)==="—"?"暂无有效快照":"已对账（演示）"],["店铺数量",shopRows(o)!==null?String(shopRows(o).length):"—"]])+'<h3>组织成员</h3>'+customerMembershipTable(memberRows(o.id),d,"members")+'<h3>业务资源</h3>'+(res.length?fields(res.map(r=>[r.name,r.fields[1]+" · "+r.fields[2]])):'<p class="muted">'+(own?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。")+'</p>'),own,back)};
  document.querySelectorAll("[data-customer-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.customerUser));
