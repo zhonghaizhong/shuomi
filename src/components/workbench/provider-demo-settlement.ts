@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {appendDispatchFees,appendRefundAdjustments,bookedFor,closeSettlement,emptySettlementBook,pendingSettlement,type SettlementBook,type SettlementSource} from "@/lib/workbench/provider-settlement";
 import {appendExecutorAdjustments,closeExecutorSettlement,emptyExecutorBook,executorPositions,validateExecutorBook,type ExecutorBook,type ExecutorPosition,type ExecutorSource} from "@/lib/workbench/provider-executor-settlement";
+import {allocateExecutorRefunds} from "@/lib/workbench/provider-executor-refund";
 import {fulfillmentServiceKeys} from "@/lib/workbench/provider-fulfillment-pricing";
 import {verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {orderAmounts,type ProviderKind} from "@/lib/workbench/provider-commerce";
@@ -93,16 +94,14 @@ function sources(scope:Scope,kind:ProviderKind,terms?:Terms):SettlementSource[]{
  });
 }
 /** Only source-verified paid purchases with pinned agreements are eligible.
- * Existing compatibility lane permits zero external fees; do not infer an
- * executor refund share from a customer delivery refund.
+ * Explicit pinned proportional policy allocates confirmed service refunds.
  */
 function executorSources(scope:Scope,terms?:Terms):ExecutorSource[]{
  const cases=readAftercare(scope);
  return readProviderPurchases(scope.organizationId,scope.memberId).flatMap(r=>{
   const s=r.providerPurchase!,p=s.officialAgreement;
   if(!p||p.mode!=="delegated")return [];
-  // The checkout contract remains the authority. Until positive external fees
-  // are explicitly enabled, an unexpected nonzero payable is rejected here.
+  // The immutable checkout contract remains the authority.
   verifyPinnedOfficialAgreement(s,s.price.quantity);
   const ref={kind:"preferred" as const,id:r.purchaseId!,storeId:r.storeId,originalId:r.id};
   const order=readAftercareOrder(scope,ref);
@@ -111,22 +110,15 @@ function executorSources(scope:Scope,terms?:Terms):ExecutorSource[]{
   const related=cases.filter(c=>sameSource(c.source,ref));
   const evidence:ExecutorSource["evidence"]=fulfillmentServiceKeys.flatMap(key=>{
    const progress=key==="dispatch"?undefined:r.purchaseServiceProgress?.[key];
-   const at=progress?.at??r.shippedAt;
+   const at=progress?.status==="completed"?progress.at:r.shippedAt??r.purchasePayment?.paidAt;
    if(!at)return [];
-   return [{key,state:progress?.status??"completed",at,executorId:p.executorId,warehouseId:p.warehouseId}];
+   return [{key,state:r.shippedAt?"completed":progress?.status??"unknown",at,executorId:p.executorId,warehouseId:p.warehouseId}];
   });
-  const refunds:ExecutorSource["refunds"]=order.refunds.map(refund=>{
+  const refunds=allocateExecutorRefunds(p,order.refunds.map(refund=>{
    const c=related.find(c=>c.id===refund.id&&c.status==="completed");
    if(!c?.refundAt||!c.paymentReference)throw Error("履约结算退款凭证缺失");
-   const services=Object.fromEntries(fulfillmentServiceKeys.flatMap(key=>{
-    if(key==="dispatch")return [];
-    const n=refund.deliveryRefunds?.[key]??0;
-    if(!n)return [];
-    if(p.fulfillment.lines.some(l=>l.key===key&&l.settlementCents>0))throw Error("履约方退款责任尚未核准");
-    return [[key,{customerCents:n,executorCents:0}]];
-   }));
-   return {id:refund.id,confirmedAt:c.refundAt,goodsCustomerCents:refund.customerCents,goodsSupplierCents:refund.supplierCents,services,freightCents:refund.deliveryRefunds?.freight??0};
-  });
+   return {refund,confirmedAt:c.refundAt};
+  }));
   const completedAt=r.purchaseCompletedAt??null,ms=completedAt?Date.parse(completedAt):NaN;
   const eligibleAt=terms&&Number.isFinite(ms)?new Date(ms+terms.days*86400000).toISOString():null;
   return [{orderId:r.id,storeId:r.storeId,purchaseId:r.purchaseId!,snapshot:p,paid:true,completed:order.fulfillment==="completed",shippedAt:r.shippedAt??null,completedAt,eligibleAt,openDispute:related.some(c=>!["completed","rejected"].includes(c.status)),evidence,refunds}];
