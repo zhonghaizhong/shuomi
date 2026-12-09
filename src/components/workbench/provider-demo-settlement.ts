@@ -105,8 +105,8 @@ function executorSources(scope:Scope,terms?:Terms):ExecutorSource[]{
   // The immutable checkout contract remains the authority.
   verifyPinnedOfficialAgreement(s,s.price.quantity);
   const ref={kind:"preferred" as const,id:r.purchaseId!,storeId:r.storeId,originalId:r.id};
-  const order=readAftercareOrder(scope,ref);
-  if(!order)return [];
+  const order=readAftercareOrder(scope,ref,{includeClosedForAccounting:true});
+  if(!order)throw Error("履约结算原订单或已确认退款无法核验");
   if(order.price.customerCents!==p.price.customerCents||order.price.supplierCents!==p.price.supplierCents)throw Error("履约结算商品快照不一致");
   const related=cases.filter(c=>sameSource(c.source,ref));
   const evidence:ExecutorSource["evidence"]=fulfillmentServiceKeys.flatMap(key=>{
