@@ -3,6 +3,7 @@ import {readDemoStoreBindings} from "./store-binding-demo";
 import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,supplierMayFulfill,purchaseWarehouse,type PurchaseServiceProgress} from "./showcase-procurement-model";
 import {deliveryFeeKeys,type DeliveryFeeKey} from "@/lib/workbench/provider-commerce";
 import {apparelInventory,demoInventoryLock} from "./provider-demo-inventory";
+import {activeApparelVersion,apparelSkuQuote} from "./provider-demo-apparel-versions";
 import {apparelWarehouse} from "./provider-demo-warehouse";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
 import type {Order} from "./stores/showcase-order-demo";
@@ -90,7 +91,7 @@ export async function syncDemoPlatformOutbound(org:string,member:string){
    const s=r.providerPurchase!,w=purchaseWarehouse(r),source={kind:"preferred" as const,id:r.purchaseId!,storeId:r.storeId,originalId:r.id};
    const order=readAftercareOrder(scope,source);
    const blocked=!order||refundableCents(order)===0||readAftercare(scope).some(c=>sameSource(c.source,source)&&caseOpen(c))||!!r.platformOrderClosed;
-   return {purchaseId:r.purchaseId!,orderId:r.id,storeId:r.storeId,productId:s.productId,skuId:s.skuId,providerId:s.price.providerId,applicationId:s.applicationId,warehouseId:w?.id??null,warehouseName:w?.name??null,warehouseKind:w?.kind??null,warehouseRevision:w?.revision??null,quantity:s.price.quantity,status:purchaseStatusOf(r),blocked,paidAt:r.purchasePayment!.paidAt,customerGoodsCents:s.price.customerCents,supplierGoodsCents:s.price.supplierCents,deliveryCents:s.deliveryCents,totalCents:s.totalCents,ruleVersion:s.price.ruleVersion,carrier:r.carrier??"",tracking:r.trackingNumber??""};
+   return {purchaseId:r.purchaseId!,orderId:r.id,storeId:r.storeId,productId:s.productId,skuId:s.skuId,providerId:s.price.providerId,applicationId:s.applicationId,warehouseId:w?.id??null,warehouseName:w?.name??null,warehouseKind:w?.kind??null,warehouseRevision:w?.revision??null,quantity:s.price.quantity,status:purchaseStatusOf(r),blocked,paidAt:r.purchasePayment!.paidAt,customerGoodsCents:s.price.customerCents,supplierGoodsCents:s.price.supplierCents,deliveryCents:s.deliveryCents,totalCents:s.totalCents,ruleVersion:s.price.ruleVersion,officialAgreementVersion:s.officialAgreement?.agreementVersion??null,carrier:r.carrier??"",tracking:r.trackingNumber??""};
   });
   const purchaseKey="shuomi:admin-purchase-projection-v1:"+org+":"+member;
   const purchasePayload=JSON.stringify(purchaseRows);
@@ -107,7 +108,9 @@ export async function syncDemoPlatformOutbound(org:string,member:string){
    const inventoryRows=selectedCatalogFixtures.filter(p=>apparelWarehouse(p.id)).flatMap(p=>p.skus.map(sku=>{
     const warehouse=apparelWarehouse(p.id)!;
     const position=apparelInventory(org,member,p.id,sku.id);
-    return {productId:p.id,productName:p.name,supplierId:p.supplierId,supplierName:p.supplierName,skuId:sku.id,skuLabel:sku.label,warehouseId:warehouse.id,position};
+    const q=apparelSkuQuote(p,sku.id,activeApparelVersion(org,member,p.id)),fees=sku.serviceFees??p.serviceFees;
+    const checkout=fees?.currency==="CNY"&&[fees.inspection,fees.packing,fees.labeling].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0)?{supplierCents:q.supplierCents,customerCents:q.customerCents,labeling:Math.round(fees.labeling!*100),inspection:Math.round(fees.inspection!*100),packing:Math.round(fees.packing!*100),priceVersion:q.rule.version}:null;
+    return {productId:p.id,productName:p.name,supplierId:p.supplierId,supplierName:p.supplierName,skuId:sku.id,skuLabel:sku.label,warehouseId:warehouse.id,position,checkout};
    }));
    const inventoryKey="shuomi:admin-inventory-projection-v1:"+org+":"+member;
    const payload=JSON.stringify(inventoryRows);
