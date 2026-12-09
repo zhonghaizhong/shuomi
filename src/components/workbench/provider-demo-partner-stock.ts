@@ -29,11 +29,11 @@ export function readPartnerStockProjection(org:string,member:string){
   if(!Array.isArray(rows)||rows.some(o=>!o||o.storeId!==store.id||typeof o.id!=="string")||new Set(rows.map(o=>o.id)).size!==rows.length)throw Error("采购记录异常");
   for(const o of rows){
    const p=o.providerPurchase as ProviderPurchaseSnapshot|undefined,w=p?.warehouse;
-   if(!w||!partnerIds.has(w.id)&&(w.kind as string)!=="partner")continue;
+   if(!w||!partnerIds.has(w.id)&&(w.kind as string)!=="partner"){if(p?.officialAgreement?.warehouseKind==="partner")throw Error("合作仓成交快照缺少原仓库");continue}
    // Require a pinned partner agreement. No inference from mutable warehouse configuration.
    const pinned=p?.officialAgreement;
    if(!p||!pinned||pinned.warehouseKind!=="partner"||pinned.warehouseId!==w.id||pinned.mode!=="delegated"||!pinned.executorId||pinned.executorId==="platform"||
-    (w.kind as string)!=="partner"||!partnerIds.has(w.id)||pinned.productId!==p.productId||pinned.skuId!==p.skuId||pinned.price.providerId!==org||p.ownerMemberId!==member||pinned.price.quantity!==p.price.quantity||
+    (w.kind as string)!=="partner"||!partnerIds.has(w.id)||pinned.productId!==p.productId||pinned.skuId!==p.skuId||pinned.price.providerId!==org||p.ownerMemberId!==member||pinned.price.quantity!==p.price.quantity||pinned.fulfillment.warehouseId!==w.id||pinned.fulfillment.executorId!==pinned.executorId||pinned.fulfillment.mode!==pinned.mode||
     pinned.totalCents!==p.totalCents||pinned.price.customerCents!==p.price.customerCents||pinned.price.supplierCents!==p.price.supplierCents||
     o.fulfillmentSource!=="硕米优选"||o.supplyProductId!==p.productId||o.supplySkuId!==p.skuId||typeof o.purchaseId!=="string"||!o.purchaseId||
     !Number.isSafeInteger(p.price.quantity)||p.price.quantity<1||o.purchaseCost?.quantity!==p.price.quantity||Math.round(o.purchaseAmountCny*100)!==p.totalCents)throw Error("合作仓原采购凭证待核实");
@@ -41,6 +41,7 @@ export function readPartnerStockProjection(org:string,member:string){
    if(!scopes.has(JSON.stringify(scope)))throw Error("合作仓采购缺少入库来源");
    const source={kind:"preferred" as const,id:o.purchaseId,storeId:store.id,originalId:o.id};
    const paid=isPaidProviderPurchase(o,org,member),status=purchaseStatusOf(o);
+   if(o.purchasePayment&&!paid)throw Error("合作仓付款凭证异常");
    const shipped=Boolean(o.shippedAt)||status==="运输中"||status==="已完成"||o.stage>=3;
    const related=cases.filter(c=>sameSource(c.source,source));
    let refundedGoodsFully=false;
