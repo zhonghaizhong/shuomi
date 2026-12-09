@@ -140,7 +140,14 @@ test("V5 simultaneous tabs cannot create duplicate catalog requests or overwrite
 
 test("subaccounts inherit roles; warehouse assignment is maintained from warehouse management",async({page})=>{
  const key="shuomi:admin-subaccount-config-demo-v1";
- await page.goto("/shuomi/admin/#system/admins");
+ await page.goto("/shuomi/admin/#supply/warehouseRegistry");
+ await page.getByRole("row").filter({hasText:"DEMO-SHUOMI-WH-YIWU"}).getByRole("button",{name:"分配人员",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("暂无可分配人员");
+ await expect(page.locator("#whStaffSave")).toHaveCount(0);
+ await page.locator("#whStaffGoAccounts").click();
+ await expect(page).toHaveURL(/#system\/admins$/);
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await expect(page.locator("#subAdd")).toBeVisible();
  await page.locator("#subAdd").click();
  const dialog=page.locator("#dialog");
  await expect(dialog.getByRole("heading",{name:"创建子账号"})).toBeVisible();
