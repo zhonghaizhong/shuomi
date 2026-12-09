@@ -1029,15 +1029,42 @@ function deleteSubaccountRole(id){
  modal("删除角色",'<p>确认删除「'+esc(r.name)+'」？该角色当前没有关联账号，删除后不可恢复。</p>','<button type="button" id="roleDeleteCancel">取消</button><button type="button" id="roleDeleteConfirm" class="danger">确认删除</button>');
  $("roleDeleteCancel").onclick=close;$("roleDeleteConfirm").onclick=()=>subaccountChange(f=>{const fresh=f.roles.find(x=>x.id===id);if(!fresh||protectedRole(fresh)||JSON.stringify(fresh)!==JSON.stringify(r)||f.accounts.some(a=>a.role===id))throw Error("角色或关联账号已变化，不能删除");f.roles=f.roles.filter(x=>x.id!==id);return "角色已删除"});
 }
+function seedDemoSubaccounts(){
+ modal("生成演示账号",'<p>新增最多 7 个虚拟子账号，覆盖不同角色、仓库及账号状态；不会覆盖已有人员、角色或仓库配置，也不会创建真实登录凭证。</p>','<button id="seedSubCancel" type="button">取消</button><button id="seedSubConfirm" type="button" class="primary">确认生成</button>');
+ $("seedSubCancel").onclick=close;
+ $("seedSubConfirm").onclick=()=>subaccountChange(d=>{
+  const seeds=[
+   ["yiwu-op","演示·义乌操作员","warehouse",true,"DEMO-SHUOMI-WH-YIWU"],
+   ["yiwu-lead","演示·义乌主管","warehouse-lead",true,"DEMO-SHUOMI-WH-YIWU"],
+   ["supplier-op","演示·自有仓操作员","warehouse",true,"DEMO-SUP-A-WH"],
+   ["unassigned","演示·待分配操作员","warehouse",true,""],
+   ["disabled","演示·停用操作员","warehouse",false,"DEMO-SHUOMI-WH-YIWU"],
+   ["finance","演示·财务人员","finance",true,""],
+   ["review","演示·审核人员","review",true,""]
+  ];
+  const warehouses=new Set(demoWarehouseScopes().map(w=>w[0]));let added=0;
+  for(const [key,name,role,enabled,warehouseId] of seeds){
+   const id="demo-staff-v1:"+key,login="demo-staff-"+key;
+   if(d.accounts.some(a=>a.id===id||a.login.trim().toLowerCase()===login)||!d.roles.some(r=>r.id===role))continue;
+   const a={id,name,login,role,enabled};
+   if(warehouseId&&(!warehouses.has(warehouseId)||!warehouseRoleEligible(d,a)))continue;
+   d.accounts.push(a);
+   if(warehouseId)d.warehouseAssignments.push({accountId:id,warehouseId});
+   added++;
+  }
+  query="";
+  return added?"已生成 "+added+" 个演示账号":"没有新增演示账号（已存在或角色不可用）";
+ });
+}
 function drawSubaccountSettings(m){
  let d;try{d=subaccountRead()}catch(e){$("main").innerHTML='<div class="panel" role="alert">权限配置记录异常，已停止配置操作。</div>';return}
  const isAccounts=active==="admins";
  const shown=d.accounts.filter(a=>[a.name,a.login,subaccountRoleName(d,a.role),subaccountWarehouseNames(assignedWarehouses(d,a.id))].join(" ").toLowerCase().includes(query.toLowerCase()));
  const rows=isAccounts?'<tr><td>平台主账号</td><td>演示管理员</td><td>超级管理员</td><td>演示主账号</td><td>不可编辑</td><td>—</td></tr>'+shown.map(a=>'<tr><td>'+esc(a.name)+'</td><td>'+esc(a.login)+'</td><td>'+esc(subaccountRoleName(d,a.role))+'</td><td>'+esc(subaccountWarehouseNames(assignedWarehouses(d,a.id)))+'</td><td><span class="pill '+(a.enabled?"ok":"warn")+'">'+(a.enabled?"正常":"已停用")+'</span></td><td><button data-edit-sub="'+esc(a.id)+'">编辑</button> <button data-toggle-sub="'+esc(a.id)+'">'+(a.enabled?"停用":"启用")+'</button>'+(warehouseRoleEligible(d,a)||assignedWarehouses(d,a.id).length?' <button data-scope-preview="'+esc(a.id)+'">查看工作范围</button>':"")+'</td></tr>').join(""):d.roles.map(r=>{const count=d.accounts.filter(a=>a.role===r.id).length,locked=protectedRole(r);return '<tr><td>'+esc(r.name)+'</td><td>'+r.permissions.length+' 项</td><td>'+(count?'<button type="button" class="role-usage" data-role-accounts="'+esc(r.id)+'" aria-label="查看 '+esc(r.name)+' 使用人员">'+count+' 人</button>':'<span class="muted">0 人</span>')+'</td><td>'+(locked?'<span class="muted">系统保护</span>':'<button data-edit-role="'+esc(r.id)+'">编辑</button> <button class="role-delete" data-delete-role="'+esc(r.id)+'" '+(count?'disabled title="请先调整关联账号角色"':'')+'>删除</button>')+'</td></tr>'}).join("");
- $("main").innerHTML='<div class="heading"><div><h1>系统管理</h1><p class="muted">人员与角色</p></div><span class="pill">演示配置</span></div><div class="panel"><div class="tabs" role="tablist">'+adminPageTabs(m).map(t=>'<button role="tab" aria-selected="'+(t[0]===active)+'" class="tab '+(t[0]===active?"active":"")+'" data-tab="'+esc(t[0])+'">'+esc(t[1])+'</button>').join("")+'</div><div class="heading"><div><h2>'+(isAccounts?"子账号管理":"角色与权限")+'</h2><p class="muted">子账号统一继承角色权限；业务人员分配在对应业务模块维护。仅演示配置，不创建真实登录账号。</p></div><button class="primary" id="subAdd">＋ '+(isAccounts?"创建子账号":"创建角色")+'</button></div>'+(isAccounts?'<div class="filters"><input type="search" id="subSearch" aria-label="搜索子账号" placeholder="搜索姓名、账号或仓库" value="'+esc(query)+'"><button id="subFind">确定</button><button id="subReset">重置</button></div>':'')+'<div class="tablewrap"><table><thead><tr>'+(isAccounts?["姓名","登录账号","角色","已分配仓库","状态","操作"]:["角色名称","权限数量","使用人数","操作"]).map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="foot"><span>'+(isAccounts?"子账号 "+shown.length+" 个":"共 "+d.roles.length+" 个角色")+'</span><span>仅演示，不涉及真实授权</span></div></div>';
+ $("main").innerHTML='<div class="heading"><div><h1>系统管理</h1><p class="muted">人员与角色</p></div><span class="pill">演示配置</span></div><div class="panel"><div class="tabs" role="tablist">'+adminPageTabs(m).map(t=>'<button role="tab" aria-selected="'+(t[0]===active)+'" class="tab '+(t[0]===active?"active":"")+'" data-tab="'+esc(t[0])+'">'+esc(t[1])+'</button>').join("")+'</div><div class="heading"><div><h2>'+(isAccounts?"子账号管理":"角色与权限")+'</h2><p class="muted">子账号统一继承角色权限；业务人员分配在对应业务模块维护。仅演示配置，不创建真实登录账号。</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">'+(isAccounts?'<button id="subSeed" type="button">生成演示账号</button>':"")+'<button class="primary" id="subAdd">＋ '+(isAccounts?"创建子账号":"创建角色")+'</button></div></div>'+(isAccounts?'<div class="filters"><input type="search" id="subSearch" aria-label="搜索子账号" placeholder="搜索姓名、账号或仓库" value="'+esc(query)+'"><button id="subFind">确定</button><button id="subReset">重置</button></div>':'')+'<div class="tablewrap"><table><thead><tr>'+(isAccounts?["姓名","登录账号","角色","已分配仓库","状态","操作"]:["角色名称","权限数量","使用人数","操作"]).map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="foot"><span>'+(isAccounts?"子账号 "+shown.length+" 个":"共 "+d.roles.length+" 个角色")+'</span><span>仅演示，不涉及真实授权</span></div></div>';
  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>goSection(b.dataset.tab));
  $("subAdd").onclick=()=>isAccounts?editSubaccount():editSubaccountRole();
- if(isAccounts){$("subFind").onclick=()=>{query=$("subSearch").value.trim();drawSubaccountSettings(m)};$("subReset").onclick=()=>{query="";drawSubaccountSettings(m)}}
+ if(isAccounts){$("subSeed").onclick=seedDemoSubaccounts;$("subFind").onclick=()=>{query=$("subSearch").value.trim();drawSubaccountSettings(m)};$("subReset").onclick=()=>{query="";drawSubaccountSettings(m)}}
  document.querySelectorAll("[data-edit-sub]").forEach(b=>b.onclick=()=>editSubaccount(b.dataset.editSub));
  document.querySelectorAll("[data-scope-preview]").forEach(b=>b.onclick=()=>showWarehouseScopePreview(b.dataset.scopePreview));
  document.querySelectorAll("[data-edit-role]").forEach(b=>b.onclick=()=>editSubaccountRole(b.dataset.editRole));
