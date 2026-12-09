@@ -13,7 +13,7 @@ export type CommercialSection="grants"|"metering"|"storage"|"topup"|"consumption
 type Row={id:string;section:CommercialSection;name:string;fields:[string,string,string];status:string;at:string;description:string};
 const money=(n:number)=>"¥"+n.toFixed(2);
 const count=(n:number)=>n.toLocaleString("zh-CN");
-const knownTypes=new Set(["店铺服务","token 积分","数据资源","企业存储","账户充值"]);
+const knownTypes=new Set(["店铺服务","token 积分","数据资源","企业存储","账户充值","生态服务","商品采购"]);
 const safeId=(id:string)=>/^[A-Za-z0-9:_-]{1,160}$/.test(id)?id:null;
 const validTime=(at:string)=>typeof at==="string"&&at.length<=40&&Number.isFinite(Date.parse(at.replace(" ","T")));
 function grant(type:string,quantity:number){
@@ -29,7 +29,7 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   const name=(topup?"充值 ":"购买 ")+id,description="来源：客户端原有模拟交易；非真实资金。";
   if(topup)add("topup",id,name,["模拟钱包",money(amount),"模拟已到账"],"模拟已到账",at,description);
   else{
-   add("grants",id,name,[type,grant(type,quantity),"已发放（演示）"],"已发放",at,description);
+   if(type!=="生态服务"&&type!=="商品采购")add("grants",id,name,[type,grant(type,quantity),"已发放（演示）"],"已发放",at,description);
    add("consumption",id,name,[type,"一次购买",money(amount)],"模拟扣款",at,description);
   }
   add("billing",id,name,[topup?"账户充值":type,money(amount),"模拟成功"],"模拟成功",at,description);
@@ -143,7 +143,7 @@ export function useAdminCustomerSummary(org:string,authorized:boolean){
     let shops:null|{id:string;platform:string;status:string}[]=null;
     try{
      const raw=sessionStorage.getItem(demoStoreKey(org));
-     if(raw!==null&&!Array.isArray(JSON.parse(raw)))throw Error("invalid stores");
+     if(raw!==null){const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.some(s=>!s||typeof s.id!=="string"||typeof s.name!=="string"||s.platform!=="SHEIN"||!["已绑定","待授权"].includes(s.status)||typeof s.ownerMemberId!=="string")||new Set(parsed.map(s=>s.id)).size!==parsed.length)throw Error("invalid stores");}
      const stores=readDemoStoreBindings(org);
      shops=stores.filter(s=>!s.archived&&safeId(s.id)).map(s=>({id:s.id,platform:s.platform,status:s.connectionIssue?"连接异常":!s.platformStoreId?"待核验":demoStoreServiceActive(s)?"服务有效":"未开通或已到期"}));
     }catch{/* unknown is not zero */}
