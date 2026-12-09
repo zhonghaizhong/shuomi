@@ -21,13 +21,13 @@ export function emptyExecutorBook(organizationId:string,recipientId:string):Exec
 export function validateExecutorBook(b:ExecutorBook){
  if(b?.schema!==1||!validId(b.organizationId)||!validId(b.recipientId)||b.recipientId==="platform"||b.currency!=="CNY"||!Array.isArray(b.lines)||!Array.isArray(b.statements))throw Error("履约账本异常");
  const ids=new Set<string>(),used=new Set<string>(),statementIds=new Set<string>();let carry=0,last=-Infinity;
- for(const l of b.lines){
-  if(!l||!validId(l.id)||ids.has(l.id)||typeof l.sourceKey!=="string"||typeof l.contractKey!=="string"||!l.contractKey||l.contractKey.length>20000||!Array.isArray(l.refundIds)||new Set(l.refundIds).size!==l.refundIds.length||l.refundIds.some(x=>!validId(x))||!Number.isSafeInteger(l.amountCents)||!(l.kind==="settlement"&&l.amountCents>0&&l.refundIds.length===0||l.kind==="refund_adjustment"&&l.amountCents<0&&l.refundIds.length>0))throw Error("履约结算流水异常");
+ for(const l of b.lines as readonly ExecutorLine[]){
+  if(!l||!validId(l.id)||ids.has(l.id)||typeof l.sourceKey!=="string"||typeof l.contractKey!=="string"||!l.contractKey||l.contractKey.length>20000||!Array.isArray(l.refundIds)||new Set(l.refundIds).size!==l.refundIds.length||l.refundIds.some((x:string)=>!validId(x))||!Number.isSafeInteger(l.amountCents)||!(l.kind==="settlement"&&l.amountCents>0&&l.refundIds.length===0||l.kind==="refund_adjustment"&&l.amountCents<0&&l.refundIds.length>0))throw Error("履约结算流水异常");
   const parts=JSON.parse(l.sourceKey);if(!Array.isArray(parts)||parts.length!==3||!parts.every(validId))throw Error("履约结算来源异常");stamp(l.at);ids.add(l.id);
  }
- for(const s of b.statements){
+ for(const s of b.statements as readonly ExecutorStatement[]){
   if(!s||!validId(s.id)||statementIds.has(s.id)||!Array.isArray(s.lineIds)||!s.lineIds.length||stamp(s.cutoff)<last||stamp(s.cutoff)>stamp(s.at))throw Error("履约账单异常");
-  const lines=s.lineIds.map(id=>{if(used.has(id))throw Error("履约流水重复结算");const l=b.lines.find(x=>x.id===id);if(!l||stamp(l.at)>stamp(s.at))throw Error("履约账单缺少原始流水");used.add(id);return l});
+  const lines:ExecutorLine[]=s.lineIds.map((id:string)=>{if(used.has(id))throw Error("履约流水重复结算");const l=b.lines.find(x=>x.id===id);if(!l||stamp(l.at)>stamp(s.at))throw Error("履约账单缺少原始流水");used.add(id);return l});
   const pos=sum(lines.filter(l=>l.kind==="settlement").map(l=>l.amountCents)),adj=sum(lines.filter(l=>l.kind==="refund_adjustment").map(l=>l.amountCents)),net=sum([pos,adj,-carry]);
   if(s.positiveCents!==pos||s.adjustmentCents!==adj||s.carryInCents!==carry||s.payableCents!==Math.max(0,net)||s.carryOutCents!==Math.max(0,-net))throw Error("履约账单金额不一致");
   carry=s.carryOutCents;last=stamp(s.cutoff);statementIds.add(s.id);
