@@ -166,6 +166,53 @@ test("customer directory unifies navigation and preserves multi-organization rol
  await page.getByRole("row").filter({hasText:"custom-test"}).getByRole("button",{name:"查看详情"}).click();
  await expect(dialog).toContainText("已停用");
 });
+test("customer summaries refresh from the actual cockpit ledger and keep other organizations independent",async({page,context})=>{
+ await page.goto(base);
+ const summaryKey="shuomi:admin-customer-summary-v1:SM-ENT-000001";
+ await expect.poll(()=>page.evaluate(key=>{const e=JSON.parse(localStorage.getItem(key)||"null");return e?JSON.parse(e.payload).wallet:null},summaryKey)).toBe(8161);
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#customers");
+  const main=admin.getByRole("row").filter({hasText:"SM-ENT-000001"}),a=admin.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-ADMIN"}),b=admin.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-MEMBER"});
+  await expect(main.locator("td").nth(5)).toHaveText("¥8161.00");
+  await expect(main.locator("td").nth(6)).toHaveText("¥1839.00");
+  await expect(a.locator("td").nth(2)).toHaveText("模拟同事01");
+  await expect(a.locator("td").nth(5)).toHaveText("—");
+  await expect(b.locator("td").nth(5)).toHaveText("—");
+  await page.evaluate(()=>{
+   localStorage.setItem("shuomi-showcase-plans-direct-purchases-v1",JSON.stringify([{id:"TEST-TOPUP",at:new Date().toISOString(),type:"账户充值",quantity:100,amountCny:100,detail:"test",balanceAfter:8261,status:"模拟充值成功"}]));
+   window.dispatchEvent(new CustomEvent("shuomi-demo-purchases-changed",{detail:"SM-ENT-000001"}));
+  });
+  await expect(main.locator("td").nth(5)).toHaveText("¥8261.00");
+  await page.evaluate(()=>{
+   const key="shuomi-showcase-plans-direct-purchases-v1",rows=JSON.parse(localStorage.getItem(key)||"[]");rows[0].balanceAfter=1;localStorage.setItem(key,JSON.stringify(rows));window.dispatchEvent(new CustomEvent("shuomi-demo-purchases-changed",{detail:"SM-ENT-000001"}));
+  });
+  await expect(main.locator("td").nth(5)).toHaveText("待核对");
+  await expect(main.locator("td").nth(6)).toHaveText("¥1839.00");
+  await page.evaluate(()=>sessionStorage.setItem("shuomi-showcase-active-identity-v1",JSON.stringify({organizationId:"SIM-ORG-COLLEAGUE-ADMIN",memberId:"SIM-COLLEAGUE-01"})));
+  await page.reload();
+  await expect(a.locator("td").nth(5)).toHaveText("¥0.00");
+  await expect(a.locator("td").nth(4)).toHaveText("0 家");
+  await expect(b.locator("td").nth(5)).toHaveText("—");
+ }finally{await admin.close()}
+});
+test("customer directory paginates and counts accepted memberships without mistaking invitations for users",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.evaluate(()=>localStorage.setItem("shuomi-demo-account-suite-SM-ENT-000001-v1",JSON.stringify({members:[{id:"admin",name:"林晨",email:"admin@example.com",role:"管理员",status:"正常"},...Array.from({length:12},(_,i)=>({id:"TEST-"+i,name:"分页用户"+i,email:"u"+i+"@example.test",role:"子账号",status:"正常"})),{id:"INVITE",name:"待接受邀请",email:"invite@example.test",role:"子账号",status:"邀请中"}]})));
+ await page.reload();
+ const main=page.getByRole("row").filter({hasText:"SM-ENT-000001"});
+ await expect(main.locator("td").nth(3)).toHaveText("16 人");
+ await main.getByRole("button",{name:"16 人"}).click();
+ await expect(page.locator("#dialog")).toContainText("邀请中");
+ await page.locator("#customerClose").click();
+ await page.getByRole("tab",{name:"用户列表"}).click();
+ await expect(page.locator(".customer-table tbody tr")).toHaveCount(10);
+ await page.getByRole("button",{name:"下一页"}).click();
+ await expect(page.locator(".customer-table tbody tr")).toHaveCount(6);
+ await page.getByRole("button",{name:/多组织用户/}).click();
+ await expect(page.locator(".customer-table tbody tr")).toHaveCount(1);
+ await expect(page.locator(".customer-table tbody")).toContainText("SIM-COLLEAGUE-01");
+});
 test("customer tables use only organization-scoped wallet and shop snapshots",async({page})=>{
  await page.goto("/shuomi/admin/#customers/companies");
  await expect(page.getByRole("columnheader",{name:"钱包余额"})).toBeVisible();
