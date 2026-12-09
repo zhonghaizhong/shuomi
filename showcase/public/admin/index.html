@@ -71,18 +71,19 @@ dialog{width:min(760px,94vw)}.dialogbody{gap:16px}.detail-summary{display:flex;a
 .sub-tree summary span:last-child{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;border-radius:5px;padding:2px 7px;background:var(--bg);white-space:nowrap}
 .sub-tree details[data-has-selection="true"]>summary span:last-child{background:var(--soft);color:var(--fg)}
 .sub-tree .sub-children{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:10px 12px 12px 30px;border-top:1px solid var(--border)}
-.dialogbody .sub-check{display:flex;align-items:center;gap:10px;margin:0;min-width:0;padding:8px 10px;border-radius:6px;border:1px solid transparent;cursor:pointer;min-height:36px;line-height:1.45}
+.dialogbody .sub-check{position:relative;display:flex;align-items:center;gap:10px;margin:0;min-width:0;padding:8px 10px;border-radius:6px;border:1px solid transparent;cursor:pointer;min-height:36px;line-height:1.45}
 .sub-check span{overflow-wrap:anywhere;font-size:13px}
 .sub-check:hover{background:var(--card)}
 .sub-check:has(input:checked){background:var(--soft);border-color:var(--accent)}
-.sub-tree .sub-check{position:relative;border-color:var(--border);background:var(--surface)}
-.sub-tree .sub-check:hover{border-color:var(--accent);background:var(--card)}
-.sub-tree .sub-check:has(input:checked){background:var(--soft);border-color:var(--accent);color:var(--fg);font-weight:600}
+.dialogbody .sub-check{border-color:var(--border);background:var(--surface)}
+.dialogbody .sub-check:hover{border-color:var(--accent);background:var(--card)}
+.dialogbody .sub-check:has(input:checked){background:var(--soft);border-color:var(--accent);color:var(--fg);font-weight:600}
 #dialog .sub-check input[type=checkbox]{position:absolute;opacity:0;width:1px!important;height:1px;min-width:0;margin:0;padding:0}
 .dialogbody .sub-check::before{content:"";width:15px;height:15px;flex:0 0 15px;border:1.5px solid var(--muted);border-radius:50%;background:transparent;box-sizing:border-box}
 .dialogbody .sub-check:has(input:checked)::before{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 3px var(--surface)}
 .dialogbody .sub-check:hover::before{border-color:var(--accent)}
 .sub-check:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+@media(forced-colors:active){.dialogbody .sub-check::before{border-color:ButtonText}.dialogbody .sub-check:has(input:checked)::before{border-color:Highlight;background:Highlight;box-shadow:inset 0 0 0 3px Canvas;forced-color-adjust:none}.dialogbody .sub-check:has(input:checked){outline:1px solid Highlight}}
 .sub-tree summary .sub-group-select{position:relative;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:5px;padding:3px 9px;font-size:12px;color:var(--muted);white-space:nowrap}
 #dialog .sub-group-select input{position:absolute;opacity:0;width:1px!important;height:1px;min-width:0;margin:0;padding:0}
 .sub-group-select:has(input:checked),.sub-group-select:has(input:indeterminate){background:var(--soft);border-color:var(--accent);color:var(--fg)}
@@ -410,7 +411,7 @@ function drawServiceProcurements(m){
  });
  document.querySelectorAll("[data-eco-materials]").forEach(b=>b.onclick=()=>{
  const id=b.dataset.ecoMaterials;
- modal("核验办理资料",'<p>仅确认演示资料已核验。不上传、转发真实证件或客户联系方式。</p><label><input type="checkbox" id="ecoMaterialChecked"> 已核验演示办理资料</label><p role="alert" id="ecoMaterialError"></p>','<button id="ecoMaterialClose">取消</button><button class="primary" id="ecoMaterialConfirm">确认中转</button>');
+ modal("核验办理资料",'<p>仅确认演示资料已核验。不上传、转发真实证件或客户联系方式。</p><label class="sub-check"><input type="checkbox" id="ecoMaterialChecked"><span>已核验演示办理资料</span></label><p role="alert" id="ecoMaterialError"></p>','<button id="ecoMaterialClose">取消</button><button class="primary" id="ecoMaterialConfirm">确认中转</button>');
  $("ecoMaterialClose").onclick=close;
  $("ecoMaterialConfirm").onclick=async()=>{try{
  if(!$("ecoMaterialChecked").checked)throw Error("请先确认已核验资料");
