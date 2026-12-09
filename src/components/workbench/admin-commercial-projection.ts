@@ -140,12 +140,19 @@ export function useAdminCustomerSummary(org:string,authorized:boolean){
      // A balance discrepancy does not by itself invalidate individual purchase amounts.
      if((checked.ok||checked.issues.every(x=>x.startsWith("余额不一致：")))&&Number.isFinite(gross)&&gross>=0)spent=Math.round(gross*100)/100;
     }catch{/* invalid ledger is never replaced by a fake zero balance */}
-    let shops:null|{id:string;platform:string;status:string}[]=null;
+    let shops:null|{id:string;name:string;platform:string;region:string;type:string;ownerMemberId:string;connection:string;service:string;expiresAt:string|null;status:string}[]=null;
     try{
      const raw=sessionStorage.getItem(demoStoreKey(org));
      if(raw!==null){const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.some(s=>!s||typeof s.id!=="string"||typeof s.name!=="string"||s.platform!=="SHEIN"||!["已绑定","待授权"].includes(s.status)||typeof s.ownerMemberId!=="string")||new Set(parsed.map(s=>s.id)).size!==parsed.length)throw Error("invalid stores");}
      const stores=readDemoStoreBindings(org);
-     shops=stores.filter(s=>!s.archived&&safeId(s.id)).map(s=>({id:s.id,platform:s.platform,status:s.connectionIssue?"连接异常":!s.platformStoreId?"待核验":demoStoreServiceActive(s)?"服务有效":"未开通或已到期"}));
+     const now=Date.now();
+     const label=(v:unknown)=>typeof v==="string"?v.slice(0,160):"";
+     shops=stores.filter(s=>!s.archived&&safeId(s.id)).map(s=>{
+      const expiry=typeof s.serviceExpiresAt==="string"&&Number.isFinite(Date.parse(s.serviceExpiresAt))?s.serviceExpiresAt:null;
+      const connection=s.connectionIssue?"连接异常":!s.platformStoreId||s.platformIdStatus==="获取失败"?"待核验":"正常";
+      const service=expiry?(Date.parse(expiry)<=now?"已到期":Date.parse(expiry)-now<=7*86400000?"即将到期":"有效"):Number(s.servicePeriods)>0?"待核实":"未开通";
+      return {id:s.id,name:label(s.name),platform:s.platform,region:label(s.region),type:label(s.type),ownerMemberId:label(s.ownerMemberId),connection,service,expiresAt:expiry,status:s.connectionIssue?"连接异常":!s.platformStoreId?"待核验":demoStoreServiceActive(s)?"服务有效":"未开通或已到期"};
+     });
     }catch{/* unknown is not zero */}
     const payload=JSON.stringify({schema:1,organizationId:org,wallet,spent,walletStatus,shops});
     const previous=JSON.parse(localStorage.getItem(key)||"null");
