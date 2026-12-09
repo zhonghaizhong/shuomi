@@ -117,3 +117,45 @@ export function useAdminCommercialProjection(org:string,member:string,revision:s
   return()=>{window.clearInterval(clock);window.removeEventListener("storage",changed);window.removeEventListener(DEMO_PURCHASES_EVENT,refresh);window.removeEventListener(METER_EVENT,refresh);window.removeEventListener("shuomi-suite-updated",refresh);window.removeEventListener("focus",refresh)};
  },[org,member,revision]);
 }
+
+/** Minimal customer-directory projection; never a second ledger. The shell calls
+ * this for the active authorized demo administrator, including the cockpit.
+ * Only derived amounts and public demo store identifiers leave the workbench. */
+export const ADMIN_CUSTOMER_SUMMARY_PREFIX="shuomi:admin-customer-summary-v1:";
+export function useAdminCustomerSummary(org:string,authorized:boolean){
+ useEffect(()=>{
+  if(!authorized||! /^(SM-ENT-000001|SIM-ORG-COLLEAGUE-ADMIN)$/.test(org))return;
+  const key=ADMIN_CUSTOMER_SUMMARY_PREFIX+org;
+  const refresh=()=>{
+   try{
+    let wallet:number|null=null,spent:number|null=null,walletStatus:"verified"|"mismatch"|"unavailable"="unavailable";
+    try{
+     const raw=localStorage.getItem(demoPurchaseKey(org)),parsed=raw===null?[]:JSON.parse(raw);
+     const purchases=readDemoPurchases(org);
+     if(!Array.isArray(parsed)||parsed.length>200||parsed.length!==purchases.length)throw Error("invalid ledger");
+     const checked=reconcileDemoPurchases(purchases,org);
+     const gross=(org==="SM-ENT-000001"?plansDemoFacts.walletSpentCny:0)+purchases.filter(p=>p.status==="模拟购买成功"&&p.type!=="账户充值").reduce((sum,p)=>sum+Math.round(p.amountCny*100)/100,0);
+     if(checked.ok&&Number.isFinite(checked.recordedBalance)&&checked.recordedBalance>=0){wallet=checked.recordedBalance;walletStatus="verified"}
+     else walletStatus="mismatch";
+     // A balance discrepancy does not by itself invalidate individual purchase amounts.
+     if((checked.ok||checked.issues.every(x=>x.startsWith("余额不一致：")))&&Number.isFinite(gross)&&gross>=0)spent=Math.round(gross*100)/100;
+    }catch{/* invalid ledger is never replaced by a fake zero balance */}
+    let shops:null|{id:string;platform:string;status:string}[]=null;
+    try{
+     const raw=sessionStorage.getItem(demoStoreKey(org));
+     if(raw!==null&&!Array.isArray(JSON.parse(raw)))throw Error("invalid stores");
+     const stores=readDemoStoreBindings(org);
+     shops=stores.filter(s=>!s.archived&&safeId(s.id)).map(s=>({id:s.id,platform:s.platform,status:s.connectionIssue?"连接异常":!s.platformStoreId?"待核验":demoStoreServiceActive(s)?"服务有效":"未开通或已到期"}));
+    }catch{/* unknown is not zero */}
+    const payload=JSON.stringify({schema:1,organizationId:org,wallet,spent,walletStatus,shops});
+    const previous=JSON.parse(localStorage.getItem(key)||"null");
+    if(previous?.payload!==payload)localStorage.setItem(key,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
+   }catch{/* projection never interrupts the client */}
+  };
+  const changed=(e:StorageEvent)=>{if(e.key===null||e.key===demoPurchaseKey(org)||e.key===demoStoreKey(org))refresh()};
+  refresh();
+  window.addEventListener("storage",changed);window.addEventListener(DEMO_PURCHASES_EVENT,refresh);window.addEventListener("shuomi-demo-store-bindings-changed",refresh);window.addEventListener("focus",refresh);
+  const clock=window.setInterval(refresh,60000);
+  return()=>{window.clearInterval(clock);window.removeEventListener("storage",changed);window.removeEventListener(DEMO_PURCHASES_EVENT,refresh);window.removeEventListener("shuomi-demo-store-bindings-changed",refresh);window.removeEventListener("focus",refresh)};
+ },[org,authorized]);
+}
