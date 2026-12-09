@@ -23,6 +23,16 @@ describe("independent fulfillment settlement",()=>{
   expect(a.supplier.availableCents).toBe(-300);expect(a.executor.availableCents).toBe(-50);
   expect(fulfillmentAllocation(order,{...base,refunds:[refund],booked:{supplierCents:1700,executorCents:400}}).executor.availableCents).toBe(0);
  });
+ it("does not merge liabilities when supplier is also executor; platform mode has no external service liability",()=>{
+  const req={providerAccountId:"org",supplierId:"S",productId:"P",skuId:"SKU",quantity:2,availableQuantity:10,expectedAgreementId:"A",expectedVersion:1,freightCents:400};
+  const same=quoteApprovedPurchase({...agreement,executorId:"S",warehouseKind:"supplier"},req);
+  const a=fulfillmentAllocation(same,{...base,evidence:evidence.map(e=>({...e,executorId:"S"}))});
+  expect(a.supplier.recipientId).toBe(a.executor.recipientId);expect(a.supplier.role).not.toBe(a.executor.role);
+  expect(a.supplier.availableCents).toBe(2000);expect(a.executor.availableCents).toBe(450);
+  const rates=Object.fromEntries(Object.entries(agreement.rates).map(([key,rate])=>[key,{...rate,settlement:0}])) as PurchaseAgreement["rates"];
+  const own=quoteApprovedPurchase({...agreement,warehouseKind:"supplier",mode:"platform",executorId:"platform",rates},req);
+  expect(fulfillmentAllocation(own,{...base,evidence:evidence.map(e=>({...e,executorId:"platform"}))}).executor.availableCents).toBe(0);
+ });
  it("rejects wrong executor, duplicate refunds, over-refunds and post-shipment service refunds",()=>{
   expect(()=>fulfillmentAllocation(order,{...base,evidence:[{...evidence[0],executorId:"other"}]})).toThrow();
   expect(()=>fulfillmentAllocation(order,{...base,refunds:[refund,refund]})).toThrow();
