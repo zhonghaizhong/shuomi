@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {emptyExecutorBook,executorPositions,appendExecutorAdjustments,closeExecutorSettlement,validateExecutorBook,type ExecutorSource} from "./provider-executor-settlement";
 import {quoteApprovedPurchase,type PurchaseAgreement} from "./provider-purchase-agreement";
 import {fulfillmentAllocation,type AllocationRefund,type ExecutionEvidence} from "./provider-fulfillment-settlement";
+import {allocateExecutorRefunds} from "./provider-executor-refund";
 import {fulfillmentServiceKeys} from "./provider-fulfillment-pricing";
 const agreement:PurchaseAgreement={id:"A",version:1,status:"approved",providerAccountId:"org",supplierId:"S",productId:"P",skuId:"SKU",warehouseId:"W",warehouseKind:"partner",mode:"delegated",executorId:"X",supplierCents:1000,customerCents:1500,rates:{labeling:{basis:"unit",sale:100,settlement:50},inspection:{basis:"unit",sale:100,settlement:50},packing:{basis:"order",sale:200,settlement:100},dispatch:{basis:"order",sale:300,settlement:150}}};
 const order=quoteApprovedPurchase(agreement,{providerAccountId:"org",supplierId:"S",productId:"P",skuId:"SKU",quantity:2,availableQuantity:10,expectedAgreementId:"A",expectedVersion:1,freightCents:400});
@@ -76,5 +77,25 @@ describe("recipient-scoped fulfillment settlement book",()=>{
   const b=emptyExecutorBook("org","X");
   expect(executorPositions(b,[{...source,openDispute:true}],at(9))[0].heldCents).toBe(450);
   expect(()=>closeExecutorSettlement(b,[source],{id:"early",cutoff:at(6),now:at(9)})).toThrow();
+ });
+});
+
+describe("pinned cumulative executor refund policy",()=>{
+ const refundSource=(id:string,labeling:number,day:number)=>({confirmedAt:at(day),refund:{id,reason:"未执行服务",customerCents:0,supplierCents:0,deliveryRefunds:{labeling,inspection:0,packing:0,freight:0}}});
+ it("splits partial service refunds deterministically, with no cent leakage",()=>{
+  const rows=allocateExecutorRefunds(order,[refundSource("R3",100,3),refundSource("R1",33,1),refundSource("R2",67,2)]);
+  expect(rows.map(x=>x.services.labeling?.executorCents)).toEqual([16,34,50]);
+  expect(rows.reduce((n,x)=>n+(x.services.labeling?.executorCents??0),0)).toBe(100);
+ });
+ it("rejects excess or duplicate refunds and missing policy",()=>{
+  expect(()=>allocateExecutorRefunds(order,[refundSource("R",201,1)])).toThrow();
+  expect(()=>allocateExecutorRefunds(order,[refundSource("R",1,1),refundSource("R",1,2)])).toThrow();
+  expect(()=>allocateExecutorRefunds({...order,executorRefundPolicy:undefined},[refundSource("R",1,1)])).toThrow();
+ });
+ it("applies verified partial refund to executor book independently of product liability",()=>{
+  const rows=allocateExecutorRefunds(order,[refundSource("R",100,2)]);
+  const p=fulfillmentAllocation(order,{...base,refunds:rows});
+  expect(p.executor.netCents).toBe(400);
+  expect(p.supplier.netCents).toBe(2000);
  });
 });
