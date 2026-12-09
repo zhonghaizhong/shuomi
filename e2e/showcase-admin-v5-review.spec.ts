@@ -138,6 +138,34 @@ test("V5 simultaneous tabs cannot create duplicate catalog requests or overwrite
  }finally{await Promise.all([other,admin1,admin2].map(p=>p.close()))}
 });
 
+test("customer directory unifies navigation and preserves multi-organization roles without cross-tenant resources",async({page})=>{
+ await page.goto("/shuomi/admin/#customers");
+ await expect(page.getByRole("heading",{name:"客户列表"})).toBeVisible();
+ await expect(page.getByRole("tab",{name:"组织列表"})).toHaveAttribute("aria-selected","true");
+ await expect(page.locator("#nav [data-sub]")).toHaveCount(3);
+ await page.getByRole("tab",{name:"用户列表"}).click();
+ const colleague=page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"});
+ await colleague.getByRole("button",{name:"3 个",exact:true}).click();
+ const dialog=page.locator("#dialog");
+ await expect(dialog).toContainText("模拟企业A（运营公司）");
+ await expect(dialog).toContainText("模拟企业B（供应链公司）");
+ await expect(dialog.getByRole("row").filter({hasText:"模拟企业A（运营公司）"})).toContainText("管理员");
+ await expect(dialog.getByRole("row").filter({hasText:"模拟企业B（供应链公司）"})).toContainText("子账号");
+ await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+ await page.getByRole("tab",{name:"组织列表"}).click();
+ await page.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-ADMIN"}).getByRole("button",{name:"查看详情"}).click();
+ await expect(dialog).toContainText("该组织尚未接入独立业务快照");
+ await expect(dialog.locator("#customerResources")).toHaveCount(0);
+ await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+ await page.evaluate(()=>localStorage.setItem("shuomi-demo-account-suite-SM-ENT-000001-v1",JSON.stringify({members:[{id:"admin",name:"林晨",email:"admin@example.com",role:"管理员",status:"正常"},{id:"custom-test",name:"客户端新增人员",email:"custom@example.test",role:"运营",status:"已停用"}]})));
+ await page.reload();
+ await page.getByRole("tab",{name:"用户列表"}).click();
+ await page.locator("#customerSearch").fill("客户端新增人员");
+ await page.locator("#customerFind").click();
+ await expect(page.getByRole("row").filter({hasText:"custom-test"})).toBeVisible();
+ await page.getByRole("row").filter({hasText:"custom-test"}).getByRole("button",{name:"查看详情"}).click();
+ await expect(dialog).toContainText("已停用");
+});
 test("subaccounts inherit roles; warehouse assignment is maintained from warehouse management",async({page})=>{
  const key="shuomi:admin-subaccount-config-demo-v1";
  await page.goto("/shuomi/admin/#supply/warehouseRegistry");
