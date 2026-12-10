@@ -423,6 +423,7 @@ function readCustomerSummary(o){
    const x=JSON.parse(env.payload),validAmount=n=>n===null||(typeof n==="number"&&Number.isFinite(n)&&n>=0);
    if(x.schema!==1||x.organizationId!==o.id||!validAmount(x.wallet)||!validAmount(x.spent)||!["verified","mismatch","unavailable"].includes(x.walletStatus)||x.walletStatus==="verified"&&x.wallet===null||x.walletStatus!=="verified"&&x.wallet!==null)throw Error("invalid");
    if(x.shops!==null&&(!Array.isArray(x.shops)||x.shops.some(s=>!s||typeof s.id!=="string"||typeof s.platform!=="string"||typeof s.status!=="string"||["name","region","type","ownerMemberId"].some(k=>s[k]!==undefined&&typeof s[k]!=="string")||s.connection!==undefined&&!["正常","连接异常","待核验"].includes(s.connection)||s.service!==undefined&&!["有效","即将到期","已到期","未开通","待核实"].includes(s.service)||s.expiresAt!==undefined&&s.expiresAt!==null&&(typeof s.expiresAt!=="string"||!Number.isFinite(Date.parse(s.expiresAt))))||new Set(x.shops.map(s=>s.id)).size!==x.shops.length))throw Error("invalid");
+   if(x.transactions!==undefined&&x.transactions!==null&&(o.id!==demoOrgA||!Array.isArray(x.transactions)||x.transactions.length>200||new Set(x.transactions.map(t=>t?.id)).size!==x.transactions.length||x.transactions.some(t=>!t||typeof t.id!=="string"||!/^[A-Za-z0-9:_-]{1,160}$/.test(t.id)||typeof t.at!=="string"||!Number.isFinite(Date.parse(t.at))||typeof t.amount!=="number"||!Number.isFinite(t.amount)||t.amount<=0||!["账户充值","店铺服务","token 积分","数据资源","企业存储","生态服务","商品采购"].includes(t.type)||!["topup","consumption"].includes(t.kind)||(t.kind==="topup")!==(t.type==="账户充值"))))throw Error("invalid transactions");
    return {...x,updatedAt:env.updatedAt};
   }catch{return {wallet:null,spent:null,walletStatus:"unavailable",shops:null,updatedAt:null}}
  }
@@ -500,7 +501,11 @@ function drawCustomerDirectory(){
   const contact=(key,label,value,masked)=>value?'<dt>'+label+'</dt><dd><span>'+esc(masked)+'</span> <button type="button" class="customer-relation-link" data-customer-reveal="'+key+'" data-customer-reveal-user="'+esc(id)+'">查看完整</button></dd>':"";
   show("用户详情 · "+u.name,'<dl class="customer-details customer-contact-details">'+contact("email","登录账号",u.email,maskCustomerEmail(u.email))+contact("phone","手机号码",u.phone,maskCustomerPhone(u.phone))+'</dl>'+fields([["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin]].filter(([key,value])=>key==="用户编号"||value!=="—"))+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations",true),back);
  };
- const scopedCommercial=o=>primary(o)&&commercialUpdated?state.records.filter(r=>r.commercialProjection):[];
+ const scopedCommercial=o=>{
+  if(primary(o)&&commercialUpdated)return state.records.filter(r=>r.commercialProjection);
+  if(o.id!==demoOrgA||!Array.isArray(summary(o)?.transactions))return [];
+  return summary(o).transactions.map(t=>({id:"customer:"+o.id+":"+t.id,section:t.kind,name:(t.kind==="topup"?"充值 ":"购买 ")+t.id,fields:t.kind==="topup"?["模拟钱包",amount(t.amount),"模拟已到账"]:[t.type,"一次购买",amount(t.amount)],status:t.kind==="topup"?"模拟已到账":"模拟扣款",eventAt:t.at,updated:t.at,description:"本组织独立模拟交易"}));
+ };
  const resourceSpecs=[["store","店铺续费期数"],["ai","AI积分"],["data","数据额度"],["storage","存储空间"]];
  const resourceValues=r=>{
   if(!r)return null;
@@ -533,7 +538,7 @@ function drawCustomerDirectory(){
   const financeAvailable=orgWallet(o)!=="—"||orgSpent(o)!=="—"||records.some(r=>["topup","consumption","billing"].includes(r.section));
   const overview=card("wallet","钱包余额",orgWallet(o),financeAvailable)+card("spent","累计消费",orgSpent(o),financeAvailable)+card("members","组织成员",knownMembers(o)+" 人",true)+card("shops","绑定店铺",shopRows(o)===null?"—":shopRows(o).length+" 家",shopRows(o)!==null);
   const resourceCards=resources.filter(r=>r.value).map(({key,label,value:v})=>v?'<button type="button" class="customer-resource-card" data-overview-resource="'+key+'"><strong>'+label+'</strong><span class="customer-resource-values"><span><small>资源总量</small><strong>'+esc(trimGiB(v.total))+'</strong></span><span><small>可分配额度</small><strong>'+esc(trimGiB(v.available))+'</strong></span></span></button>':'<div class="customer-resource-card"><strong>'+label+'</strong><span class="muted">暂无本组织资源快照</span></div>').join("");
-  const resourceNotice=primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。";
+  const resourceNotice=primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":summary(o)?"本组织资源与权益明细尚未接入；已关联的独立账单和店铺正常显示。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。";
   let panel="";
   if(tab==="overview")panel='<h3>经营概况</h3><div class="customer-overview-grid">'+overview+'</div>'+(resourceCards?'<h3>资源与权益</h3><div class="customer-resource-grid">'+resourceCards+'</div>':'<p class="muted">'+resourceNotice+'</p>');
   else if(tab==="members")panel=customerMembershipTable(memberRows(id),d,"members",true);
