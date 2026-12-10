@@ -48,3 +48,29 @@ export function useDemoIdentity(){
  },[]);
  return {identity,organizations,switchIdentity};
 }
+
+/** The external demo organization has a single, explicitly scoped mock
+ * certification request shared with the existing admin review screen.
+ * Never use this local fixture as production certification or authorization. */
+const orgAReviewId="DEMO-VERIFY-ORG-A-01";
+const orgAReviewKey="shuomi:admin-review-demo-v1:verify:"+orgAReviewId;
+function readExternalCertification(identity:DemoIdentity):string{
+ if(!getDemoMembership(identity))return "";
+ if(identity.organizationId===demoOtherOrganizations[1].id)return "未认证（演示）";
+ try{
+  const r=JSON.parse(localStorage.getItem(orgAReviewKey)||"null");
+  if(r?.schema!==1||r.id!==orgAReviewId||r.section!=="verify"||r.organizationId!==identity.organizationId||r.memberId!==identity.memberId)return "待核实";
+  return r.status==="待审核"?"待审核（演示）":r.status==="已通过"?"已认证（演示）":r.status==="未通过"?"审核未通过（演示）":"待核实";
+ }catch{return "待核实"}
+}
+export function useExternalCertification(identity:DemoIdentity){
+ const [status,setStatus]=useState("");
+ useEffect(()=>{
+  const refresh=()=>setStatus(readExternalCertification(identity));
+  refresh();
+  const onStorage=(event:StorageEvent)=>{if(event.key===null||event.key===orgAReviewKey)refresh()};
+  window.addEventListener("storage",onStorage);window.addEventListener("focus",refresh);
+  return()=>{window.removeEventListener("storage",onStorage);window.removeEventListener("focus",refresh)};
+ },[identity.organizationId,identity.memberId]);
+ return status;
+}
