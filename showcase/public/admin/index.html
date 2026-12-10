@@ -63,16 +63,28 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-relation-table table{width:100%;min-width:0;table-layout:fixed}
 .customer-relation-table th,.customer-relation-table td{white-space:normal;overflow-wrap:anywhere;padding:10px 12px}
 .customer-relation-table th{font-size:12px;font-weight:500}
-.customer-relation-person{display:flex;align-items:center;gap:9px;min-width:0}
-.customer-relation-avatar{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:var(--soft);color:#aea5ff;font-weight:600}
-.customer-relation-avatar.admin{background:#7367f026}
-.customer-relation-identity{min-width:0;display:grid;gap:3px}
-.customer-relation-identity small{font-size:11px;color:var(--muted);font-weight:400;overflow-wrap:anywhere}
+.customer-relation-table td{font-size:13px;padding:10px 12px}
+.customer-relation-table .customer-relation-link{font-size:13px;line-height:1.4}
+@media(max-width:680px){
+ .customer-relation-table table,.customer-relation-table tbody{display:block;width:100%}
+ .customer-relation-table colgroup{display:none}
+ .customer-relation-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .customer-relation-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;border-bottom:1px solid var(--border)}
+ .customer-relation-table tr:last-child{border-bottom:0}
+ .customer-relation-table td{display:block;min-width:0;border:0;padding:5px 7px}
+ .customer-relation-table td:first-child{grid-column:1/-1}
+ .customer-relation-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
+}
+
+
+
+
+
 .customer-relation-link{padding:0;border:0;background:transparent;text-align:left;color:#aea5ff;font-weight:600;overflow-wrap:anywhere}
 .customer-relation-link:hover{text-decoration:underline}
 .customer-relation-name{font-weight:600}
 .customer-relation-role.admin{color:#aea5ff;font-weight:600}
-.light .customer-relation-avatar,.light .customer-relation-link,.light .customer-relation-role.admin{color:#6457d3}
+.light .customer-relation-link,.light .customer-relation-role.admin{color:#6457d3}
 .customer-relation-status{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
 .customer-relation-status::before{content:"";width:7px;height:7px;flex:0 0 7px;background:currentColor;border-radius:50%}
 .customer-relation-status.active{color:var(--green)}
@@ -162,7 +174,7 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-overview-records th:first-child{width:29%}.customer-overview-records th:nth-child(2){width:45%}.customer-overview-records th:last-child{width:12%}
 @media(max-width:650px){.customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-overview-header{align-items:flex-start;flex-wrap:wrap}.customer-resource-grid{grid-template-columns:1fr}.customer-overview-meta>span{flex-wrap:wrap}.customer-overview-card>strong{font-size:18px}}
 @media(max-width:800px){.customer-shop-table table{min-width:780px}.customer-shop-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:540px){#dialog:has(.customer-relation-dialog) .dialoghead,#dialog:has(.customer-relation-dialog) .dialogbody,#dialog:has(.customer-relation-table) .dialogfoot{padding-left:12px;padding-right:12px}.customer-relation-avatar{display:none}.customer-relation-table th,.customer-relation-table td{padding:8px 5px;font-size:11px}.customer-relation-link,.customer-relation-status{font-size:12px}.customer-relation-summary{gap:6px 12px}}.nav-backdrop{display:none}
+@media(max-width:540px){#dialog:has(.customer-relation-dialog) .dialoghead,#dialog:has(.customer-relation-dialog) .dialogbody,#dialog:has(.customer-relation-table) .dialogfoot{padding-left:12px;padding-right:12px}.customer-relation-table th,.customer-relation-table td{padding:8px 5px;font-size:11px}.customer-relation-link,.customer-relation-status{font-size:12px}.customer-relation-summary{gap:6px 12px}}.nav-backdrop{display:none}
 body.nav-collapsed{--nav-width:76px}body.nav-collapsed .brand{justify-content:center;padding:12px 0;flex-direction:column;gap:6px;min-height:91px}body.nav-collapsed .brand-copy,body.nav-collapsed .nav-label,body.nav-collapsed .nav-chevron,body.nav-collapsed .nav-sub,body.nav-collapsed .group,body.nav-collapsed .nav-person{display:none}
 body.nav-collapsed #nav{padding:6px 10px}body.nav-collapsed .nav{justify-content:center;padding:9px 0;min-height:43px}body.nav-collapsed .nav-section{padding:5px 0}body.nav-collapsed .nav-footer{flex-direction:column;padding:10px 0;gap:6px}body.nav-collapsed .tabs{display:flex}
 @media(max-width:1100px){.main{padding:20px}.top{padding:0 20px}}
@@ -410,16 +422,22 @@ function customerMembershipTable(rows,d,mode,withStats=false){
  const stats=withStats?'<div class="customer-relation-summary">'+stat(isOrg?"成员":"所属组织",accepted.length)+stat("管理员",admins)+stat(isOrg?"其他成员":"其他角色",accepted.length-admins)+(isOrg&&invites?stat("待接受邀请",invites):"")+'</div>':"";
  const date=m=>typeof m.joined==="number"&&Number.isFinite(m.joined)?new Date(m.joined).toISOString().slice(0,10):"—";
  const sorted=[...rows].sort((a,b)=>Number(a.status==="邀请中")-Number(b.status==="邀请中")||Number(b.role==="管理员")-Number(a.role==="管理员"));
+ const headings=isOrg?["成员姓名","用户编号","邮箱","手机号码","组织角色","成员状态","加入时间"]:["组织名称","组织编号","主体类型","组织角色","成员状态","加入时间"];
+ const widths=isOrg?[13,18,23,13,11,10,12]:[25,25,10,13,12,15];
  const body=sorted.map(m=>{
   const user=d.users.find(u=>u.id===m.userId),org=d.organizations.find(o=>o.id===m.orgId);
-  const name=isOrg?(user?.name||m.name):(org?.name||m.orgId),sub=isOrg?maskCustomerEmail(user?.email||m.email):m.orgId,phone=isOrg?(user?.phone||m.phone||""):"";
+  const name=isOrg?(user?.name||m.name):(org?.name||m.orgId);
   const canOpen=isOrg?!!user&&m.status!=="邀请中":!!org;
   const action=isOrg?"data-relation-user":"data-relation-org",id=isOrg?m.userId:m.orgId;
   const tone=m.status==="正常"?"active":m.status==="已停用"?"disabled":m.status==="邀请中"?"pending":"unknown";
-  return '<tr><td><div class="customer-relation-person"><span class="customer-relation-avatar '+(m.role==="管理员"?"admin":"")+'" aria-hidden="true">'+esc(isOrg?Array.from(name)[0]||"·":"企")+'</span><div class="customer-relation-identity">'+(canOpen?'<button type="button" class="customer-relation-link" '+action+'="'+esc(id)+'">'+esc(name)+'</button>':'<span class="customer-relation-name">'+esc(name)+'</span>')+'<small>'+esc(sub)+'</small>'+(phone?'<small>'+esc(maskCustomerPhone(phone))+'</small>':"")+'</div></div></td><td><span class="customer-relation-role '+(m.role==="管理员"?"admin":"")+'">'+esc(m.role)+'</span></td><td><span class="customer-relation-status '+tone+'">'+esc(m.status)+'</span></td><td class="customer-relation-date">'+esc(date(m))+'</td></tr>';
+  const nameCell=canOpen?'<button type="button" class="customer-relation-link" '+action+'="'+esc(id)+'">'+esc(name)+'</button>':'<span class="customer-relation-name">'+esc(name)+'</span>';
+  const cols=isOrg?[nameCell,'<span class="customer-org-id">'+esc(user?.displayId||"—")+'</span>',esc(maskCustomerEmail(user?.email||m.email)),esc(user?.phone||m.phone?maskCustomerPhone(user?.phone||m.phone):"—")]:[nameCell,'<span class="customer-org-id">'+esc(m.orgId)+'</span>',esc(org?.type||"未核实")];
+  cols.push('<span class="customer-relation-role '+(m.role==="管理员"?"admin":"")+'">'+esc(m.role)+'</span>','<span class="customer-relation-status '+tone+'">'+esc(m.status)+'</span>','<span class="customer-relation-date">'+esc(date(m))+'</span>');
+  return '<tr>'+cols.map((value,i)=>'<td data-label="'+headings[i]+'">'+value+'</td>').join("")+'</tr>';
  }).join("");
- return stats+'<div class="customer-relation-table"><table><colgroup><col style="width:43%"><col style="width:18%"><col style="width:18%"><col style="width:21%"></colgroup><thead><tr><th scope="col">'+(isOrg?"成员信息":"组织信息")+'</th><th scope="col">组织角色</th><th scope="col">成员状态</th><th scope="col">加入时间</th></tr></thead><tbody>'+body+'</tbody></table></div>'+(rows.length?"":'<p class="muted">暂无关联记录</p>');
+ return stats+'<div class="customer-relation-table '+(isOrg?"customer-members-table":"customer-membership-org-table")+'"><table><colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join("")+'</colgroup><thead><tr>'+headings.map(h=>'<th scope="col">'+h+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(rows.length?"":'<p class="muted">暂无关联记录</p>');
 }
+
 function readCustomerSummary(o){
   try{
    const env=JSON.parse(localStorage.getItem(customerSummaryPrefix+o.id)||"null");
