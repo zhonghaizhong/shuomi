@@ -358,6 +358,10 @@ test("organization overview avoids duplicated member tables and reuses scoped fi
  await expect(dialog.getByRole("button",{name:"查看详情",exact:true})).toHaveCount(0);
  await dialog.locator("[data-overview-action=wallet]").click();
  await expect(dialog.getByRole("tab",{name:"钱包与账单",exact:true})).toHaveAttribute("aria-selected","true");
+ await expect(dialog.getByRole("columnheader",{name:"交易金额",exact:true})).toBeVisible();
+ await expect(dialog.getByRole("columnheader",{name:"交易时间",exact:true})).toBeVisible();
+ await expect(dialog.getByRole("row").filter({hasText:"TEST-TOPUP"}).locator("td").nth(2)).toHaveText("¥100.00");
+ await expect(dialog.getByRole("row").filter({hasText:"TEST-SPENT"}).locator("td").nth(2)).toHaveText("¥168.00");
  await expect(dialog).toContainText("TEST-TOPUP");
  await expect(dialog).toContainText("TEST-SPENT");
  await dialog.getByRole("button",{name:"充值记录",exact:true}).click();
@@ -371,6 +375,9 @@ test("organization overview avoids duplicated member tables and reuses scoped fi
  await dialog.locator("[data-overview-resource=ai]").click();
  await expect(dialog.getByRole("tab",{name:"资源与权益",exact:true})).toHaveAttribute("aria-selected","true");
  await expect(dialog).toContainText("79 积分");
+ await expect(dialog.getByRole("columnheader",{name:"已使用",exact:true})).toBeVisible();
+ await expect(dialog.locator(".customer-resource-table tbody tr")).toHaveCount(1);
+ await expect(dialog.locator(".customer-resource-table tbody tr").first().locator("td").nth(3)).toHaveText("1 积分");
  await expect(dialog).toContainText("TEST-AI");
  await dialog.getByRole("tab",{name:"组织概况",exact:true}).click();
  await dialog.locator("[data-overview-action=members]").click();
@@ -398,6 +405,8 @@ test("customer tables use only organization-scoped wallet and shop snapshots",as
  const main=page.getByRole("row").filter({hasText:"SM-ENT-000001"});
  const other=page.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-ADMIN"});
  await expect(main.locator("td").nth(5)).toHaveText("—");
+ await expect(page.getByRole("columnheader",{name:"组织状态",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("columnheader",{name:"创建时间",exact:true})).toHaveCount(0);
  await page.evaluate(()=>{
   const at=new Date().toISOString(),wrap=(rows:unknown[])=>JSON.stringify({updatedAt:at,payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows})});
   localStorage.setItem("shuomi:admin-commercial-demo-v1:SM-ENT-000001",wrap([
