@@ -467,6 +467,40 @@ test("organization store table restores names and independent statuses from scop
  await dialog.getByRole("button",{name:"确定",exact:true}).click();
  await expect(row).toHaveCount(1);
 });
+test("organization referral tab uses member-scoped source records and read-only pagination",async({page,context})=>{
+ await page.goto(base);
+ const key="shuomi:admin-referral-summary-v1:SM-ENT-000001";
+ await expect.poll(()=>page.evaluate(key=>{const e=JSON.parse(localStorage.getItem(key)||"null");return e?JSON.parse(e.payload).members?.length:0},key)).toBe(4);
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#customers/companies");
+  const dialog=admin.locator("#dialog");
+  await admin.locator("[data-customer-org=SM-ENT-000001]").click();
+  await dialog.getByRole("tab",{name:"推广与收益",exact:true}).click();
+  await expect(dialog.locator(".customer-overview-grid")).toContainText("累计收益");
+  await expect(dialog.getByRole("columnheader",{name:"推广人",exact:true})).toBeVisible();
+  await expect(dialog.locator("#customerReferralPagination")).toBeInViewport();
+  await expect(dialog.locator(".customer-referral-table tbody tr")).toHaveCount(10);
+  await dialog.locator("#customerReferralPagination").getByRole("button",{name:"下一页"}).click();
+  await expect(dialog.locator("#customerReferralPagination .customer-shop-page-number")).toContainText("2 /");
+  await dialog.getByRole("button",{name:"收益明细",exact:true}).click();
+  await expect(dialog.getByRole("columnheader",{name:"收益金额",exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:"提现记录",exact:true}).click();
+  await expect(dialog.getByRole("columnheader",{name:"提现方式",exact:true})).toBeVisible();
+  await expect(dialog.getByRole("button",{name:/申请提现|去审核/})).toHaveCount(0);
+  await dialog.locator("#customerClose").click();
+  await admin.locator("[data-customer-org=SIM-ORG-PERSONAL-02]").click();
+  await dialog.getByRole("tab",{name:"推广与收益",exact:true}).click();
+  await expect(dialog).toContainText("暂无完整的本组织推广快照");
+  await expect(dialog.locator(".customer-referral-table")).toHaveCount(0);
+  await dialog.locator("#customerClose").click();
+  await admin.evaluate(()=>{const key="shuomi:admin-referral-summary-v1:SIM-ORG-PERSONAL-02",source=localStorage.getItem("shuomi:admin-referral-summary-v1:SM-ENT-000001");if(source)localStorage.setItem(key,source)});
+  await admin.locator("[data-customer-org=SIM-ORG-PERSONAL-02]").click();
+  await dialog.getByRole("tab",{name:"推广与收益",exact:true}).click();
+  await expect(dialog).toContainText("暂无完整的本组织推广快照");
+  await expect(dialog.locator(".customer-referral-table")).toHaveCount(0);
+ }finally{await admin.close()}
+});
 test("organization overview avoids duplicated member tables and reuses scoped finance, resource and shop details",async({page})=>{
  await page.goto("/shuomi/admin/#customers/companies");
  await page.evaluate(()=>{
@@ -489,7 +523,7 @@ test("organization overview avoids duplicated member tables and reuses scoped fi
  await expect(dialog.locator(".customer-relation-table")).toHaveCount(0);
  await expect(dialog.locator("#customerResources")).toHaveCount(0);
  await expect(dialog.locator("[data-overview-action=wallet]")).toContainText("¥336.00");
- await expect(dialog.getByRole("tab")).toHaveCount(5);
+ await expect(dialog.getByRole("tab")).toHaveCount(6);
  await expect(dialog.getByRole("button",{name:"查看详情",exact:true})).toHaveCount(0);
  await dialog.locator("[data-overview-action=wallet]").click();
  await expect(dialog.getByRole("tab",{name:"钱包与账单",exact:true})).toHaveAttribute("aria-selected","true");
