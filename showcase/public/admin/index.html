@@ -433,6 +433,7 @@ function drawCustomerDirectory(){
   if(resource)$("customerResources").onclick=()=>{close();goSection("enterpriseResources")};
   $("dialogBody").querySelectorAll("[data-relation-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.relationUser,restore));
   $("dialogBody").querySelectorAll("[data-relation-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.relationOrg,restore));
+  $("dialogBody").querySelectorAll("[data-customer-reveal]").forEach(b=>b.onclick=()=>revealCustomerField(b,"platform-admin","",b.dataset.customerRevealUser,b.dataset.customerReveal));
  };
  const fields=items=>'<dl class="customer-details">'+items.map(([n,v])=>'<dt>'+esc(n)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>';
  const showMembers=(id,back=null)=>show("组织成员",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(orgName(id))+'</p>'+customerMembershipTable(memberRows(id),d,"members",true)+'</section>',false,back);
@@ -470,9 +471,8 @@ function drawCustomerDirectory(){
  document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>{const o=d.organizations.find(x=>x.id===b.dataset.customerShops);if(o)showStores(o)});
  const showUser=(id,back=null)=>{
   const u=d.users.find(x=>x.id===id);if(!u)return;
-  const contact=(key,label,value,masked)=>value?'<dt>'+label+'</dt><dd><span>'+esc(masked)+'</span> <button type="button" class="customer-relation-link" data-customer-reveal="'+key+'">查看完整</button></dd>':"";
+  const contact=(key,label,value,masked)=>value?'<dt>'+label+'</dt><dd><span>'+esc(masked)+'</span> <button type="button" class="customer-relation-link" data-customer-reveal="'+key+'" data-customer-reveal-user="'+esc(id)+'">查看完整</button></dd>':"";
   show("用户详情 · "+u.name,'<dl class="customer-details customer-contact-details">'+contact("email","登录账号",u.email,maskCustomerEmail(u.email))+contact("phone","手机号码",u.phone,maskCustomerPhone(u.phone))+'</dl>'+fields([["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin],["全局账号状态","—"]])+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations"),false,back);
-  $("dialogBody").querySelectorAll("[data-customer-reveal]").forEach(b=>b.onclick=()=>revealCustomerField(b,"platform-admin","",id,b.dataset.customerReveal));
  };
  const scopedCommercial=o=>primary(o)&&commercialUpdated?state.records.filter(r=>r.commercialProjection):[];
  const resourceSpecs=[["store","店铺续费期数"],["ai","AI积分"],["data","数据额度"],["storage","存储空间"]];
@@ -1375,10 +1375,11 @@ function editCustomerAssignments(id){
 function showCustomerScopePreview(id){
  let v;try{v=customerPreviewAccess(id)}catch(e){notify(e.message);return}if(!v.account)return;
  const field=(value,key,user,org)=>{const level=v.policy.fields[key];if(level==="none"||!value)return "—";const masked=key==="phone"?maskCustomerPhone(value):key==="email"?maskCustomerEmail(value):"••••";return '<span>'+esc(masked)+'</span>'+(level==="full"?'<button type="button" class="customer-relation-link" data-preview-field="'+key+'" data-preview-user="'+esc(user||"")+'" data-preview-org="'+esc(org)+'">查看完整</button>':"")};
- const rows=v.orgs.map(o=>{const s=readCustomerSummary(o);return '<tr><td>'+esc(o.name)+'</td><td>'+v.memberships.filter(m=>m.orgId===o.id).length+'</td><td>'+field(s?.wallet==null?"":String(s.wallet),"wallet","",o.id)+'</td><td>'+field(s?.spent==null?"":String(s.spent),"spent","",o.id)+'</td></tr>'}).join("");
- const people=v.memberships.map(m=>{const u=v.users.find(x=>x.id===m.userId);return u?'<tr><td>'+esc(u.name)+'</td><td>'+esc(v.orgs.find(o=>o.id===m.orgId)?.name||"")+'</td><td>'+field(u.email,"email",u.id,m.orgId)+'</td><td>'+field(u.phone,"phone",u.id,m.orgId)+'</td></tr>':""}).join("");
+ const moneyKeys=["wallet","spent"].filter(k=>v.policy.fields[k]!=="none"),contactKeys=["email","phone"].filter(k=>v.policy.fields[k]!=="none");
+ const rows=v.orgs.map(o=>{const s=readCustomerSummary(o);return '<tr><td>'+esc(o.name)+'</td><td>'+v.memberships.filter(m=>m.orgId===o.id).length+'</td>'+moneyKeys.map(k=>'<td>'+field(s?.[k]==null?"":String(s[k]),k,"",o.id)+'</td>').join("")+'</tr>'}).join("");
+ const people=v.memberships.map(m=>{const u=v.users.find(x=>x.id===m.userId);return u?'<tr><td>'+esc(u.name)+'</td><td>'+esc(v.orgs.find(o=>o.id===m.orgId)?.name||"")+'</td>'+contactKeys.map(k=>'<td>'+field(u[k],k,u.id,m.orgId)+'</td>').join("")+'</tr>':""}).join("");
  const table=(headers,body)=>'<div class="customer-access-table"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>';
- modal("客户权限预览 · "+v.account.name,'<section class="customer-access-preview"><p class="muted">管理员模拟子账号视角，非正式登录或服务端鉴权。</p><p>所属角色：'+esc(v.role?.name||"—")+' · '+esc(v.account.enabled?"正常":"已停用")+' · 授权客户 '+v.orgs.length+' 家</p>'+(v.orgs.length?'<h3>组织范围</h3>'+table(["组织","成员人数","钱包余额","累计消费"],rows)+'<h3>成员信息</h3>'+table(["成员","所属组织","邮箱","手机号码"],people):'<p class="empty">无授权客户记录</p>')+'</section>','<button type="button" id="customerPreviewBack">返回</button><button type="button" id="customerPreviewClose">关闭</button>');
+ modal("客户权限预览 · "+v.account.name,'<section class="customer-access-preview"><p class="muted">管理员模拟子账号视角，非正式登录或服务端鉴权。</p><p>所属角色：'+esc(v.role?.name||"—")+' · '+esc(v.account.enabled?"正常":"已停用")+' · 授权客户 '+v.orgs.length+' 家</p>'+(v.orgs.length?'<h3>组织范围</h3>'+table(["组织","成员人数",...moneyKeys.map(k=>customerFields.find(([key])=>key===k)[1])],rows)+'<h3>成员信息</h3>'+table(["成员","所属组织",...contactKeys.map(k=>customerFields.find(([key])=>key===k)[1])],people):'<p class="empty">无授权客户记录</p>')+'</section>','<button type="button" id="customerPreviewBack">返回</button><button type="button" id="customerPreviewClose">关闭</button>');
  $("customerPreviewBack").onclick=()=>editCustomerAssignments(id);$("customerPreviewClose").onclick=close;
  $("dialogBody").querySelectorAll("[data-preview-field]").forEach(b=>b.onclick=()=>revealCustomerField(b,id,b.dataset.previewOrg,b.dataset.previewUser,b.dataset.previewField));
 }
