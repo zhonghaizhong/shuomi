@@ -175,7 +175,7 @@ test("customer relation dialogs expose account, role, membership status and actu
  await expect(dialog.locator(".customer-relation-summary")).toContainText("管理员 1 人");
  await expect(dialog.getByRole("columnheader",{name:"加入时间"})).toBeVisible();
  const member=dialog.getByRole("row").filter({hasText:"模拟同事01"});
- await expect(member).toContainText("colleague01@example.test");
+ await expect(member).toContainText("c***@example.test");
  await expect(member).toContainText("2026-11-22");
  const noOverflow=()=>dialog.locator(".customer-relation-table").evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector("table")!.scrollWidth<=el.clientWidth+1);
  expect(await noOverflow()).toBeTruthy();
@@ -200,6 +200,52 @@ test("customer relation dialogs expose account, role, membership status and actu
  await expect(dialog.getByRole("heading",{name:"所属组织",exact:true})).toBeVisible();
  await expect(dialog.locator(".customer-relation-summary")).toContainText("所属组织 3 个");
  expect(await noOverflow()).toBeTruthy();
+});
+test("customer contacts use source phone, mask lists, and audit explicit reveal",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.evaluate(()=>localStorage.setItem("shuomi-demo-account-suite-SM-ENT-000001-v1",JSON.stringify({members:[{id:"admin",name:"林晨",email:"admin@example.com",phone:"2025550142",role:"管理员",status:"正常"}]})));
+ await page.reload();
+ const dialog=page.locator("#dialog");
+ await page.getByRole("row").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"4 人"}).click();
+ await expect(dialog).toContainText("202****0142");
+ await expect(dialog).not.toContainText("2025550142");
+ await dialog.getByRole("button",{name:"林晨",exact:true}).click();
+ await expect(dialog).toContainText("202****0142");
+ await dialog.locator("[data-customer-reveal=phone]").click();
+ await expect(dialog).toContainText("2025550142");
+ const logs=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:admin-customer-sensitive-audit-v1")||"[]"));
+ expect(logs).toHaveLength(1);
+ expect(logs[0].action).toContain("查看完整手机号码");
+ expect(logs[0].name).toContain("platform-admin");
+ expect(JSON.stringify(logs)).not.toContain("2025550142");
+ await dialog.locator("#customerClose").click();
+ await page.getByRole("tab",{name:"用户列表"}).click();
+ await expect(page.getByRole("row").filter({hasText:"SM-USER-000001"})).toContainText("202****0142");
+});
+test("customer permission preview respects assigned organization, field levels, revoked role and disabled accounts",async({page})=>{
+ await page.goto("/shuomi/admin/#system/admins");
+ await page.evaluate(()=>{
+  localStorage.setItem("shuomi-demo-account-suite-SM-ENT-000001-v1",JSON.stringify({members:[{id:"admin",name:"林晨",email:"admin@example.com",phone:"2025550142",role:"管理员",status:"正常"}]}));
+  localStorage.setItem("shuomi:admin-subaccount-config-demo-v1",JSON.stringify({schema:2,roles:[{id:"R",name:"验收客服",permissions:["menu:companies","menu:users"],customerAccess:{scope:"assigned",orgs:[],fields:{phone:"full",email:"masked",wallet:"none",spent:"none"}}}],accounts:[{id:"A",name:"验收客服",login:"test-support",role:"R",enabled:true}],warehouseAssignments:[],customerAssignments:[{accountId:"A",orgId:"SM-ENT-000001"}]}));
+ });
+ await page.reload();
+ const dialog=page.locator("#dialog");
+ await page.locator("[data-customer-scope=A]").click();
+ await dialog.locator("#customerScopePreview").click();
+ await expect(dialog).toContainText("武汉硕米电子商务有限公司");
+ await expect(dialog).not.toContainText("模拟企业A");
+ await expect(dialog).toContainText("202****0142");
+ await expect(dialog).not.toContainText("2025550142");
+ await expect(dialog.locator("[data-preview-field=email]")).toHaveCount(0);
+ await dialog.locator("[data-preview-field=phone]").click();
+ await expect(dialog).toContainText("2025550142");
+ await dialog.locator("#customerPreviewClose").click();
+ await page.evaluate(()=>{const k="shuomi:admin-subaccount-config-demo-v1",v=JSON.parse(localStorage.getItem(k)!);v.accounts[0].enabled=false;localStorage.setItem(k,JSON.stringify(v))});
+ await page.reload();
+ await page.locator("[data-customer-scope=A]").click();
+ await dialog.locator("#customerScopePreview").click();
+ await expect(dialog).toContainText("无授权客户记录");
+ await expect(dialog).not.toContainText("2025550142");
 });
 test("customer summaries refresh from the actual cockpit ledger and keep other organizations independent",async({page,context})=>{
  await page.goto(base);
