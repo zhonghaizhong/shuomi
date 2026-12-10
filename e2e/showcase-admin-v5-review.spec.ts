@@ -404,6 +404,11 @@ test("organization shop dialog separates connection and service states, filters,
   await expect(dialog.getByRole("tab",{name:"绑定店铺",exact:true})).toHaveAttribute("aria-selected","true");
   for(const name of ["店铺名称","店铺编号","平台","站点","类型","负责人","连接状态","服务状态","到期时间"])await expect(dialog.getByRole("columnheader",{name,exact:true})).toBeVisible();
   await expect(dialog.locator(".customer-shop-table tbody tr")).toHaveCount(10);
+  const filterLayout=()=>dialog.locator(".customer-shop-filters").evaluate(el=>{const boxes=[...el.children].map(x=>x.getBoundingClientRect());return boxes.length===3&&boxes.every(b=>Math.abs(b.top-boxes[0].top)<=1&&b.width>0)&&boxes[2].right<=el.getBoundingClientRect().right+1});
+  expect(await filterLayout()).toBeTruthy();
+  await admin.setViewportSize({width:390,height:844});
+  expect(await filterLayout()).toBeTruthy();
+  await admin.setViewportSize({width:1280,height:900});
   await dialog.getByRole("button",{name:"下一页"}).click();
   await expect(dialog.locator(".customer-shop-table tbody tr")).toHaveCount(1);
   await dialog.getByRole("button",{name:/连接异常/}).click();
