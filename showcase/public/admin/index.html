@@ -129,10 +129,11 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 #dialog:has(.customer-shop-dialog) .dialoghead{padding:14px 20px}
 #dialog:has(.customer-shop-dialog) .dialogfoot{padding:10px 20px}
 .customer-shop-dialog{display:grid;gap:12px;min-width:0}
-.customer-shop-dialog .customer-shop-filters{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
-.customer-shop-dialog .customer-shop-filters select{flex:0 0 auto;width:auto;max-width:100%}
-.customer-shop-dialog .customer-shop-filters input{flex:0 1 320px;width:320px;min-width:140px;max-width:100%;margin:0}
-.customer-shop-dialog .customer-shop-filters button{flex:0 0 auto;width:auto;margin:0}
+#dialog .customer-shop-dialog .customer-shop-filters{display:grid;grid-template-columns:max-content minmax(0,320px) max-content;align-items:center;justify-content:start;gap:8px;margin:0;min-width:0;width:100%}
+#dialog .customer-shop-filters select,#dialog .customer-shop-filters input,#dialog .customer-shop-filters button{width:100%;min-width:0;max-width:100%;margin:0;height:40px}
+#dialog .customer-shop-filters select{max-width:145px}
+#dialog .customer-shop-filters button{white-space:nowrap;padding-inline:14px}
+@media(max-width:540px){#dialog .customer-shop-dialog .customer-shop-filters{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto;gap:5px}#dialog .customer-shop-filters select,#dialog .customer-shop-filters input,#dialog .customer-shop-filters button{font-size:12px;padding-inline:6px;height:36px}}
 .customer-shop-table td:first-child{min-width:0}
 
 .customer-shop-metrics{margin:0;gap:10px}
