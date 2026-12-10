@@ -83,6 +83,23 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-contact-details dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .customer-contact-details .customer-relation-link{font-size:12px}
 .customer-revealed-value{overflow-wrap:anywhere}
+#dialog:has(.customer-org-tabbed){width:min(1240px,96vw)}
+.customer-org-tabbed .customer-overview-header{padding-bottom:8px}
+.customer-org-tabbed .customer-overview-meta{padding-bottom:8px}
+.customer-org-tabbed .customer-org-tabs{margin:0;display:flex;gap:12px;flex-wrap:wrap;padding:0}
+.customer-org-tabs .tab{padding:9px 12px;white-space:nowrap}
+.customer-org-panel{display:grid;gap:12px;min-width:0}
+.customer-org-tabbed .customer-overview-card,.customer-org-tabbed .customer-resource-card{padding:12px;gap:7px}
+.customer-org-tabbed button.customer-overview-card:hover,.customer-org-tabbed button.customer-resource-card:hover{border-color:var(--accent);transform:none}
+.customer-overview-warning{color:var(--yellow,#ffbf72)}
+.customer-finance-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.customer-inline-filters{display:flex;flex-wrap:wrap;gap:8px}
+.customer-inline-filters button{padding:6px 12px;font-size:13px}
+.customer-inline-filters .selected{border-color:var(--accent);color:var(--accent)}
+.customer-resource-table th:first-child{width:18%}.customer-resource-table th:nth-child(2){width:18%}.customer-resource-table th:last-child{width:30%}
+.customer-overview-records td .customer-id{display:block;white-space:normal;overflow-wrap:anywhere;font-weight:400;line-height:1.5}
+@media(max-width:650px){.customer-org-tabs .tab{padding:8px 5px;font-size:12px}.customer-org-tabbed .customer-org-tabs{gap:6px}.customer-resource-table table{min-width:560px}}
+
 
 #dialog:has(.customer-shop-dialog){width:min(1280px,96vw)}
 #dialog:has(.customer-shop-dialog) .dialogbody{padding:12px 20px 16px;min-width:0}
@@ -425,54 +442,40 @@ function drawCustomerDirectory(){
  document.querySelectorAll("[data-customer-filter]").forEach(b=>b.onclick=()=>{statusFilter=b.dataset.customerFilter;customerPage=1;drawCustomerDirectory()});
  $("customerFind").onclick=()=>{query=$("customerSearch").value.trim();customerPage=1;drawCustomerDirectory()};$("customerSearch").onkeydown=e=>{if(e.key==="Enter")$("customerFind").click()};
  $("customerPrev").onclick=()=>{customerPage--;drawCustomerDirectory()};$("customerNext").onclick=()=>{customerPage++;drawCustomerDirectory()};
- const show=(title,body,resource=false,back=null)=>{
+ const show=(title,body,resource=false,back=null,restoreView=null)=>{
   const buttons=(back?'<button type="button" id="customerBack">返回</button>':"")+'<button type="button" id="customerClose">关闭</button>'+(resource?'<button type="button" id="customerResources" class="primary">查看资源与权益</button>':"");
-  const restore=()=>show(title,body,resource,back);
+  const restore=restoreView||(()=>show(title,body,resource,back));
   modal(title,body,buttons);$("customerClose").onclick=close;
   if(back)$("customerBack").onclick=back;
   if(resource)$("customerResources").onclick=()=>{close();goSection("enterpriseResources")};
-  $("dialogBody").querySelectorAll("[data-relation-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.relationUser,restore));
-  $("dialogBody").querySelectorAll("[data-relation-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.relationOrg,restore));
+  $("dialogBody").querySelectorAll("[data-relation-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.relationUser,back||restore));
+  $("dialogBody").querySelectorAll("[data-relation-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.relationOrg,back||restore));
   $("dialogBody").querySelectorAll("[data-customer-reveal]").forEach(b=>b.onclick=()=>revealCustomerField(b,"platform-admin","",b.dataset.customerRevealUser,b.dataset.customerReveal));
  };
  const fields=items=>'<dl class="customer-details">'+items.map(([n,v])=>'<dt>'+esc(n)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>';
- const showMembers=(id,back=null)=>show("组织成员",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(orgName(id))+'</p>'+customerMembershipTable(memberRows(id),d,"members",true)+'</section>',false,back);
- document.querySelectorAll("[data-customer-members]").forEach(b=>b.onclick=()=>showMembers(b.dataset.customerMembers));
- document.querySelectorAll("[data-customer-orgs]").forEach(b=>b.onclick=()=>{const id=b.dataset.customerOrgs,u=d.users.find(u=>u.id===id);if(!u)return;show("所属组织",'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">'+esc(u.name+" · "+maskCustomerEmail(u.email))+'</p>'+customerMembershipTable(userRows(id),d,"organizations",true)+'</section>')});
+ document.querySelectorAll("[data-customer-members]").forEach(b=>b.onclick=()=>showOrg(b.dataset.customerMembers,null,"members"));
+ document.querySelectorAll("[data-customer-orgs]").forEach(b=>b.onclick=()=>showUser(b.dataset.customerOrgs));
  const storeConnection=s=>s.connection||(s.status==="连接异常"?"连接异常":s.status==="待核验"?"待核验":"—");
  const storeService=s=>s.service||(s.status==="服务有效"?"有效":s.status==="未开通或已到期"?"未开通或已到期":"—");
  const storeOwner=(o,s)=>s.ownerMemberId?memberRows(o.id).find(m=>m.userId===s.ownerMemberId)?.name||"—":"—";
  const storeDate=s=>s.expiresAt?new Date(s.expiresAt).toISOString().slice(0,10):"—";
  const storeStatus=(value,kind)=>'<span class="customer-relation-status '+(value==="正常"||value==="有效"?"active":value==="连接异常"||value==="已到期"?"disabled":value==="即将到期"||value==="待核验"||value==="待核实"?"pending":"unknown")+'">'+esc(value)+'</span>';
- function showStores(o,filter="all",search="",page=1,back=null){
-  const records=shopRows(o);if(records===null)return;
+ function storePanel(o,view){
+  const records=shopRows(o);if(records===null)return '<p class="muted">暂无本组织店铺快照。</p>';
+  const filter=view.shopFilter,search=view.shopSearch;
   const isMatch=(s,key)=>key==="all"||key==="active"&&["有效","即将到期"].includes(storeService(s))||key==="expired"&&storeService(s)==="已到期"||key==="error"&&storeConnection(s)==="连接异常";
   const cards=[["all","全部店铺"],["active","服务有效"],["expired","服务到期"],["error","连接异常"]];
   const filtered=records.filter(s=>isMatch(s,filter)&&[s.id,s.name||"",s.platform,s.region||"",s.type||"",storeOwner(o,s)].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const pages=Math.max(1,Math.ceil(filtered.length/10));page=Math.max(1,Math.min(page,pages));
-  const visible=filtered.slice((page-1)*10,page*10);
+  const pages=Math.max(1,Math.ceil(filtered.length/10));view.shopPage=Math.max(1,Math.min(view.shopPage,pages));
   const stats=cards.map(([key,label])=>'<button type="button" class="metric customer-metric '+(filter===key?"customer-selected":"")+'" data-shop-filter="'+key+'" aria-pressed="'+(filter===key)+'"><p class="muted">'+label+'</p><div class="number">'+records.filter(s=>isMatch(s,key)).length+'</div></button>').join("");
-  const rows=visible.map(s=>'<tr><td><span class="customer-name">'+esc(s.name||s.id)+'</span>'+(s.name?'<small class="customer-id">'+esc(s.id)+'</small>':"")+'</td><td>'+esc(s.platform||"—")+'</td><td>'+esc(s.region||"—")+'</td><td>'+esc(s.type||"—")+'</td><td>'+esc(storeOwner(o,s))+'</td><td>'+storeStatus(storeConnection(s))+'</td><td>'+storeStatus(storeService(s))+'</td><td>'+esc(storeDate(s))+'</td><td><button type="button" class="customer-relation-link" data-store-detail="'+esc(s.id)+'">查看</button></td></tr>').join("");
-  const body='<section class="customer-shop-dialog"><p class="customer-relation-subtitle">'+esc(o.name)+'</p><div class="metrics customer-shop-metrics">'+stats+'</div><div class="filters"><input type="search" id="customerShopSearch" aria-label="搜索店铺" placeholder="搜索店铺名称、编号、负责人" value="'+esc(search)+'"><button type="button" id="customerShopFind">确定</button></div><div class="customer-shop-table"><table><colgroup><col style="width:25%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:13%"><col style="width:7%"></colgroup><thead><tr>'+["店铺信息","平台","站点","类型","负责人","连接状态","服务状态","到期时间","操作"].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(rows?"":'<p class="empty">暂无符合条件的店铺</p>')+'<div class="foot customer-footer"><span>共 '+filtered.length+' 家 · 每页 10 条</span><div class="customer-pages"><button type="button" id="customerShopPrev" aria-label="上一页" '+(page===1?"disabled":"")+'>‹</button><span>'+page+' / '+pages+'</span><button type="button" id="customerShopNext" aria-label="下一页" '+(page===pages?"disabled":"")+'>›</button></div></div></section>';
-  show("组织店铺",body,false,back);
-  $("dialogBody").querySelectorAll("[data-shop-filter]").forEach(b=>b.onclick=()=>showStores(o,b.dataset.shopFilter,search,1,back));
-  $("customerShopFind").onclick=()=>showStores(o,filter,$("customerShopSearch").value.trim(),1,back);
-  $("customerShopSearch").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("customerShopFind").click()}};
-  $("customerShopPrev").onclick=()=>showStores(o,filter,search,page-1,back);
-  $("customerShopNext").onclick=()=>showStores(o,filter,search,page+1,back);
-  $("dialogBody").querySelectorAll("[data-store-detail]").forEach(b=>b.onclick=()=>{
-   const s=records.find(r=>r.id===b.dataset.storeDetail);if(!s)return;
-   const restore=()=>showStores(o,filter,search,page,back);
-   const monitor=primary(o)?shops.find(r=>r.id==="operations:shops:"+s.id):null;
-   show("店铺详情",'<section class="customer-shop-detail"><p class="customer-relation-subtitle">'+esc(o.name)+'</p>'+fields([["店铺名称",s.name||"—"],["店铺编号",s.id],["平台",s.platform||"—"],["站点",s.region||"—"],["店铺类型",s.type||"—"],["负责人",storeOwner(o,s)],["连接状态",storeConnection(s)],["服务状态",storeService(s)],["到期时间",storeDate(s)]])+(monitor?'<button type="button" id="customerShopMonitor" class="customer-relation-link">查看原店铺监控记录</button>':'<p class="muted">当前组织暂无可定位的原监控记录。</p>')+'</section>',false,restore);
-   if(monitor)$("customerShopMonitor").onclick=()=>{viewer(monitor);const button=document.createElement("button");button.type="button";button.textContent="返回店铺详情";button.onclick=b.onclick;$("dialogFoot").prepend(button)};
-  });
+  const rows=filtered.slice((view.shopPage-1)*10,view.shopPage*10).map(s=>'<tr><td><span class="customer-name">'+esc(s.name||s.id)+'</span>'+(s.name?'<small class="customer-id">'+esc(s.id)+'</small>':"")+'</td><td>'+esc(s.platform||"—")+'</td><td>'+esc(s.region||"—")+'</td><td>'+esc(s.type||"—")+'</td><td>'+esc(storeOwner(o,s))+'</td><td>'+storeStatus(storeConnection(s))+'</td><td>'+storeStatus(storeService(s))+'</td><td>'+esc(storeDate(s))+'</td></tr>').join("");
+  return '<section class="customer-shop-dialog"><div class="metrics customer-shop-metrics">'+stats+'</div><div class="filters"><input type="search" id="customerShopSearch" aria-label="搜索店铺" placeholder="搜索店铺名称、编号、负责人" value="'+esc(search)+'"><button type="button" id="customerShopFind">确定</button></div><div class="customer-shop-table"><table><colgroup><col style="width:25%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>'+["店铺信息","平台","站点","类型","负责人","连接状态","服务状态","到期时间"].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(rows?"":'<p class="empty">暂无符合条件的店铺</p>')+'<div class="foot customer-footer"><span>共 '+filtered.length+' 家 · 每页 10 条</span><div class="customer-pages"><button type="button" id="customerShopPrev" aria-label="上一页" '+(view.shopPage===1?"disabled":"")+'>‹</button><span>'+view.shopPage+' / '+pages+'</span><button type="button" id="customerShopNext" aria-label="下一页" '+(view.shopPage===pages?"disabled":"")+'>›</button></div></div></section>';
  }
- document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>{const o=d.organizations.find(x=>x.id===b.dataset.customerShops);if(o)showStores(o)});
+ document.querySelectorAll("[data-customer-shops]").forEach(b=>b.onclick=()=>showOrg(b.dataset.customerShops,null,"shops"));
  const showUser=(id,back=null)=>{
   const u=d.users.find(x=>x.id===id);if(!u)return;
   const contact=(key,label,value,masked)=>value?'<dt>'+label+'</dt><dd><span>'+esc(masked)+'</span> <button type="button" class="customer-relation-link" data-customer-reveal="'+key+'" data-customer-reveal-user="'+esc(id)+'">查看完整</button></dd>':"";
-  show("用户详情 · "+u.name,'<dl class="customer-details customer-contact-details">'+contact("email","登录账号",u.email,maskCustomerEmail(u.email))+contact("phone","手机号码",u.phone,maskCustomerPhone(u.phone))+'</dl>'+fields([["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin],["全局账号状态","—"]])+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations"),false,back);
+  show("用户详情 · "+u.name,'<dl class="customer-details customer-contact-details">'+contact("email","登录账号",u.email,maskCustomerEmail(u.email))+contact("phone","手机号码",u.phone,maskCustomerPhone(u.phone))+'</dl>'+fields([["用户编号",u.displayId],["实名认证",u.verified],["注册时间",u.registered],["最近登录",u.lastLogin],["全局账号状态","—"]])+'<h3>所属组织</h3>'+customerMembershipTable(userRows(u.id),d,"organizations",true),false,back);
  };
  const scopedCommercial=o=>primary(o)&&commercialUpdated?state.records.filter(r=>r.commercialProjection):[];
  const resourceSpecs=[["store","店铺续费期数"],["ai","AI积分"],["data","数据额度"],["storage","存储空间"]];
@@ -481,39 +484,53 @@ function drawCustomerDirectory(){
   const total=/^总量 ([0-9,.]+) \/ 分配 ([0-9,.]+)$/.exec(r.fields[1]),available=/^可分配 ([0-9,.]+)$/.exec(r.fields[2]),unit=/^企业资源 · (期|积分|条|GiB)$/.exec(r.fields[0]);
   return total&&available&&unit?{total:total[1]+" "+unit[1],allocated:total[2]+" "+unit[1],available:available[1]+" "+unit[1]}:null;
  };
- const showOverviewRecords=(o,title,items,rows,back,empty)=>{
-  const table=rows.length?'<div class="customer-overview-records"><table><thead><tr><th>记录</th><th>业务信息</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.fields.join(" · "))+'</td><td>'+esc(r.status)+'</td><td><button type="button" class="customer-relation-link" data-overview-record="'+esc(r.id)+'">查看</button></td></tr>').join("")+'</tbody></table></div>':'<p class="muted">'+esc(empty)+'</p>';
-  const body='<section class="customer-overview-detail"><p class="customer-relation-subtitle">'+esc(o.name)+'</p>'+fields(items)+table+'</section>';
-  const restore=()=>showOverviewRecords(o,title,items,rows,back,empty);
-  show(title,body,false,back);
-  $("dialogBody").querySelectorAll("[data-overview-record]").forEach(b=>b.onclick=()=>{const row=rows.find(r=>r.id===b.dataset.overviewRecord);if(row)show("原业务记录",details(row),false,restore)});
+ const orgTabs=[["overview","组织概况"],["members","组织成员"],["shops","绑定店铺"],["finance","钱包与账单"],["resources","资源与权益"]];
+ const newOrgView=()=>({shopFilter:"all",shopSearch:"",shopPage:1,financeFilter:"all",financePage:1,resourceFilter:"all",resourcePage:1});
+ const inlineRecords=(rows,view,pageKey,empty)=>{
+  if(!rows.length){view[pageKey]=1;return '<p class="empty">'+esc(empty)+'</p>'}
+  const pages=Math.max(1,Math.ceil(rows.length/10));view[pageKey]=Math.max(1,Math.min(view[pageKey],pages));
+  const body=rows.slice((view[pageKey]-1)*10,view[pageKey]*10).map(r=>'<tr><td><span class="customer-name">'+esc(r.name)+'</span>'+(r.description?'<small class="customer-id">'+esc(r.description)+'</small>':"")+'</td><td>'+esc(r.fields.join(" · "))+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.updated||"—")+'</td></tr>').join("");
+  return '<div class="customer-overview-records"><table><thead><tr><th>记录及说明</th><th>业务信息</th><th>状态</th><th>时间</th></tr></thead><tbody>'+body+'</tbody></table></div><div class="foot customer-footer"><span>共 '+rows.length+' 条 · 每页 10 条</span><div class="customer-pages"><button type="button" data-inline-page="'+pageKey+'" data-delta="-1" aria-label="上一页" '+(view[pageKey]===1?"disabled":"")+'>‹</button><span>'+view[pageKey]+' / '+pages+'</span><button type="button" data-inline-page="'+pageKey+'" data-delta="1" aria-label="下一页" '+(view[pageKey]===pages?"disabled":"")+'>›</button></div></div>';
  };
- const showFinance=(o,kind,back)=>{
-  const wallet=kind==="wallet",records=scopedCommercial(o),value=wallet?orgWallet(o):orgSpent(o);
-  const rows=records.filter(r=>wallet?r.section==="topup"||r.section==="billing"&&r.fields[0]==="收益转入钱包":r.section==="consumption");
-  const items=[[wallet?"钱包余额":"累计消费",value]];
-  if(wallet)items.push(["账本状态",value==="待核对"?"对账异常，需核对原账本":value==="—"?"暂无有效快照":"已对账（演示）"]);
-  showOverviewRecords(o,wallet?"钱包与充值记录":"消费账单",items,rows,back,"暂无本组织对应的明细记录，不读取其他组织账本。");
- };
- const showResource=(o,key,back)=>{
-  const records=scopedCommercial(o),r=records.find(x=>x.id==="commercial:enterpriseResources:"+key),v=resourceValues(r);
-  if(!v)return;
-  const label=resourceSpecs.find(x=>x[0]===key)?.[1]||r.name;
-  const rows=records.filter(x=>key==="store"?x.section==="renewal":key==="ai"?x.section==="metering"&&x.fields[0]==="AI积分":key==="data"?x.section==="metering"&&x.fields[0]==="数据交付":x.section==="storage");
-  showOverviewRecords(o,label,[["资源总量",v.total],["已分配额度",v.allocated],["可分配额度",v.available],["统计说明",r.description]],rows,back,"暂无本组织对应的使用记录。");
- };
- const showOrg=(id,back=null)=>{
+ const inlineFilters=(kind,options,selected)=>'<div class="customer-inline-filters" role="group" aria-label="'+(kind==="finance"?"账单类型":"资源类型")+'">'+options.map(([key,label])=>'<button type="button" data-inline-filter="'+kind+'" data-filter-value="'+key+'" aria-pressed="'+(selected===key)+'" class="'+(selected===key?"selected":"")+'">'+label+'</button>').join("")+'</div>';
+ const valueClass=v=>v==="待核对"?" customer-overview-warning":"";
+ const trimGiB=v=>v?.replace(/(\d+)\.0+ GiB$/,"$1 GiB").replace(/(\d+\.\d*?[1-9])0+ GiB$/,"$1 GiB")||"—";
+ const showOrg=(id,back=null,tab="overview",view=newOrgView())=>{
   const o=d.organizations.find(x=>x.id===id);if(!o)return;
-  const records=scopedCommercial(o),resources=resourceSpecs.map(([key,label])=>({key,label,value:resourceValues(records.find(r=>r.id==="commercial:enterpriseResources:"+key))}));
-  const card=(key,label,value,enabled)=>enabled?'<button type="button" class="customer-overview-card" data-overview-action="'+key+'"><span class="muted">'+label+'</span><strong>'+esc(value)+'</strong><span class="customer-overview-link">查看详情</span></button>':'<div class="customer-overview-card"><span class="muted">'+label+'</span><strong>'+esc(value)+'</strong><small class="muted">暂无可用来源</small></div>';
-  const overview=card("wallet","钱包余额",orgWallet(o),orgWallet(o)!=="—"||records.some(r=>r.section==="topup"))+card("spent","累计消费",orgSpent(o),orgSpent(o)!=="—"||records.some(r=>r.section==="consumption"))+card("members","组织成员",knownMembers(o)+" 人",true)+card("shops","绑定店铺",shopRows(o)===null?"—":shopRows(o).length+" 家",shopRows(o)!==null);
-  const res=resources.map(({key,label,value:v})=>v?'<button type="button" class="customer-resource-card" data-overview-resource="'+key+'"><span class="customer-resource-title"><strong>'+label+'</strong><span class="customer-overview-link">查看</span></span><span class="customer-resource-values"><span><small>资源总量</small><strong>'+esc(v.total)+'</strong></span><span><small>可分配额度</small><strong>'+esc(v.available)+'</strong></span></span></button>':'<div class="customer-resource-card"><strong>'+label+'</strong><span class="muted">暂无本组织资源快照</span></div>').join("");
+  const records=scopedCommercial(o),resources=resourceSpecs.map(([key,label])=>{const row=records.find(r=>r.id==="commercial:enterpriseResources:"+key);return {key,label,value:resourceValues(row),row}});
   const cert=orgCertification(o),subtitle=o.id+" · "+(o.type==="未核实"?"主体待核实":o.type+" · "+cert);
-  const body='<section class="customer-org-overview"><div class="customer-overview-header"><div><h3>'+esc(o.name)+'</h3><p class="customer-relation-subtitle">'+esc(subtitle)+'</p></div><span class="muted" title="尚无组织全局状态来源">组织状态：—</span></div><div class="customer-overview-meta"><span><small>管理员</small><strong>'+esc(manager(o))+'</strong></span><span><small>创建时间</small><strong>—</strong></span></div><h3>经营概况</h3><div class="customer-overview-grid">'+overview+'</div><h3>资源与权益</h3><div class="customer-resource-grid">'+res+'</div>'+(!resources.some(r=>r.value)?'<p class="muted">'+(primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。")+'</p>':"")+'</section>';
-  const restore=()=>showOrg(id,back);
-  show("组织详情",body,false,back);
-  $("dialogBody").querySelectorAll("[data-overview-action]").forEach(b=>b.onclick=()=>{const key=b.dataset.overviewAction;if(key==="members")showMembers(id,restore);else if(key==="shops")showStores(o,"all","",1,restore);else showFinance(o,key,restore)});
-  $("dialogBody").querySelectorAll("[data-overview-resource]").forEach(b=>b.onclick=()=>showResource(o,b.dataset.overviewResource,restore));
+  const card=(key,label,value,enabled)=>enabled?'<button type="button" class="customer-overview-card" data-overview-action="'+key+'"><span class="muted">'+label+'</span><strong class="'+valueClass(value)+'">'+esc(value)+'</strong></button>':'<div class="customer-overview-card"><span class="muted">'+label+'</span><strong>'+esc(value)+'</strong></div>';
+  const financeAvailable=orgWallet(o)!=="—"||orgSpent(o)!=="—"||records.some(r=>["topup","consumption","billing"].includes(r.section));
+  const overview=card("wallet","钱包余额",orgWallet(o),financeAvailable)+card("spent","累计消费",orgSpent(o),financeAvailable)+card("members","组织成员",knownMembers(o)+" 人",true)+card("shops","绑定店铺",shopRows(o)===null?"—":shopRows(o).length+" 家",shopRows(o)!==null);
+  const resourceCards=resources.map(({key,label,value:v})=>v?'<button type="button" class="customer-resource-card" data-overview-resource="'+key+'"><strong>'+label+'</strong><span class="customer-resource-values"><span><small>资源总量</small><strong>'+esc(trimGiB(v.total))+'</strong></span><span><small>可分配额度</small><strong>'+esc(trimGiB(v.available))+'</strong></span></span></button>':'<div class="customer-resource-card"><strong>'+label+'</strong><span class="muted">暂无本组织资源快照</span></div>').join("");
+  const resourceNotice=primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。";
+  let panel="";
+  if(tab==="overview")panel='<h3>经营概况</h3><div class="customer-overview-grid">'+overview+'</div><h3>资源与权益</h3><div class="customer-resource-grid">'+resourceCards+'</div>'+(!resources.some(r=>r.value)?'<p class="muted">'+resourceNotice+'</p>':"");
+  else if(tab==="members")panel=customerMembershipTable(memberRows(id),d,"members",true);
+  else if(tab==="shops")panel=storePanel(o,view);
+  else if(tab==="finance"){
+   const financeRows=records.filter(r=>r.section==="topup"||r.section==="consumption"||r.section==="billing"&&r.fields[0]==="收益转入钱包").filter(r=>view.financeFilter==="all"||view.financeFilter==="topup"&&r.section==="topup"||view.financeFilter==="spent"&&r.section==="consumption"||view.financeFilter==="credit"&&r.section==="billing").sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
+   panel='<div class="customer-overview-grid customer-finance-summary">'+card("wallet","钱包余额",orgWallet(o),false)+card("spent","累计消费",orgSpent(o),false)+'</div><p class="muted">账本状态：'+esc(orgWallet(o)==="待核对"?"对账异常，需核对原账本":orgWallet(o)==="—"?"暂无有效快照":"已对账（演示）")+'</p><h3>账单明细</h3>'+inlineFilters("finance",[["all","全部记录"],["topup","充值记录"],["spent","消费记录"],["credit","收益转入"]],view.financeFilter)+inlineRecords(financeRows,view,"financePage","暂无本组织对应的明细记录，不读取其他组织账本。");
+  }else{
+   const tableRows=resources.map(({label,value:v,row})=>'<tr><td>'+esc(label)+'</td><td>'+esc(trimGiB(v?.total))+'</td><td>'+esc(trimGiB(v?.allocated))+'</td><td>'+esc(trimGiB(v?.available))+'</td><td>'+esc(row?.description||"暂无本组织资源快照")+'</td></tr>').join("");
+   const useRows=records.filter(r=>(view.resourceFilter==="all"||view.resourceFilter==="store")&&r.section==="renewal"||(view.resourceFilter==="all"||view.resourceFilter==="ai")&&r.section==="metering"&&r.fields[0]==="AI积分"||(view.resourceFilter==="all"||view.resourceFilter==="data")&&r.section==="metering"&&r.fields[0]==="数据交付"||(view.resourceFilter==="all"||view.resourceFilter==="storage")&&r.section==="storage");
+   panel='<div class="customer-overview-records customer-resource-table"><table><thead><tr><th>资源类型</th><th>资源总量</th><th>已分配</th><th>可分配额度</th><th>说明</th></tr></thead><tbody>'+tableRows+'</tbody></table></div><h3>资源使用记录</h3>'+inlineFilters("resource",[["all","全部"],...resourceSpecs],view.resourceFilter)+inlineRecords(useRows,view,"resourcePage","暂无本组织对应的使用记录。");
+  }
+  const body='<section class="customer-org-overview customer-org-tabbed"><div class="customer-overview-header"><div><h3>'+esc(o.name)+'</h3><p class="customer-relation-subtitle">'+esc(subtitle)+'</p></div><span class="muted" title="尚无组织全局状态来源">组织状态：—</span></div><div class="customer-overview-meta"><span><small>管理员</small><strong>'+esc(manager(o))+'</strong></span><span><small>创建时间</small><strong>—</strong></span></div><div class="tabs customer-org-tabs" role="tablist" aria-label="组织详情分类">'+orgTabs.map(([key,label])=>'<button type="button" role="tab" id="org-tab-'+key+'" aria-controls="customerOrgPanel" aria-selected="'+(tab===key)+'" class="tab '+(tab===key?"active":"")+'" data-org-tab="'+key+'">'+label+'</button>').join("")+'</div><section class="customer-org-panel" id="customerOrgPanel" role="tabpanel" aria-labelledby="org-tab-'+tab+'">'+panel+'</section></section>';
+  const restore=()=>showOrg(id,back,tab,view),switchTo=t=>showOrg(id,back,t,view);
+  show("组织详情",body,false,back,restore);
+  $("dialogBody").querySelectorAll("[data-org-tab]").forEach(b=>b.onclick=()=>switchTo(b.dataset.orgTab));
+  $("dialogBody").querySelectorAll("[data-overview-action]").forEach(b=>b.onclick=()=>{const key=b.dataset.overviewAction;if(key==="members"||key==="shops")switchTo(key);else{view.financeFilter=key==="wallet"?"all":"spent";view.financePage=1;switchTo("finance")}});
+  $("dialogBody").querySelectorAll("[data-overview-resource]").forEach(b=>b.onclick=()=>{view.resourceFilter=b.dataset.overviewResource;view.resourcePage=1;switchTo("resources")});
+  $("dialogBody").querySelectorAll("[data-inline-filter]").forEach(b=>b.onclick=()=>{const key=b.dataset.inlineFilter;view[key+"Filter"]=b.dataset.filterValue;view[key+"Page"]=1;restore()});
+  $("dialogBody").querySelectorAll("[data-inline-page]").forEach(b=>b.onclick=()=>{view[b.dataset.inlinePage]+=Number(b.dataset.delta);restore()});
+  if(tab==="shops"&&$("customerShopFind")){
+   $("dialogBody").querySelectorAll("[data-shop-filter]").forEach(b=>b.onclick=()=>{view.shopFilter=b.dataset.shopFilter;view.shopPage=1;restore()});
+   $("customerShopFind").onclick=()=>{view.shopSearch=$("customerShopSearch").value.trim();view.shopPage=1;restore()};
+   $("customerShopSearch").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("customerShopFind").click()}};
+   $("customerShopPrev").onclick=()=>{view.shopPage--;restore()};
+   $("customerShopNext").onclick=()=>{view.shopPage++;restore()};
+  }
  };
  document.querySelectorAll("[data-customer-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.customerUser));
  document.querySelectorAll("[data-customer-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.customerOrg));
