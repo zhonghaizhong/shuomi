@@ -402,21 +402,23 @@ test("organization shop dialog separates connection and service states, filters,
   await row.getByRole("button",{name:"11 家",exact:true}).click();
   await expect(dialog.getByRole("heading",{name:"组织详情",exact:true})).toBeVisible();
   await expect(dialog.getByRole("tab",{name:"绑定店铺",exact:true})).toHaveAttribute("aria-selected","true");
-  for(const name of ["店铺信息","站点","类型","负责人","连接状态","服务状态","到期时间"])await expect(dialog.getByRole("columnheader",{name,exact:true})).toBeVisible();
+  for(const name of ["店铺名称","店铺编号","平台","站点","类型","负责人","连接状态","服务状态","到期时间"])await expect(dialog.getByRole("columnheader",{name,exact:true})).toBeVisible();
   await expect(dialog.locator(".customer-shop-table tbody tr")).toHaveCount(10);
   await dialog.getByRole("button",{name:"下一页"}).click();
   await expect(dialog.locator(".customer-shop-table tbody tr")).toHaveCount(1);
   await dialog.getByRole("button",{name:/连接异常/}).click();
   const errors=dialog.locator(".customer-shop-table tbody tr");
   await expect(errors).toHaveCount(2);
-  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(5)).toHaveText("连接异常");
-  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(4)).toHaveText("林晨");
+  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(0)).toHaveText("管理员演示店铺04");
+  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(1)).toHaveText("SIM-ADMIN-04");
+  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(6)).toHaveText("连接异常");
+  await expect(errors.filter({hasText:"SIM-ADMIN-04"}).locator("td").nth(5)).toHaveText("林晨");
   await dialog.getByRole("button",{name:/全部店铺/}).click();
   await dialog.getByRole("searchbox",{name:"搜索店铺"}).fill("SIM-ADMIN-EXPIRED-01");
   await dialog.getByRole("button",{name:"确定",exact:true}).click();
   await expect(errors).toHaveCount(1);
-  await expect(errors.first().locator("td").nth(6)).toHaveText("已到期");
-  await expect(errors.first().locator("td").nth(7)).toHaveText("2026-10-31");
+  await expect(errors.first().locator("td").nth(7)).toHaveText("已到期");
+  await expect(errors.first().locator("td").nth(8)).toHaveText("2026-10-31");
   await expect(errors.first().getByRole("button",{name:"查看",exact:true})).toHaveCount(0);
   await expect(dialog).toContainText("SIM-ADMIN-EXPIRED-01");
   await expect(dialog).not.toContainText("DEMO_ONLY_");
@@ -427,6 +429,28 @@ test("organization shop dialog separates connection and service states, filters,
   expect(await dialog.locator(".customer-shop-table").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
   await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  }finally{await admin.close()}
+});
+test("organization store table restores names and independent statuses from scoped operations snapshot",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.evaluate(()=>{
+  const storeSummary={id:"TEST-STORE",name:"验收独立店铺",platform:"SHEIN",region:"美国站",type:"全托管",ownerMemberId:"admin",connection:"连接异常",service:"已到期",expiresAt:"2026-10-31T00:00:00.000Z",status:"连接异常"};
+  localStorage.removeItem("shuomi:admin-customer-summary-v1:SM-ENT-000001");
+  localStorage.setItem("shuomi:admin-operations-demo-v1:SM-ENT-000001",JSON.stringify({updatedAt:new Date().toISOString(),payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows:[{id:"shops:TEST-STORE",section:"shops",name:"店铺 TEST-STORE",fields:["SHEIN","已绑定","连接异常"],status:"连接异常",description:"演示",storeSummary}]})}));
+ });
+ await page.reload();
+ await page.getByRole("row").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"1 家",exact:true}).click();
+ const dialog=page.locator("#dialog"),row=dialog.locator(".customer-shop-table tbody tr");
+ await expect(row.locator("td").nth(0)).toHaveText("验收独立店铺");
+ await expect(row.locator("td").nth(1)).toHaveText("TEST-STORE");
+ await expect(row.locator("td").nth(3)).toHaveText("美国站");
+ await expect(row.locator("td").nth(5)).toHaveText("林晨");
+ await expect(row.locator("td").nth(6)).toHaveText("连接异常");
+ await expect(row.locator("td").nth(7)).toHaveText("已到期");
+ await expect(row.locator("td").nth(8)).toHaveText("2026-10-31");
+ await expect(dialog.getByRole("button",{name:/服务到期/})).toContainText("1");
+ await dialog.getByRole("searchbox",{name:"搜索店铺"}).fill("验收独立店铺");
+ await dialog.getByRole("button",{name:"确定",exact:true}).click();
+ await expect(row).toHaveCount(1);
 });
 test("organization overview avoids duplicated member tables and reuses scoped finance, resource and shop details",async({page})=>{
  await page.goto("/shuomi/admin/#customers/companies");
