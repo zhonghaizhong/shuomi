@@ -145,7 +145,8 @@ test("customer directory unifies navigation and preserves multi-organization rol
  await expect(page.locator("#nav [data-sub]")).toHaveCount(3);
  await page.getByRole("tab",{name:"用户列表"}).click();
  const colleague=page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"});
- await colleague.getByRole("button",{name:"3 个",exact:true}).click();
+ await expect(colleague).toContainText("共 3 个组织");
+ await colleague.getByRole("button",{name:"模拟同事01",exact:true}).click();
  const dialog=page.locator("#dialog");
  await expect(dialog).toContainText("模拟企业A（运营公司）");
  await expect(dialog).toContainText("模拟企业B（供应链公司）");
@@ -153,7 +154,7 @@ test("customer directory unifies navigation and preserves multi-organization rol
  await expect(dialog.getByRole("row").filter({hasText:"模拟企业B（供应链公司）"})).toContainText("子账号");
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await page.getByRole("tab",{name:"组织列表"}).click();
- await page.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-ADMIN"}).getByRole("button",{name:"查看详情"}).click();
+ await page.locator("[data-customer-org=SIM-ORG-COLLEAGUE-ADMIN]").click();
  await expect(dialog).toContainText("该组织尚未接入独立业务快照");
  await expect(dialog.locator("#customerResources")).toHaveCount(0);
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
@@ -163,7 +164,7 @@ test("customer directory unifies navigation and preserves multi-organization rol
  await page.locator("#customerSearch").fill("客户端新增人员");
  await page.locator("#customerFind").click();
  await expect(page.getByRole("row").filter({hasText:"custom-test"})).toBeVisible();
- await page.getByRole("row").filter({hasText:"custom-test"}).getByRole("button",{name:"查看详情"}).click();
+ await page.locator("[data-customer-user=custom-test]").click();
  await expect(dialog).toContainText("已停用");
 });
 test("customer relation dialogs expose account, role, membership status and actual join dates without horizontal overflow",async({page})=>{
@@ -197,10 +198,33 @@ test("customer relation dialogs expose account, role, membership status and actu
  expect(await noOverflow()).toBeTruthy();
  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
  await page.getByRole("tab",{name:"用户列表"}).click();
- await page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"}).getByRole("button",{name:"3 个",exact:true}).click();
+ await page.locator("[data-customer-user=SIM-COLLEAGUE-01]").click();
  await expect(dialog.getByRole("heading",{name:"用户详情 · 模拟同事01",exact:true})).toBeVisible();
  await expect(dialog.locator(".customer-relation-summary")).toContainText("所属组织 3 个");
  expect(await noOverflow()).toBeTruthy();
+});
+test("customer directory uses one name entry per row, organization names and independent certification filter",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await expect(page.locator(".customer-table").getByRole("columnheader",{name:"操作",exact:true})).toHaveCount(0);
+ await page.locator("[data-customer-org=SM-ENT-000001]").click();
+ await expect(page.locator("#dialog").getByRole("heading",{name:"组织详情",exact:true})).toBeVisible();
+ await page.locator("#customerClose").click();
+ await page.getByRole("tab",{name:"用户列表"}).click();
+ await expect(page.locator(".customer-table").getByRole("columnheader",{name:"操作",exact:true})).toHaveCount(0);
+ const row=page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"});
+ await expect(row).toContainText("武汉硕米电子商务有限公司");
+ await expect(row).toContainText("共 3 个组织");
+ await expect(row.getByRole("button")).toHaveCount(1);
+ await expect(page.locator("#customerNext")).toHaveCount(0);
+ await page.locator("#customerCertFilter").selectOption("verified");
+ await page.locator("#customerFind").click();
+ await expect(page.locator(".customer-table tbody tr")).toHaveCount(1);
+ await expect(page.locator(".customer-table tbody tr")).toContainText("林晨");
+ await page.locator("#customerCertFilter").selectOption("unknown");
+ await page.locator("#customerFind").click();
+ await expect(page.locator(".customer-table tbody tr")).toHaveCount(3);
+ await row.getByRole("button",{name:"模拟同事01",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("所属组织 3 个");
 });
 test("customer contacts use source phone, mask lists, and audit explicit reveal",async({page})=>{
  await page.goto("/shuomi/admin/#customers/companies");
@@ -348,7 +372,7 @@ test("organization overview avoids duplicated member tables and reuses scoped fi
  });
  await page.reload();
  const dialog=page.locator("#dialog");
- await page.getByRole("row").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"查看详情"}).click();
+ await page.locator("[data-customer-org=SM-ENT-000001]").click();
  await expect(dialog.locator(".customer-org-overview")).toBeVisible();
  await expect(dialog.locator(".customer-overview-grid>*")).toHaveCount(4);
  await expect(dialog.locator(".customer-relation-table")).toHaveCount(0);
@@ -391,7 +415,7 @@ test("organization overview avoids duplicated member tables and reuses scoped fi
  await dialog.getByRole("tab",{name:"组织概况",exact:true}).click();
  await expect(dialog.locator(".customer-org-overview")).toBeVisible();
  await dialog.locator("#customerClose").click();
- await page.getByRole("row").filter({hasText:"SIM-ORG-COLLEAGUE-ADMIN"}).getByRole("button",{name:"查看详情"}).click();
+ await page.locator("[data-customer-org=SIM-ORG-COLLEAGUE-ADMIN]").click();
  await expect(dialog.locator("[data-overview-action=wallet]")).toHaveCount(0);
  await expect(dialog.locator("[data-overview-resource]")).toHaveCount(0);
  await expect(dialog).not.toContainText("¥336.00");
