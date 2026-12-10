@@ -83,7 +83,7 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-contact-details dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .customer-contact-details .customer-relation-link{font-size:12px}
 .customer-revealed-value{overflow-wrap:anywhere}
-#dialog:has(.customer-org-tabbed){width:min(1240px,96vw)}
+
 .customer-org-tabbed .customer-overview-header{padding-bottom:8px}
 .customer-org-tabbed .customer-overview-meta{padding-bottom:8px}
 .customer-org-tabbed .customer-org-tabs{margin:0;display:flex;gap:12px;flex-wrap:wrap;padding:0}
@@ -114,7 +114,13 @@ body.light{--nav-hover:#7367f00b;--nav-text:#5d5b73;--nav-accent:#6253d8;--nav-l
 .customer-shop-table td,.customer-shop-table th{white-space:normal;overflow-wrap:anywhere;padding:9px 8px}
 .customer-shop-table th{font-size:12px;font-weight:500}
 .customer-shop-detail{display:grid;gap:12px}
-#dialog:has(.customer-org-overview){width:min(1100px,96vw)}
+#dialog:has(.customer-org-overview){width:min(1240px,96vw)}
+#dialog:has(.customer-org-tabbed) #dialogForm{display:flex;flex-direction:column;max-height:84vh}
+#dialog:has(.customer-org-tabbed) .dialogbody{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#dialog:has(.customer-org-tabbed) .dialoghead,#dialog:has(.customer-org-tabbed) .dialogfoot{flex-shrink:0}
+.customer-org-tabbed{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);min-height:0}
+.customer-org-tabbed .customer-org-panel{overflow:auto;min-height:0;align-content:start}
+.customer-org-tabbed .customer-overview-records{max-height:none}
 #dialog:has(.customer-org-overview) .dialoghead{padding:14px 20px}
 #dialog:has(.customer-org-overview) .dialogbody{padding:16px 20px;min-width:0}
 #dialog:has(.customer-org-overview) .dialogfoot{padding:10px 20px}
@@ -516,10 +522,10 @@ function drawCustomerDirectory(){
    const useRows=records.filter(r=>(view.resourceFilter==="all"||view.resourceFilter==="store")&&r.section==="renewal"||(view.resourceFilter==="all"||view.resourceFilter==="ai")&&r.section==="metering"&&r.fields[0]==="AI积分"||(view.resourceFilter==="all"||view.resourceFilter==="data")&&r.section==="metering"&&r.fields[0]==="数据交付"||(view.resourceFilter==="all"||view.resourceFilter==="storage")&&r.section==="storage");
    panel='<div class="customer-overview-records customer-resource-table"><table><thead><tr><th>资源类型</th><th>资源总量</th><th>已分配</th><th>可分配额度</th><th>说明</th></tr></thead><tbody>'+tableRows+'</tbody></table></div><h3>资源使用记录</h3>'+inlineFilters("resource",[["all","全部"],...resourceSpecs],view.resourceFilter)+inlineRecords(useRows,view,"resourcePage","暂无本组织对应的使用记录。");
   }
-  const body='<section class="customer-org-overview customer-org-tabbed"><div class="customer-overview-header"><div><h3>'+esc(o.name)+'</h3><p class="customer-relation-subtitle">'+esc(subtitle)+'</p></div><span class="muted" title="尚无组织全局状态来源">组织状态：—</span></div><div class="customer-overview-meta"><span><small>管理员</small><strong>'+esc(manager(o))+'</strong></span><span><small>创建时间</small><strong>—</strong></span></div><div class="tabs customer-org-tabs" role="tablist" aria-label="组织详情分类">'+orgTabs.map(([key,label])=>'<button type="button" role="tab" id="org-tab-'+key+'" aria-controls="customerOrgPanel" aria-selected="'+(tab===key)+'" class="tab '+(tab===key?"active":"")+'" data-org-tab="'+key+'">'+label+'</button>').join("")+'</div><section class="customer-org-panel" id="customerOrgPanel" role="tabpanel" aria-labelledby="org-tab-'+tab+'">'+panel+'</section></section>';
+  const body='<section class="customer-org-overview customer-org-tabbed"><div class="customer-overview-header"><div><h3>'+esc(o.name)+'</h3><p class="customer-relation-subtitle">'+esc(subtitle)+'</p></div><span class="muted" title="尚无组织全局状态来源">组织状态：—</span></div><div class="customer-overview-meta"><span><small>管理员</small><strong>'+esc(manager(o))+'</strong></span><span><small>创建时间</small><strong>—</strong></span></div><div class="tabs customer-org-tabs" role="tablist" aria-label="组织详情分类">'+orgTabs.map(([key,label])=>'<button type="button" role="tab" id="org-tab-'+key+'" aria-controls="customerOrgPanel" aria-selected="'+(tab===key)+'" tabindex="'+(tab===key?0:-1)+'" class="tab '+(tab===key?"active":"")+'" data-org-tab="'+key+'">'+label+'</button>').join("")+'</div><section class="customer-org-panel" id="customerOrgPanel" role="tabpanel" aria-labelledby="org-tab-'+tab+'">'+panel+'</section></section>';
   const restore=()=>showOrg(id,back,tab,view),switchTo=t=>showOrg(id,back,t,view);
   show("组织详情",body,false,back,restore);
-  $("dialogBody").querySelectorAll("[data-org-tab]").forEach(b=>b.onclick=()=>switchTo(b.dataset.orgTab));
+  $("dialogBody").querySelectorAll("[data-org-tab]").forEach(b=>{b.onclick=()=>{const key=b.dataset.orgTab;switchTo(key);$("org-tab-"+key)?.focus({preventScroll:true})};b.onkeydown=e=>{const index=orgTabs.findIndex(([key])=>key===b.dataset.orgTab),next=e.key==="ArrowRight"?(index+1)%orgTabs.length:e.key==="ArrowLeft"?(index+orgTabs.length-1)%orgTabs.length:e.key==="Home"?0:e.key==="End"?orgTabs.length-1:-1;if(next>=0){e.preventDefault();const key=orgTabs[next][0];switchTo(key);$("org-tab-"+key)?.focus({preventScroll:true})}}});
   $("dialogBody").querySelectorAll("[data-overview-action]").forEach(b=>b.onclick=()=>{const key=b.dataset.overviewAction;if(key==="members"||key==="shops")switchTo(key);else{view.financeFilter=key==="wallet"?"all":"spent";view.financePage=1;switchTo("finance")}});
   $("dialogBody").querySelectorAll("[data-overview-resource]").forEach(b=>b.onclick=()=>{view.resourceFilter=b.dataset.overviewResource;view.resourcePage=1;switchTo("resources")});
   $("dialogBody").querySelectorAll("[data-inline-filter]").forEach(b=>b.onclick=()=>{const key=b.dataset.inlineFilter;view[key+"Filter"]=b.dataset.filterValue;view[key+"Page"]=1;restore()});
