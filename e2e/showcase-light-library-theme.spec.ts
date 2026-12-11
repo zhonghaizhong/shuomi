@@ -314,7 +314,6 @@ test("skill home matches knowledge layout with three aligned destinations and co
    if(await toggle.isVisible())await toggle.click();
    const root=page.locator('[data-skill-flow="home"]');
    const cards=root.locator('[data-skill-entry]');
-   const heading=root.locator(":scope > header");
    const flow=root.getByRole("complementary",{name:"技能使用说明"});
    await expect(root.getByRole("heading",{name:"技能库",level:1})).toBeVisible();
    await expect(cards).toHaveCount(3);
@@ -326,21 +325,14 @@ test("skill home matches knowledge layout with three aligned destinations and co
    await expect(cards.nth(1)).toContainText("我的技能");
    await expect(cards.nth(2)).toContainText("暂未开放");
    await expect(root.getByText("技能告诉 AI 如何处理工作；知识库提供参考资料。两者可以按需配合使用，不会因为启用就自动执行。")).toBeVisible();
-   // Theme/viewport changes can leave a single frame of an old layout; retain the same 6px assertion after layout settles.
-   await expect.poll(async()=>{const a=await heading.boundingBox(),b=await flow.boundingBox();return a&&b?Math.max(Math.abs(a.x-b.x),Math.abs((a.x+a.width)-(b.x+b.width))):Infinity;}).toBeLessThan(6);
-   const a=await heading.boundingBox(),b=await flow.boundingBox();
-   expect(a).not.toBeNull();expect(b).not.toBeNull();
-   expect(Math.abs(a!.x-b!.x)).toBeLessThan(6);
-   expect(Math.abs((a!.x+a!.width)-(b!.x+b!.width))).toBeLessThan(6);
-   const box=await cards.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,right:r.right};}));
-   expect(Math.abs(box[0].x-a!.x)).toBeLessThan(6);
-   if(viewport.width>=1200){
-    expect(Math.abs(box[2].right-(a!.x+a!.width))).toBeLessThan(6);
-    expect(Math.abs(box[0].y-box[1].y)).toBeLessThan(3);
-    expect(Math.abs(box[1].y-box[2].y)).toBeLessThan(3);
-    expect(Math.abs(box[0].width-box[1].width)).toBeLessThan(3);
-    expect(Math.abs(box[1].width-box[2].width)).toBeLessThan(3);
-   }else expect(box[2].y).toBeGreaterThan(box[1].y+50);
+   // Measure all regions within the same layout frame; do not compare boxes from separate browser round trips while resizing.
+   await expect.poll(async()=>root.evaluate((el,desktop)=>{
+    const h=el.querySelector(":scope > header"),f=el.querySelector('[aria-label="技能使用说明"]');
+    const cards=Array.from(el.querySelectorAll("[data-skill-entry]"));
+    if(!h||!f||cards.length!==3)return false;
+    const a=h.getBoundingClientRect(),b=f.getBoundingClientRect(),box=cards.map(x=>x.getBoundingClientRect());
+    return Math.abs(a.x-b.x)<6&&Math.abs(a.right-b.right)<6&&Math.abs(box[0].x-a.x)<6&&(desktop?Math.abs(box[2].right-a.right)<6&&Math.abs(box[0].y-box[1].y)<3&&Math.abs(box[1].y-box[2].y)<3&&Math.abs(box[0].width-box[1].width)<3&&Math.abs(box[1].width-box[2].width)<3:box[2].y>box[1].y+50);
+   },viewport.width>=1200)).toBe(true);
    expect(isLight(await cards.first().evaluate(el=>getComputedStyle(el).backgroundColor))).toBe(theme==="light");
   }
  }
