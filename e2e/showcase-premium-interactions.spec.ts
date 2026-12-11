@@ -246,3 +246,46 @@ test("demo support tickets seed once and preserve replies and status across relo
  await expect(page.locator("#dialog")).toContainText("模拟验收：已完成处理");
  await expect(page.locator("#ticketReply")).toHaveCount(0);
 });
+
+test("support workspace keeps long history scrollable and completion data persistent",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/support");
+ await page.evaluate(()=>{
+  const key="shuomi:demo-support-ticket-v1:DEMO-SUPPORT-006";
+  const t=JSON.parse(localStorage.getItem(key)!);
+  t.replies=Array.from({length:65},(_,i)=>({actor:"平台客服（演示）",at:new Date(Date.parse(t.createdAt)+(i+1)*60000).toISOString(),content:"历史消息 "+i+" "+("长文本测试 ".repeat(80))}));
+  t.updatedAt=t.replies.at(-1).at;
+  localStorage.setItem(key,JSON.stringify(t));
+ });
+ await page.reload();
+ const row=page.locator("#tablearea tr").filter({hasText:"DEMO-SUPPORT-006"});
+ await row.getByRole("button",{name:"去处理"}).click();
+ const dialog=page.locator("#dialog"),thread=dialog.locator("#ticketThread");
+ await expect(dialog.locator(".ticket-info")).toBeVisible();
+ await expect(thread.locator(".ticket-message")).toHaveCount(30);
+ await expect.poll(()=>thread.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+ await expect(dialog.locator("#ticketReply")).toBeInViewport();
+ await thread.locator("#ticketOlder").click();
+ await expect(thread.locator(".ticket-message")).toHaveCount(60);
+ await dialog.getByRole("button",{name:"最大化",exact:true}).click();
+ await expect(dialog).toHaveClass(/ticket-maximized/);
+ await dialog.getByRole("button",{name:"恢复尺寸",exact:true}).click();
+ await expect(dialog).not.toHaveClass(/ticket-maximized/);
+ await expect(dialog.getByRole("button",{name:"发送回复",exact:true})).toBeVisible();
+ await dialog.locator("#ticketReply").fill("模拟验收：完成长工单");
+ await dialog.locator("#ticketFiles").setInputFiles({name:"demo.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR1sAAAAASUVORK5CYII=","base64")});
+ await expect(dialog.locator("#ticketDraftFiles")).toContainText("demo.png");
+ await dialog.getByRole("button",{name:"完成工单",exact:true}).click();
+ await expect(row).toContainText("已完成");
+ await page.reload();
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(dialog.locator("#ticketReply")).toHaveCount(0);
+ await expect(dialog).toContainText("模拟验收：完成长工单");
+ await expect(dialog.locator(".ticket-info")).toContainText("完成时间");
+ await expect(dialog.locator("[data-material-preview]")).toHaveCount(1);
+ await dialog.locator("[data-material-preview]").click();
+ await expect(page.getByRole("dialog",{name:"图片预览"})).toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(dialog).toBeVisible();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-support-ticket-v1:DEMO-SUPPORT-006")!));
+ expect(saved.completedBy).toBe("平台客服（演示）");expect(Number.isFinite(Date.parse(saved.completedAt))).toBe(true);
+});

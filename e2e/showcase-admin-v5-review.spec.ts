@@ -914,18 +914,39 @@ test("official resources expose all tabs and preserve actual published version c
 
 test("obsolete official guide admin link returns to core resources",async({page})=>{await page.goto("/shuomi/admin/#workbench/guides");await expect(page.locator(".resource-tabs").getByRole("tab")).toHaveCount(3);await expect(page).toHaveURL(/#workbench\/knowledge$/);});
 
-test("historical demo verification material opens a larger labeled image without enabling approval",async({page})=>{
+test("historical demo verification gallery switches images, zooms and returns to details without enabling approval",async({page})=>{
  await page.goto("/shuomi/admin/#customers/verify");
  const row=page.locator("#tablearea tr").filter({hasText:"DEMO-VERIFY-ORG-A-01"});
  await row.getByRole("button",{name:"查看",exact:true}).click();
- const detail=page.locator("#dialog");
- const thumbnail=detail.getByRole("button",{name:"放大演示材料图片"});
- await expect(thumbnail).toBeVisible();
+ const detail=page.locator("#dialog"),thumbnails=detail.locator("[data-material-preview]");
+ await expect(thumbnails).toHaveCount(3);
+ const thumbnail=thumbnails.nth(1);
  await thumbnail.click();
  const preview=page.getByRole("dialog",{name:"演示材料大图"});
  await expect(preview).toBeVisible();
  await expect(preview).toContainText("非认证凭证");
- await expect.poll(()=>preview.locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ await expect(preview).toContainText("2 / 3");
+ const main=preview.locator("[data-gallery-main]");
+ await expect(main).toHaveAttribute("alt","身份材料正面（演示）");
+ await expect.poll(()=>main.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ await preview.getByRole("button",{name:"下一张",exact:true}).click();
+ await expect(preview).toContainText("3 / 3");
+ await expect(preview.getByRole("button",{name:"下一张",exact:true})).toBeDisabled();
+ await preview.getByRole("button",{name:"切换到企业资质材料（演示）"}).click();
+ await expect(main).toHaveAttribute("alt","企业资质材料（演示）");
+ await expect(preview.getByRole("button",{name:"上一张",exact:true})).toBeDisabled();
+ await preview.getByRole("button",{name:"放大图片",exact:true}).click();
+ await expect(preview).toContainText("125%");
+ const viewport=preview.locator(".gallery-viewport");
+ await viewport.hover();await page.mouse.wheel(0,-120);
+ await expect(preview).toContainText("150%");
+ const rect=await viewport.boundingBox();
+ if(!rect)throw Error("missing image viewport");
+ await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();await page.mouse.move(rect.x+rect.width/2+30,rect.y+rect.height/2+20);await page.mouse.up();
+ await expect(main).toHaveCSS("transform","matrix(1.5, 0, 0, 1.5, 30, 20)");
+ await page.keyboard.press("ArrowRight");
+ await expect(main).toHaveAttribute("alt","身份材料正面（演示）");
+ await expect(preview).toContainText("100%");
  await page.keyboard.press("Escape");
  await expect(preview).toHaveCount(0);
  await expect(detail).toBeVisible();
