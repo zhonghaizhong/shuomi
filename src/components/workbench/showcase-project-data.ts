@@ -144,7 +144,7 @@ export const projectTemplates=[
 export type ShowcaseProjectTemplate={name:string;category:string;description:string;milestones:readonly string[];releaseId?:string;releaseVersion?:number};
 export function readProjectTemplates():ShowcaseProjectTemplate[]{
  const defaults=adminDemoManaged("templates","templates-01")?[]:[...projectTemplates];
- return [...defaults,...readAdminDemoReleases("templates").map(r=>({name:adminDemoVersionName(r),category:r.fields[0]||"官方项目模板",description:r.description,milestones:r.description.split(/\r?\n/).filter(line=>/^\s*\d+[.、．)]\s*\S/.test(line)).map(line=>line.replace(/^\s*\d+[.、．)]\s*/,"").slice(0,160)).slice(0,20),releaseId:r.id,releaseVersion:r.version}))];
+ return [...defaults,...readAdminDemoReleases("templates").map(r=>({name:adminDemoVersionName(r),category:r.fields[0]||"官方项目模板",description:r.description,milestones:(r.description.match(/【执行步骤】\s*([^]*?)(?=【[^】]+】|$)/)?.[1]??r.description).split(/\r?\n/).filter(line=>/^\s*\d+[.、．)]\s*\S/.test(line)).map(line=>line.replace(/^\s*\d+[.、．)]\s*/,"").slice(0,160)).slice(0,20),releaseId:r.id,releaseVersion:r.version}))];
 }
 const seed:PreviewProject[]=[];
 const projectKey=(org:string,member:string)=>KEY+":"+encodeURIComponent(org)+":"+encodeURIComponent(member);

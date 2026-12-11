@@ -12,7 +12,7 @@ export function readAdminDemoReleases(section:string):AdminDemoRelease[]{
   if(e.section!==section||e.active!==true||typeof e.id!=="string"||!e.current||typeof e.current!=="object")continue;
   const v=e.current as Record<string,unknown>;
   if(v.id!==e.id||v.section!==section||typeof v.name!=="string"||!v.name.trim()||typeof v.description!=="string"||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||v.version<1)continue;
-  result.push({id:e.id,section,name:v.name.slice(0,100),description:v.description.slice(0,1000),fields:Array.isArray(v.fields)?v.fields.slice(0,3).map(x=>typeof x==="string"?x.slice(0,200):""):[],version:v.version});
+  result.push({id:e.id,section,name:v.name.slice(0,100),description:v.description.slice(0,["knowledge","skills","templates","guides"].includes(section)?12000:1000),fields:Array.isArray(v.fields)?v.fields.slice(0,3).map(x=>typeof x==="string"?x.slice(0,200):""):[],version:v.version});
  }
  return result;
 }
