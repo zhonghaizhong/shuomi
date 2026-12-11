@@ -749,7 +749,6 @@ for(const [module,section,route,label] of adminCatalogCases){
    await expect(row).toContainText("已发布");
    await expect(item).toBeVisible({timeout:15000});
    await expect(page.getByText(v1,{exact:true})).toBeVisible();
-   if(parts)await row.getByText("更多",{exact:true}).click();
    await row.getByRole("button",{name:"编辑",exact:true}).click();
    await fillContent(2);
    await admin.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
