@@ -335,7 +335,9 @@ test("V7 monitor shows unavailable source before merchant session and replaces p
   expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","scheduledTasks","reports","chatRuns","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"].includes(r.section)&&r.fields.length===3)).toBe(true);
   for(const [module,section] of [["workbench","tasks"],["workbench","scheduledTasks"],["workbench","reports"],["workbench","chatRuns"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"],["tools","toolGrants"],["agents","agentGrants"],["ecosystem","serviceOrders"]]){
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
-   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(snapshot.rows.filter((r:{section:string})=>r.section===section).length);
+   const sourceRows=snapshot.rows.filter((r:{section:string;fields:string[]})=>r.section===section);
+   const expectedRows=section==="calls"?sourceRows.filter((r:{fields:string[]})=>/^\d+$/.test(r.fields[2])&&Number.isSafeInteger(Number(r.fields[2]))&&Number(r.fields[2])>0).length:sourceRows.length;
+   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(["projects","tasks","scheduledTasks","reports","chatRuns","calls"].includes(section)?Math.min(10,expectedRows):expectedRows);
    await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
    await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
   }
@@ -360,7 +362,9 @@ test("V7 monitors meter receipts and copy retention without exposing payload",as
   await expect(admin.locator("#tablearea")).not.toContainText("PRIVATE-FIXTURE-PAYLOAD");
   await admin.goto("/shuomi/admin/#ai/calls");
   await expect(admin.locator("#tablearea")).toContainText("V7-AI-TEST");
-  await expect(admin.locator("#tablearea")).toContainText("模拟调用成功");
+  await expect(admin.locator("#tablearea")).toContainText("已计量（演示）");
+  await expect(admin.locator("#tablearea")).toContainText("20");
+  await expect(admin.locator("#tablearea")).not.toContainText("模拟调用成功");
   await page.evaluate(()=>{
    const key="shuomi:demo-meter-v1:SM-ENT-000001",meter=JSON.parse(localStorage.getItem(key)!);
    delete meter.copies["V7-DATA-TEST"];localStorage.setItem(key,JSON.stringify(meter));window.dispatchEvent(new Event("shuomi:demo-meter-changed"));
