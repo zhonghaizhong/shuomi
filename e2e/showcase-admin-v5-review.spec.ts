@@ -886,7 +886,7 @@ test("organization resource filters are aligned on desktop and search precedes o
 test("official resources expose all tabs and preserve actual published version content",async({page})=>{
  await page.goto("/shuomi/admin/#workbench/knowledge");
  const tabs=page.locator(".resource-tabs");
- for(const name of ["官方知识库","官方技能库","项目模板","官方指南"])await expect(tabs.getByRole("tab",{name,exact:true})).toBeVisible();
+ for(const name of ["官方知识库","官方技能库","项目模板","官方指南"]){const tab=tabs.getByRole("tab",{name,exact:true});await expect(tab).toBeVisible();await tab.click();const actionRow=page.locator(".resource-actions").first();if(await actionRow.count()){await expect(actionRow.locator("button")).toHaveText(["查看","编辑","版本记录",/发布|下架/]);await expect.poll(()=>actionRow.locator("button").evaluateAll(els=>{const rects=els.map(el=>el.getBoundingClientRect());return rects.length===4&&rects.every((r,i)=>Math.abs(r.height-30)<1&&Math.abs(r.y-rects[0].y)<1&&(i===0||Math.abs(r.left-rects[i-1].right-6)<1));})).toBe(true);}}
  await tabs.getByRole("tab",{name:"项目模板",exact:true}).click();
  await page.locator("#add").click();
  await page.locator("#nameInput").fill("官方模板版本验收");
@@ -897,14 +897,16 @@ test("official resources expose all tabs and preserve actual published version c
  const row=page.locator("#tablearea tr").filter({hasText:"官方模板版本验收"});
  await row.getByRole("button",{name:"发布",exact:true}).click();await page.locator("#confirm").click();
  await expect(row).toContainText("已发布");
- await row.getByText("更多",{exact:true}).click();await row.getByRole("button",{name:"编辑",exact:true}).click();
+ await row.getByRole("button",{name:"编辑",exact:true}).click();
  await page.locator("#resourcePart1").fill("1. 调研市场\n2. 整理候选商品\n3. 核对利润");
  await page.locator("#dialog").getByRole("button",{name:"保存",exact:true}).click();
  await expect(row).toContainText("旧版已发布");
+ await expect(row.getByRole("button",{name:"下架旧版",exact:true})).toBeVisible();
+ await expect.poll(()=>row.locator(".resource-actions button").evaluateAll(els=>{const rects=els.map(el=>el.getBoundingClientRect());return rects.length===5&&rects.every((r,i)=>Math.abs(r.height-30)<1&&Math.abs(r.y-rects[0].y)<1&&(i===0||Math.abs(r.left-rects[i-1].right-6)<1));})).toBe(true);
  const prior=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi-admin-public-catalog-v1")!).entries.find((e:{current:{name:string}})=>e.current?.name==="官方模板版本验收"));
  expect(prior.current.version).toBe(1);expect(prior.current.description).not.toContain("核对利润");
  await row.getByRole("button",{name:"发布",exact:true}).click();await page.locator("#confirm").click();await expect(row).toContainText("已发布");
- await row.getByText("更多",{exact:true}).click();await row.getByRole("button",{name:"版本记录",exact:true}).click();
+ await row.getByRole("button",{name:"版本记录",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("V1 · 官方模板版本验收");await expect(page.locator("#dialog")).toContainText("V2 · 官方模板版本验收");
  await page.locator("#dialog").getByRole("button",{name:"查看",exact:true}).last().click();await expect(page.locator("#dialog")).not.toContainText("核对利润");
 });
