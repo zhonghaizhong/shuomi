@@ -734,14 +734,18 @@ for(const [module,section,route,label] of adminCatalogCases){
   test.setTimeout(90000);
   const admin=await context.newPage();
   const name="V4验收-"+section;
-  const v1="验收内容第一版-"+section;
-  const v2="验收内容第二版-"+section;
+  const structured:Record<string,string[]>={knowledge:["适用范围","知识正文","来源与核验","版本与更新"],skills:["技能目标","输入参数与资源","执行步骤","输出结构","验收规则","执行边界与异常"],templates:["项目目标","执行步骤","引用资源","验收标准"],guides:["适用场景","指南正文","内容依据"]};
+  const parts=structured[section];
+  const value=(label:string,version:number)=>label==="执行步骤"?"1. 验收步骤 "+version:"验收内容"+version+"-"+section+"-"+label;
+  const description=(version:number)=>parts?parts.map(label=>"【"+label+"】\n"+value(label,version)).join("\n\n"):"验收内容第"+(version===1?"一":"二")+"版-"+section;
+  const v1=description(1),v2=description(2);
+  const fillContent=async(version:number)=>{if(parts){for(const [i,label] of parts.entries())await admin.locator("#resourcePart"+i).fill(value(label,version));}else await admin.locator("#descInput").fill(description(version));};
   try{
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    await expect(admin.locator("#add")).toBeVisible();
    await admin.locator("#add").click();
    await admin.locator("#nameInput").fill(name);
-   await admin.locator("#descInput").fill(v1);
+   await fillContent(1);
    await admin.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
    const row=admin.locator("#tablearea tr").filter({hasText:name});
    await expect(row).toContainText("草稿");
@@ -753,8 +757,9 @@ for(const [module,section,route,label] of adminCatalogCases){
    await expect(row).toContainText("已发布");
    await expect(item).toBeVisible({timeout:15000});
    await expect(page.getByText(v1,{exact:true})).toBeVisible();
+   if(parts)await row.getByText("更多",{exact:true}).click();
    await row.getByRole("button",{name:"编辑",exact:true}).click();
-   await admin.locator("#descInput").fill(v2);
+   await fillContent(2);
    await admin.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
    await expect(row).toContainText("草稿");
    await expect(page.getByText(v1,{exact:true})).toBeVisible();
