@@ -503,7 +503,8 @@ test("organization referral tab uses member-scoped source records and read-only 
    const body=dialog.locator("#dialogBody"),footer=dialog.locator("#dialogFoot");
    const last=dialog.locator(".customer-referral-table tbody tr").last();
    await expect(footer).toBeInViewport();
-   await expect(dialog.locator("#referralExtra")).toHaveCSS("min-width","150px");
+   await expect(dialog.locator("#referralExtra")).toHaveCSS("min-width","168px");
+   await expect(dialog.locator('[data-detail-search="referral"] input, [data-detail-search="referral"] select').first()).toHaveAttribute("id","referralSearch");
    expect((await dialog.boundingBox())!.width).toBeGreaterThan(viewport.width-150);
    await body.evaluate(el=>{el.scrollTop=el.scrollHeight});
    await expect(last).toBeInViewport();
@@ -846,4 +847,24 @@ test("resource operation filter follows selected resource and expired storage us
  await expect(select).toHaveValue("all");
  await expect(select.locator('option[value="到期"]')).toHaveCount(0);
  await expect(rows).toHaveCount(0);
+});
+
+test("organization resource filters are aligned on desktop and search precedes operation selector",async({page})=>{
+ await page.setViewportSize({width:1280,height:720});
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.locator("[data-customer-org=SM-ENT-000001]").click();
+ const dialog=page.locator("#dialog");
+ await dialog.getByRole("tab",{name:"资源与权益",exact:true}).click();
+ const toolbar=dialog.locator('[data-detail-search="resource"]');
+ await expect(toolbar.locator("input,select,button").first()).toHaveAttribute("id","resourceSearch");
+ await expect(toolbar.locator("input,select,button").nth(1)).toHaveAttribute("id","resourceExtra");
+ const bounds=await toolbar.evaluate(el=>Array.from(el.children).map(x=>{const r=x.getBoundingClientRect();return {top:r.top,height:r.height,left:r.left,right:r.right,width:r.width}}));
+ expect(bounds[1].width).toBeGreaterThanOrEqual(168);
+ expect(bounds[0].right).toBeLessThan(bounds[1].left);
+ for(const b of bounds.filter((_,i)=>i!==3))expect(Math.abs(b.top-bounds[0].top)).toBeLessThan(2);
+ await expect(toolbar.locator("#resourceExtra")).toHaveValue("all");
+ await page.setViewportSize({width:390,height:844});
+ await expect(toolbar.locator("#resourceSearch")).toBeVisible();
+ await expect(toolbar.locator("#resourceFind")).toBeVisible();
+ expect(await toolbar.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
 });
