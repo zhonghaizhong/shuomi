@@ -303,7 +303,7 @@ test("V6 finance boundaries preserve existing simulated withdrawals and do not i
   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(2);
   await expect(admin.locator("#tablearea")).toContainText("模拟审核通过");
   await expect(admin.locator("#main")).toContainText("不涉及真实打款");
-  for(const [section,description] of [["refund","尚未接入退款数据来源"],["settlement","尚未接入服务结算数据来源"]]){
+  for(const [section,description] of [["refund","暂无已核验的钱包退款记录"],["settlement","尚未接入服务结算数据来源"]]){
    await admin.goto("/shuomi/admin/#finance/"+section);
    await expect(admin.locator("#tablearea tbody tr")).toHaveCount(0);
    await expect(admin.locator("#tablearea")).toContainText(description);
