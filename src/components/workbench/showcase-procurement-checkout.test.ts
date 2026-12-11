@@ -25,3 +25,17 @@ describe("actual checkout snapshot integrity",()=>{
   expect(()=>validateProviderCheckout(snapshot,{...cost,total:cost.total+1},context)).toThrow();
  });
 });
+
+import {reconcileDemoPurchases,procurementWalletId,type DemoPurchase} from "./showcase-purchases";
+import {plansDemoFacts} from "./plans-demo-facts";
+describe("wallet refund reconciliation",()=>{
+ const debit:DemoPurchase={id:procurementWalletId("STORE","PURCHASE"),at:"2026-12-01T00:00:00Z",type:"商品采购",quantity:10,amountCny:10,detail:"采购",balanceAfter:Math.round((plansDemoFacts.walletBalanceCny-10)*100)/100,status:"模拟购买成功",procurementSource:{storeId:"STORE",orderId:"ORDER",purchaseId:"PURCHASE"}};
+ const refund:DemoPurchase={id:"WALLET-REFUND-DEMO-AF-DEMO-1",at:"2026-12-02T00:00:00Z",type:"订单退款",quantity:4,amountCny:4,detail:"退款",balanceAfter:Math.round((debit.balanceAfter+4)*100)/100,status:"模拟退款入账",refundSource:{caseId:"AF-DEMO-1",debitId:debit.id,kind:"preferred"}};
+ it("credits a partial refund against the original debit",()=>{expect(reconcileDemoPurchases([refund,debit]).ok).toBe(true)});
+ it("rejects duplicate, orphan and excessive refunds",()=>{
+  expect(reconcileDemoPurchases([refund,refund,debit]).ok).toBe(false);
+  expect(reconcileDemoPurchases([refund]).ok).toBe(false);
+  expect(reconcileDemoPurchases([{...refund,quantity:11,amountCny:11,balanceAfter:debit.balanceAfter+11},debit]).ok).toBe(false);
+  expect(reconcileDemoPurchases([refund,debit],"OTHER").ok).toBe(false);
+ });
+});

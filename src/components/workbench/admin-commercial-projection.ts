@@ -40,11 +40,12 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
  }
  const seed=plansDemoWalletCredit;payment(seed.id,seed.occurredAt,"账户充值",seed.amountCny,seed.amountCny,true);
  let historicBalance=seed.amountCny;
- const attachBalance=(id:string,balance:number)=>{for(const r of rows)if(["topup","consumption","billing"].includes(r.section)&&r.id===r.section+":"+id)r.balanceAfter=balance};
+ const attachBalance=(id:string,balance:number)=>{for(const r of rows)if(["topup","consumption","billing","refund"].includes(r.section)&&r.id===r.section+":"+id)r.balanceAfter=balance};
  attachBalance(seed.id,historicBalance);
  for(const p of plansDemoPurchases){payment(p.id,p.at,p.type,p.amountCny,p.quantity,false);historicBalance=Math.round((historicBalance-p.amountCny)*100)/100;attachBalance(p.id,historicBalance);}
  for(const p of purchases){
   if(p.status==="模拟收益转入"&&p.type==="收益转入钱包"&&safeId(p.id)&&validTime(p.at))add("billing",p.id,"收益转入 "+p.id,["收益转入钱包",money(p.amountCny),"已转入钱包"],"模拟成功",p.at,"非外部充值，来源凭证："+p.creditSource?.sourceId);
+  else if(p.status==="模拟退款入账"&&p.type==="订单退款"&&p.refundSource&&safeId(p.id)&&validTime(p.at))add("refund",p.id,"钱包退款 "+p.id,["钱包退款",money(p.amountCny),"已退回钱包"],"模拟退款入账",p.at,"原付款："+p.refundSource.debitId+" · 售后："+p.refundSource.caseId);
   else if(p.status==="模拟充值成功"&&p.type==="账户充值")payment(p.id,p.at,p.type,p.amountCny,p.quantity,true);
   else if(p.status==="模拟购买成功"&&p.type!=="账户充值"){
    const q=p.type==="token 积分"?Math.round(p.quantity*plansDemoRates.aiPointsPerCny):p.type==="数据资源"?Math.round(p.quantity/plansDemoRates.dataCnyPerRow):p.quantity;
@@ -107,16 +108,17 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
   }
  }
  add("renewal","summary","店铺服务期数汇总",["SHEIN","已购 "+count(gross.renewalPeriods)+" 期","池内已扣减 "+count(countPoolConsumedStorePeriods(stores))+" 期"],"当前会话","", "当前演示会话有效店铺 "+count(stores.filter(s=>demoStoreServiceActive(s)).length)+" 家；不同标签页的店铺记录可能不同。");
- // No refund or service settlement source exists. Do not create speculative cash movements.
+ // Only committed wallet refund receipts are projected; external refunds are not wallet movements.
  add("payment","demo-wallet","演示钱包",["本地模拟","CNY","无外部支付接口"],"仅模拟","","本地演示交易不调用支付渠道、不保存支付密钥、不支持真实退款或结算。");
  const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
  const credits=purchases.filter(p=>p.type==="收益转入钱包"&&p.status==="模拟收益转入").reduce((n,p)=>n+p.amountCny,0);
  const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
+ const refunds=purchases.filter(p=>p.type==="订单退款"&&p.status==="模拟退款入账").reduce((n,p)=>n+p.amountCny,0);
  const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
  const reconciliation=reconcileDemoPurchases(purchases);
- add("cost","wallet-reconcile","演示钱包对账",["模拟钱包","累计至当前快照",money(wallet)],reconciliation.ok?"对账一致":"对账异常","", "累计充值 "+money(topups)+" · 收益转入 "+money(credits)+" · 累计支出 "+money(spent)+" · 应有余额 "+money(reconciliation.expectedBalance)+"；"+(reconciliation.ok?"逐笔余额校验一致":reconciliation.issues.length+" 条异常；暂停新增模拟交易"));
+ add("cost","wallet-reconcile","演示钱包对账",["模拟钱包","累计至当前快照",money(wallet)],reconciliation.ok?"对账一致":"对账异常","", "累计充值 "+money(topups)+" · 收益转入 "+money(credits)+" · 退款入账 "+money(refunds)+" · 累计支出 "+money(spent)+" · 应有余额 "+money(reconciliation.expectedBalance)+"；"+(reconciliation.ok?"逐笔余额校验一致":reconciliation.issues.length+" 条异常；暂停新增模拟交易"));
  add("cost","gross-purchases","模拟购买支出",["资源购买","累计至当前快照",money(spent)],"仅模拟","","不计为平台真实收入、成本或利润；退款和结算未接入。");
- return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,credits,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes,reconciled:reconciliation.ok,reconciliationIssues:reconciliation.issues.length}};
+ return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,credits,refunds,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes,reconciled:reconciliation.ok,reconciliationIssues:reconciliation.issues.length}};
 }
 export function useAdminCommercialProjection(org:string,member:string,revision:string){
  useEffect(()=>{

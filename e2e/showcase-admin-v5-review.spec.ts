@@ -814,7 +814,7 @@ test("wallet statement distinguishes all income sources and never treats externa
  }
  await dialog.getByRole("button",{name:"退款记录",exact:true}).click();
  await expect(rows).toHaveCount(0);
- await expect(dialog).toContainText("尚未接入退款入账凭证");
+ await expect(dialog).toContainText("扫码退款不计入钱包");
  await expect(dialog).not.toContainText("EXTERNAL-TEST");
 });
 
