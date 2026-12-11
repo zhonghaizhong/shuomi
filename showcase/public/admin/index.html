@@ -488,7 +488,7 @@ function customerDirectory(){
  for(const o of demoCustomerOrgs){const user=users.find(u=>u.id===o.memberId);if(user)memberships.push({userId:user.id,orgId:o.id,name:user.name,role:o.role,status:"模拟关联",joined:null})}
  return {organizations,users,memberships,source};
 }
-function customerMembershipTable(rows,d,mode,withStats=false){
+function customerMembershipTable(rows,d,mode,withStats=false,page=null){
  const isOrg=mode==="members",accepted=rows.filter(m=>m.status!=="邀请中"),admins=accepted.filter(m=>m.role==="管理员").length,invites=rows.length-accepted.length,unit=isOrg?"人":"个";
  const stat=(label,n)=>'<span class="customer-relation-stat">'+label+' <strong>'+n+'</strong> '+unit+'</span>';
  const stats=withStats?'<div class="customer-relation-summary">'+stat(isOrg?"成员":"所属组织",accepted.length)+stat("管理员",admins)+stat(isOrg?"其他成员":"其他角色",accepted.length-admins)+(isOrg&&invites?stat("待接受邀请",invites):"")+'</div>':"";
@@ -496,7 +496,7 @@ function customerMembershipTable(rows,d,mode,withStats=false){
  const sorted=[...rows].sort((a,b)=>Number(a.status==="邀请中")-Number(b.status==="邀请中")||Number(b.role==="管理员")-Number(a.role==="管理员"));
  const headings=isOrg?["成员姓名","用户编号","邮箱","手机号码","组织角色","成员状态","加入时间"]:["组织名称","组织编号","主体类型","组织角色","成员状态","加入时间"];
  const widths=isOrg?[13,18,23,13,11,10,12]:[25,25,10,13,12,15];
- const body=sorted.map(m=>{
+ const body=(page===null?sorted:sorted.slice((page-1)*10,page*10)).map(m=>{
   const user=d.users.find(u=>u.id===m.userId),org=d.organizations.find(o=>o.id===m.orgId);
   const name=isOrg?(user?.name||m.name):(org?.name||m.orgId);
   const canOpen=isOrg?!!user&&m.status!=="邀请中":!!org;
@@ -623,7 +623,7 @@ function drawCustomerDirectory(){
  const beijing=v=>{const t=recordTime(v);return t===null?"—":new Date(t+8*3600000).toISOString().replace("T"," ").slice(0,16)};
  const dateMatches=(v,from,to)=>{if(!from&&!to)return true;const day=beijing(v).slice(0,10);return day!=="—"&&(!from||day>=from)&&(!to||day<=to)};
  const orgTabs=[["overview","组织概况"],["members","组织成员"],["shops","绑定店铺"],["finance","钱包与账单"],["resources","资源与权益"],["referral","推广与收益"]];
- const newOrgView=()=>({shopFilter:"all",shopSearch:"",shopPage:1,financeFilter:"all",financePage:1,resourceFilter:"all",resourcePage:1,referralFilter:"customers",referralPage:1,financeSearch:"",financeFrom:"",financeTo:"",financeSource:"all",resourceSearch:"",resourceFrom:"",resourceTo:"",resourceKind:"all",referralSearch:"",referralFrom:"",referralTo:"",referralMember:"all"});
+ const newOrgView=()=>({memberPage:1,shopFilter:"all",shopSearch:"",shopPage:1,financeFilter:"all",financePage:1,resourceFilter:"all",resourcePage:1,referralFilter:"customers",referralPage:1,financeSearch:"",financeFrom:"",financeTo:"",financeSource:"all",resourceSearch:"",resourceFrom:"",resourceTo:"",resourceKind:"all",referralSearch:"",referralFrom:"",referralTo:"",referralMember:"all"});
  const pagerMarkup=(key,page,pages,total)=>'<div class="customer-shop-pagination" id="customerInlinePagination" aria-label="记录分页"><span>共 '+total+' 条 · 每页 10 条</span><div class="customer-pages"><button type="button" data-inline-page="'+key+'" data-delta="-1" '+(page===1?"disabled":"")+'>上一页</button><span class="customer-shop-page-number">'+page+' / '+pages+'</span><button type="button" data-inline-page="'+key+'" data-delta="1" '+(page===pages?"disabled":"")+'>下一页</button></div></div>';
  const walletCreditKind=r=>r.section==="billing"&&r.fields[0]==="收益转入钱包"?(/^(?:commercial:)?billing:WALLET-CREDIT-DEMO-(referral|preferred|ecology):/.exec(r.id)?.[1]||"unknown"):"";
  const walletCreditLabels={referral:"推广收益",preferred:"供货收益",ecology:"服务收益",unknown:"收益转入（来源待核实）"};
@@ -702,7 +702,7 @@ function drawCustomerDirectory(){
   const resourceNotice=primary(o)?"尚无该组织客户端资源快照，请打开主组织工作台。":summary(o)?"本组织资源与权益明细尚未接入；已关联的独立账单和店铺正常显示。":"该组织尚未接入独立业务快照，不显示其他组织的资金、店铺或权益。";
   let panel="";
   if(tab==="overview")panel='<h3>经营概况</h3><div class="customer-overview-grid">'+overview+'</div>'+(resourceCards?'<h3>资源与权益</h3><div class="customer-resource-grid">'+resourceCards+'</div>':'<p class="muted">'+resourceNotice+'</p>');
-  else if(tab==="members")panel=customerMembershipTable(memberRows(id),d,"members",true);
+  else if(tab==="members"){const members=memberRows(id),pages=Math.max(1,Math.ceil(members.length/10));view.memberPage=Math.max(1,Math.min(view.memberPage||1,pages));panel=customerMembershipTable(members,d,"members",true,view.memberPage)+pagerMarkup("memberPage",view.memberPage,pages,members.length);}
   else if(tab==="shops")panel=storePanel(o,view);
   else if(tab==="referral")panel=referralPanel(o,view);
   else if(tab==="finance"){
