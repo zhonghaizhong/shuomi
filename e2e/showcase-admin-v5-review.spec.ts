@@ -790,3 +790,30 @@ test("warehouse scope preview excludes other warehouses and revoked or disabled 
  await expect(dialog).not.toContainText("本仓商品");
  await expect(dialog).toContainText("当前账号未获授权仓库数据");
 });
+
+test("wallet statement distinguishes all income sources and never treats external refunds as wallet receipts",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.evaluate(()=>{
+  const at=new Date().toISOString();
+  const rows=["referral","preferred","ecology"].map((kind,i)=>({id:"billing:WALLET-CREDIT-DEMO-"+kind+":TEST-"+i,section:"billing",name:"收益转入",fields:["收益转入钱包","¥10.00","已转入钱包"],status:"模拟成功",at,description:"测试凭证",balanceAfter:100+i*10}));
+  const external={id:"refund:EXTERNAL-TEST",section:"refund",name:"扫码退款",fields:["扫码退款","¥10.00","已退款"],status:"已退款",at,description:"退回原支付账户"};
+  localStorage.setItem("shuomi:admin-commercial-demo-v1:SM-ENT-000001",JSON.stringify({updatedAt:at,payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows:[...rows,external]})}));
+ });
+ await page.reload();
+ const dialog=page.locator("#dialog");
+ await page.locator("[data-customer-org=SM-ENT-000001]").click();
+ await dialog.getByRole("tab",{name:"钱包与账单",exact:true}).click();
+ await dialog.getByRole("group",{name:"账单类型"}).getByRole("button",{name:"收益转入",exact:true}).click();
+ const rows=dialog.locator(".customer-billing-table tbody tr");
+ await expect(rows).toHaveCount(3);
+ for(const [kind,label] of [["referral","推广收益转入"],["preferred","供货收益转入"],["ecology","服务收益转入"]]){
+  await dialog.getByLabel("收益来源",{exact:true}).selectOption(kind);
+  await dialog.locator("#financeFind").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator("td").nth(1)).toHaveText(label);
+ }
+ await dialog.getByRole("button",{name:"退款记录",exact:true}).click();
+ await expect(rows).toHaveCount(0);
+ await expect(dialog).toContainText("尚未接入退款入账凭证");
+ await expect(dialog).not.toContainText("EXTERNAL-TEST");
+});
