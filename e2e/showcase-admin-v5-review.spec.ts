@@ -913,3 +913,22 @@ test("official resources expose all tabs and preserve actual published version c
 });
 
 test("obsolete official guide admin link returns to core resources",async({page})=>{await page.goto("/shuomi/admin/#workbench/guides");await expect(page.locator(".resource-tabs").getByRole("tab")).toHaveCount(3);await expect(page).toHaveURL(/#workbench\/knowledge$/);});
+
+test("historical demo verification material opens a larger labeled image without enabling approval",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/verify");
+ const row=page.locator("#tablearea tr").filter({hasText:"DEMO-VERIFY-ORG-A-01"});
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ const detail=page.locator("#dialog");
+ const thumbnail=detail.getByRole("button",{name:"放大演示材料图片"});
+ await expect(thumbnail).toBeVisible();
+ await thumbnail.click();
+ const preview=page.getByRole("dialog",{name:"演示材料大图"});
+ await expect(preview).toBeVisible();
+ await expect(preview).toContainText("非认证凭证");
+ await expect.poll(()=>preview.locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ await page.keyboard.press("Escape");
+ await expect(preview).toHaveCount(0);
+ await expect(detail).toBeVisible();
+ await expect(thumbnail).toBeFocused();
+ await expect(detail.locator("#approve")).toHaveCount(0);
+});
