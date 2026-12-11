@@ -29,6 +29,8 @@ export function writeDemoPurchases(purchases:DemoPurchase[],organizationId=PRIMA
 export function reconcileDemoPurchases(purchases:readonly DemoPurchase[],organizationId=PRIMARY_DEMO_ORG){
  const cents=(value:number)=>Math.round(value*100),seen=new Set<string>(),issues:string[]=[];
  const debits=new Map<string,DemoPurchase>(),refunded=new Map<string,number>();
+ const totals={topups:organizationId===PRIMARY_DEMO_ORG?cents(plansDemoFacts.walletTopUpsCny):0,spent:organizationId===PRIMARY_DEMO_ORG?cents(plansDemoFacts.walletSpentCny):0,credits:0,refunds:0};
+ const verifiedIds:string[]=[];
  let balance=organizationId===PRIMARY_DEMO_ORG?cents(plansDemoFacts.walletBalanceCny):0;
  for(const row of [...purchases].reverse()){
   if(seen.has(row.id)){issues.push("重复交易编号："+row.id);continue}seen.add(row.id);
@@ -38,13 +40,15 @@ export function reconcileDemoPurchases(purchases:readonly DemoPurchase[],organiz
   const procurement=row.type==="商品采购"&&row.status==="模拟购买成功"&&!!row.procurementSource&&row.id===procurementWalletId(row.procurementSource.storeId,row.procurementSource.purchaseId)&&!!row.procurementSource.orderId&&row.quantity===row.amountCny&&row.tariffVersion===undefined&&organizationId===PRIMARY_DEMO_ORG;
   const src=row.refundSource,original=src&&debits.get(src.debitId),refund=row.type==="订单退款"&&row.status==="模拟退款入账"&&organizationId===PRIMARY_DEMO_ORG&&!!src&&!!original&&row.id==="WALLET-REFUND-DEMO-"+src.caseId&&/^AF-DEMO-[A-Za-z0-9_-]+$/.test(src.caseId)&&((src.kind==="preferred"&&original.type==="商品采购")||(src.kind==="ecology"&&original.type==="生态服务"))&&row.quantity===row.amountCny&&row.tariffVersion===undefined&&(refunded.get(src.debitId)||0)+cents(row.amountCny)<=cents(original.amountCny);
   if(!topup&&!purchase&&!credit&&!procurement&&!refund||!Number.isSafeInteger(cents(row.amountCny))||row.amountCny<=0||!Number.isFinite(row.balanceAfter)){issues.push("无效交易："+row.id);continue}
+  if(row.tariffVersion===demoTariffVersion&&cents(row.amountCny)!==cents(demoPriceCny(row.type,row.quantity))){issues.push("计费不一致："+row.id);continue}
+  verifiedIds.push(row.id);
+  if(topup)totals.topups+=cents(row.amountCny);else if(credit)totals.credits+=cents(row.amountCny);else if(refund)totals.refunds+=cents(row.amountCny);else totals.spent+=cents(row.amountCny);
   if(purchase||procurement)debits.set(row.id,row);
   if(refund&&src)refunded.set(src.debitId,(refunded.get(src.debitId)||0)+cents(row.amountCny));
   balance+=topup||credit||refund?cents(row.amountCny):-cents(row.amountCny);
   if(balance<0||balance!==cents(row.balanceAfter))issues.push("余额不一致："+row.id);
-  if(row.tariffVersion===demoTariffVersion&&cents(row.amountCny)!==cents(demoPriceCny(row.type,row.quantity)))issues.push("计费不一致："+row.id);
  }
- return {ok:issues.length===0,issues,expectedBalance:balance/100,recordedBalance:purchases[0]?.balanceAfter??(organizationId===PRIMARY_DEMO_ORG?plansDemoFacts.walletBalanceCny:0)};
+ return {ok:issues.length===0,issues,verifiedIds,totals:{topups:totals.topups/100,spent:totals.spent/100,credits:totals.credits/100,refunds:totals.refunds/100},expectedBalance:balance/100,recordedBalance:purchases[0]?.balanceAfter??(organizationId===PRIMARY_DEMO_ORG?plansDemoFacts.walletBalanceCny:0)};
 }
 /** Serialize demo wallet changes across tabs. No actual payments. */
 export type DemoPurchaseItem={type:string;quantity:number;detail:string};
