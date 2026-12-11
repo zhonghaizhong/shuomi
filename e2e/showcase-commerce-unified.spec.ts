@@ -568,3 +568,55 @@ test("business ledgers keep short consistent rows, Beijing timestamps and audita
  await wallet.getByRole("button",{name:"详情",exact:true}).first().click();
  await expect(page.getByRole("dialog",{name:"钱包流水详情"})).toContainText("原始记录");
 });
+
+test("usage and billing headers stay pinned with balanced column alignment in both themes",async({page})=>{
+ test.setTimeout(90000);
+ await page.goto(root+"/plans/top-up");
+ await page.evaluate(()=>{
+  localStorage.setItem("shuomi-showcase-plans-direct-purchases-v1",JSON.stringify(Array.from({length:31},(_,i)=>({
+   id:"ALIGN-TEST-"+i,at:"2026/11/22 14:"+String(i).padStart(2,"0")+":00",
+   type:"店铺服务",quantity:1,amountCny:168,detail:"1 期（每期 30 天）",
+   balanceAfter:7993-i*168,status:"模拟购买成功"
+  }))));
+ });
+ for(const [route,kind,name,columns] of [["usage","usage","流水明细",7],["orders","orders","账单与订单",6]] as const){
+  await page.goto(root+"/plans/"+route);
+  const viewport=page.locator('[data-aligned-ledger="'+kind+'"]');
+  const pager=page.getByRole("navigation",{name:name+"分页"});
+  await pager.getByRole("combobox",{name:name+"每页显示"}).selectOption("50");
+  await expect(viewport.locator('[class*="serviceRow"]').first()).toBeVisible();
+  for(const theme of ["dark","light"]){
+   const toggle=page.getByRole("button",{name:theme==="dark"?"切换深色主题":"切换浅色主题"});
+   if(await toggle.isVisible())await toggle.click();
+   await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+   for(const width of [900,1440,2560]){
+    await page.setViewportSize({width,height:900});
+    const header=viewport.locator('[class*="tableHead"]');
+    await expect(header).toHaveCSS("position","sticky");
+    await expect(header).toHaveCSS("top","0px");
+    const geometry=await viewport.evaluate(el=>{
+     el.scrollTop=200;
+     el.scrollLeft=el.scrollWidth>el.clientWidth?100:0;
+     const head=el.querySelector('[class*="tableHead"]')!;
+     const row=el.querySelector('[class*="serviceRow"]')!;
+     const center=(x:Element)=>{const r=x.getBoundingClientRect();return r.left+r.width/2};
+     const cells=Array.from(head.children);
+     const records=Array.from(row.children);
+     return {scroll:el.scrollTop,headTop:head.getBoundingClientRect().top-el.getBoundingClientRect().top,
+      headColumns:getComputedStyle(head).gridTemplateColumns,rowColumns:getComputedStyle(row).gridTemplateColumns,
+      centerErrors:cells.map((c,i)=>Math.abs(center(c)-center(records[i]))),
+      count:cells.length,recordHeight:row.getBoundingClientRect().height,
+      documentOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+    });
+    expect(geometry.scroll).toBeGreaterThan(0);
+    expect(Math.abs(geometry.headTop)).toBeLessThanOrEqual(2);
+    expect(geometry.headColumns).toBe(geometry.rowColumns);
+    expect(geometry.count).toBe(columns);
+    expect(Math.max(...geometry.centerErrors)).toBeLessThanOrEqual(2);
+    expect(geometry.recordHeight).toBe(60);
+    expect(geometry.documentOverflow).toBeLessThanOrEqual(2);
+    await expect(pager).toBeVisible();
+   }
+  }
+ }
+});
