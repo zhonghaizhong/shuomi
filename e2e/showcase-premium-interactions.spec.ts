@@ -223,3 +223,28 @@ test("ultrawide preview keeps bounded centered content, readable headers and wor
  await expect(page.getByRole("dialog",{name:"硕米客服"})).toBeVisible();
 });
 
+
+test("demo support tickets seed once and preserve replies and status across reload",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/support");
+ const metrics=page.locator("[data-ticket-status]");
+ await expect(metrics.locator(".number")).toHaveText(["9","3","3","3"]);
+ await metrics.filter({hasText:"待处理"}).click();
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
+ const row=page.locator("#tablearea tr").filter({hasText:"DEMO-SUPPORT-001"});
+ await row.getByRole("button",{name:"去处理"}).click();
+ await expect(page.locator("#dialog")).toContainText("店铺绑定后显示授权异常");
+ await page.locator("#ticketReply").fill("模拟验收：正在检查授权");
+ await page.locator("#ticketRespond").click();
+ await expect(metrics.locator(".number")).toHaveText(["9","2","4","3"]);
+ await metrics.filter({hasText:"处理中"}).click();
+ await row.getByRole("button",{name:"去处理"}).click();
+ await expect(page.locator("#dialog")).toContainText("模拟验收：正在检查授权");
+ await page.locator("#ticketReply").fill("模拟验收：已完成处理");
+ await page.locator("#ticketComplete").click();
+ await expect(metrics.locator(".number")).toHaveText(["9","2","3","4"]);
+ await page.reload();
+ await expect(metrics.locator(".number")).toHaveText(["9","2","3","4"]);
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("模拟验收：已完成处理");
+ await expect(page.locator("#ticketReply")).toHaveCount(0);
+});
