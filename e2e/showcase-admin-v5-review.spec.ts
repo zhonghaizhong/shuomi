@@ -817,3 +817,33 @@ test("wallet statement distinguishes all income sources and never treats externa
  await expect(dialog).toContainText("尚未接入退款入账凭证");
  await expect(dialog).not.toContainText("EXTERNAL-TEST");
 });
+
+test("resource operation filter follows selected resource and expired storage uses its original period",async({page})=>{
+ await page.goto("/shuomi/admin/#customers/companies");
+ await page.evaluate(()=>{
+  const at="2025-01-01T00:00:00.000Z",expiresAt="2025-01-31T00:00:00.000Z";
+  const rows=[{id:"storage:TEST-EXPIRED",section:"storage",name:"扩容 TEST-EXPIRED",fields:["SM-ENT-000001","GiB","5"],status:"已到期",at,expiresAt,description:"原始扩容记录"}];
+  localStorage.setItem("shuomi:admin-commercial-demo-v1:SM-ENT-000001",JSON.stringify({updatedAt:new Date().toISOString(),payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows})}));
+ });
+ await page.reload();
+ const dialog=page.locator("#dialog");
+ await page.locator("[data-customer-org=SM-ENT-000001]").click();
+ await dialog.getByRole("tab",{name:"资源与权益",exact:true}).click();
+ const group=dialog.getByRole("group",{name:"资源类型"}),select=dialog.locator("#resourceExtra");
+ for(const [key,expected] of [["store",["全部变动","购买","分配","收回","开通","续费"]],["ai",["全部变动","购买","分配","收回","使用"]],["data",["全部变动","购买","分配","收回","使用"]],["storage",["全部变动","扩容","分配","收回","占用","释放","到期"]]] as const){
+  await group.locator('[data-filter-value="'+key+'"]').click();
+  await expect(select.locator("option")).toHaveText([...expected]);
+  await expect(select).toHaveValue("all");
+ }
+ await select.selectOption("到期");
+ await dialog.locator("#resourceFind").click();
+ const rows=dialog.locator(".customer-movement-table tbody tr");
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText("TEST-EXPIRED:expiry");
+ await expect(rows.first()).toContainText("-5 GiB");
+ await expect(rows.first()).toContainText("2025-01-31");
+ await group.locator('[data-filter-value="ai"]').click();
+ await expect(select).toHaveValue("all");
+ await expect(select.locator('option[value="到期"]')).toHaveCount(0);
+ await expect(rows).toHaveCount(0);
+});
