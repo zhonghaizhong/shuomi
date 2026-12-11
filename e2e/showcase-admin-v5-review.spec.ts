@@ -295,7 +295,7 @@ test("customer directory uses one name entry per row, organization names and ind
  await row.getByRole("button",{name:"模拟同事01",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("所属组织 3 个");
 });
-test("customer contacts use source phone, mask lists, and audit explicit reveal",async({page})=>{
+test("platform admin directory displays full contacts without duplicating user details",async({page})=>{
  await page.goto("/shuomi/admin/#customers/companies");
  await page.evaluate(()=>localStorage.setItem("shuomi-demo-account-suite-SM-ENT-000001-v1",JSON.stringify({members:[{id:"admin",name:"林晨",email:"admin@example.com",phone:"2025550142",role:"管理员",status:"正常"}]})));
  await page.reload();
@@ -312,16 +312,9 @@ test("customer contacts use source phone, mask lists, and audit explicit reveal"
  await page.getByRole("tab",{name:"用户列表"}).click();
  const user=page.getByRole("row").filter({hasText:"SM-USER-000001"});
  await expect(user.locator("td").nth(1)).toHaveText("SM-USER-000001");
- await expect(user.locator("td").nth(2)).toContainText("a***@example.com");
- await expect(user.locator("td").nth(3)).toContainText("202****0142");
- await expect(user).not.toContainText("2025550142");
- await user.getByRole("button",{name:"查看完整手机号码",exact:true}).click();
- await expect(user).toContainText("2025550142");
- const logs=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:admin-customer-sensitive-audit-v1")||"[]"));
- expect(logs).toHaveLength(1);
- expect(logs[0].action).toContain("查看完整手机号码");
- expect(logs[0].name).toContain("platform-admin");
- expect(JSON.stringify(logs)).not.toContain("2025550142");
+ await expect(user.locator("td").nth(2)).toHaveText("admin@example.com");
+ await expect(user.locator("td").nth(3)).toHaveText("2025550142");
+ await expect(user.locator("[data-customer-reveal]")).toHaveCount(0);
  await page.locator("#customerSearch").fill("2025550142");
  await page.locator("#customerFind").click();
  await expect(page.locator(".customer-table tbody tr")).toHaveCount(1);
