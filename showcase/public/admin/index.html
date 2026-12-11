@@ -280,8 +280,8 @@ dialog{width:min(760px,94vw)}.dialogbody{gap:16px}.detail-summary{display:flex;a
  #dialog:has(.customer-org-tabbed) .dialogbody{padding:10px 12px}
  #dialog .customer-org-tabbed .customer-detail-search select{min-width:130px;max-width:100%}
 }
-.customer-table .customer-org-count{display:block;font-size:12px;font-weight:400;margin-top:3px;line-height:1.5;text-decoration:underline;text-underline-offset:2px}
-.customer-table button.customer-org-name{font-weight:400;max-width:100%}
+.customer-table .customer-org-count{display:block;font-size:12px;font-weight:400;margin-top:3px;line-height:1.5;text-decoration:none}
+.customer-table .customer-org-name{display:block;font-weight:400;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
 /* Organization detail toolbars: search first, native select text clear of arrow. */
 #dialog .customer-org-tabbed .customer-detail-search{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
 #dialog .customer-org-tabbed .customer-detail-search input[type=search]{flex:1 1 260px;min-width:200px;max-width:none}
@@ -561,7 +561,7 @@ function drawCustomerDirectory(){
  const userStats=[["全部用户",d.users.length,"全部"],["多组织用户",d.users.filter(u=>userRows(u.id).length>1).length,"多组织"],["单组织用户",d.users.filter(u=>userRows(u.id).length===1).length,"单组织"],["未关联组织",d.users.filter(u=>userRows(u.id).length===0).length,"未关联"]];
  const cards=isOrg?orgStats:userStats;
  const certStatus=u=>u.verified.startsWith("已实名认证")?"verified":u.verified==="—"?"unknown":u.verified==="未认证"?"unverified":"unknown";
- const orgSummary=u=>{const links=userRows(u.id),orgs=links.map(m=>d.organizations.find(o=>o.id===m.orgId)).filter(Boolean);if(!orgs.length)return '<span class="muted">未关联组织</span>';const first=orgs[0];return '<button type="button" class="customer-org-name customer-relation-link" data-customer-org="'+esc(first.id)+'">'+esc(first.name)+'</button>'+(orgs.length>1?'<button type="button" class="customer-org-count customer-relation-link" data-customer-user-orgs="'+esc(u.id)+'">共 '+orgs.length+' 个组织</button>':"")};
+ const orgSummary=u=>{const orgs=userRows(u.id).map(m=>d.organizations.find(o=>o.id===m.orgId)).filter(Boolean);if(!orgs.length)return '<span class="muted">未关联组织</span>';return '<span class="customer-org-name" title="'+esc(orgs[0].name)+'">'+esc(orgs[0].name)+'</span>'+(orgs.length>1?'<span class="customer-org-count muted">共 '+orgs.length+' 个组织</span>':"")};
  const rows=isOrg?d.organizations.filter(o=>(statusFilter==="全部"||o.type===statusFilter||statusFilter==="待审核"&&orgCertification(o).startsWith("待审核"))&&(customerCertFilter==="all"||(customerCertFilter==="verified"?orgCertification(o).startsWith("已认证"):customerCertFilter==="pending"?orgCertification(o).startsWith("待审核"):customerCertFilter==="rejected"?orgCertification(o).startsWith("审核未通过"):customerCertFilter==="unverified"?orgCertification(o).startsWith("未认证"):orgCertification(o)==="—"))&&match([o.name,o.id,manager(o)])).map(o=>'<tr><td><button type="button" class="customer-name customer-relation-link" data-customer-org="'+esc(o.id)+'">'+esc(o.name)+'</button></td><td><span class="customer-org-id">'+esc(o.id)+'</span></td><td>'+esc(o.type)+'</td><td><span class="customer-cert '+(orgCertification(o).startsWith("已认证")?"cert-ok":orgCertification(o).startsWith("待审核")?"cert-pending":orgCertification(o).startsWith("审核未通过")?"cert-rejected":"")+'">'+esc(certificationLabel(o))+'</span></td><td>'+unknown(manager(o),"当前未提供有效管理员关系")+'</td><td>'+count(knownMembers(o),"人","data-customer-members",o.id)+'</td><td>'+(shopRows(o)!==null?count(shopRows(o).length,"家","data-customer-shops",o.id):unknown("—","尚无本组织店铺快照"))+'</td><td>'+unknown(orgWallet(o),"尚无有效钱包快照")+'</td><td>'+unknown(orgSpent(o),"尚无有效消费账本")+'</td></tr>'):d.users.filter(u=>(customerCertFilter==="all"||certStatus(u)===customerCertFilter)&&match([u.name,u.id,u.displayId,u.email,u.phone])&&(statusFilter==="全部"||statusFilter==="多组织"&&userRows(u.id).length>1||statusFilter==="单组织"&&userRows(u.id).length===1||statusFilter==="未关联"&&userRows(u.id).length===0)).map(u=>'<tr><td><button type="button" class="customer-name customer-relation-link" data-customer-user="'+esc(u.id)+'">'+esc(u.name)+'</button></td><td><span class="customer-org-id">'+esc(u.displayId)+'</span></td><td>'+esc(maskCustomerEmail(u.email))+'</td><td>'+esc(u.phone?maskCustomerPhone(u.phone):"—")+'</td><td>'+orgSummary(u)+'</td><td><span class="customer-relation-status '+(certStatus(u)==="verified"?"active":"unknown")+'">'+esc(certStatus(u)==="verified"?"已认证（演示）":certStatus(u)==="unverified"?"未认证":"待核实")+'</span>'+'</td><td>'+unknown(u.registered,"暂无注册时间来源")+'</td><td>'+unknown(u.lastLogin,"暂无登录记录来源")+'</td></tr>');
  const pages=Math.max(1,Math.ceil(rows.length/10));customerPage=Math.max(1,Math.min(customerPage,pages));
  const shown=rows.slice((customerPage-1)*10,customerPage*10);
@@ -751,8 +751,6 @@ function drawCustomerDirectory(){
    $("customerShopNext").onclick=()=>{view.shopPage++;restore()};
   }
  };
- const showUserOrgs=id=>{const u=d.users.find(x=>x.id===id);if(!u)return;const rows=userRows(id).filter(m=>d.organizations.some(o=>o.id===m.orgId));show("所属组织 · "+u.name,'<section class="customer-relation-dialog"><p class="customer-relation-subtitle">共 '+rows.length+' 个组织</p>'+customerMembershipTable(rows,d,"organizations")+'</section>',null,()=>showUserOrgs(id))};
- document.querySelectorAll("[data-customer-user-orgs]").forEach(b=>b.onclick=()=>showUserOrgs(b.dataset.customerUserOrgs));
  document.querySelectorAll("[data-customer-user]").forEach(b=>b.onclick=()=>showUser(b.dataset.customerUser));
  document.querySelectorAll("[data-customer-org]").forEach(b=>b.onclick=()=>showOrg(b.dataset.customerOrg));
 }
