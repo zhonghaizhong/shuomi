@@ -67,7 +67,7 @@ export function readAdminOperationsProjection(org:string,member:string){
  for(const event of meter.events){
   if(!idSafe(event.id))continue;
   if(event.kind==="data"&&event.delta<0)add("delivery",event.id,"交付 "+event.id,["演示数据","已交付 "+(-event.delta)+" 条",meter.copies[event.id]!==undefined?"本地副本保留":"副本未保留"],"模拟交付成功","来源：已存在的数据交付计量回执；无第三方实时交付证明。");
-  if(event.kind==="ai"&&event.delta<0)add("calls",event.id,"调用 "+event.id,["模拟 AI 调用","积分",String(-event.delta)],"模拟调用成功","来源：原计量回执；按演示估算扣减，不代表真实模型调用或供应商费用。");
+  if(event.kind==="ai"&&event.delta<0&&event.member===member)add("calls",event.id,"计量 "+event.id,[Number.isFinite(Date.parse(event.at))?event.at:"未记录","未记录",String(-event.delta)],"已计量（演示）","来源：原计量回执；按演示估算扣减，不代表真实模型调用成功或供应商费用。");
  }
  for(const store of readDemoStoreBindings(org)){
   if(!idSafe(store.id)||store.archived)continue;

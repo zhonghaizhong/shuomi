@@ -932,3 +932,35 @@ test("historical demo verification material opens a larger labeled image without
  await expect(thumbnail).toBeFocused();
  await expect(detail.locator("#approve")).toHaveCount(0);
 });
+
+test("AI runtime monitoring reuses scoped metering and hides private chat content",async({page})=>{
+ await page.goto("/shuomi/admin/#workbench/chatRuns");
+ const main=page.locator("#main");
+ await expect(main.getByRole("heading",{name:"AI运行监控",exact:true})).toBeVisible();
+ await expect(main).toContainText("尚无指定客户端快照");
+ await page.evaluate(()=>{
+  const rows=[
+   {id:"calls:meter-1",section:"calls",name:"计量 meter-1",fields:["2026-12-11T10:00:00Z","未记录","81"],status:"已计量（演示）",description:"来源：计量回执"},
+   {id:"chatRuns:chat-1",section:"chatRuns",name:"PRIVATE_TITLE_DO_NOT_SHOW",fields:["admin","2026-12-11T10:01:00Z","2"],status:"已保存（演示）",description:"PRIVATE_BODY_DO_NOT_SHOW"},
+   {id:"recovery:task:task-1",section:"recovery",name:"任务异常 task-1",fields:["执行或来源核对","任务中心","原会话处理"],status:"需处理",description:"来源待核对"},
+  ];
+  localStorage.setItem("shuomi:admin-operations-demo-v1:SM-ENT-000001",JSON.stringify({updatedAt:"2026-12-11T10:02:00Z",sessionId:"runtime-test",payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows})}));
+ });
+ await page.reload();
+ await expect(main).not.toContainText("PRIVATE_TITLE_DO_NOT_SHOW");
+ await expect(main).not.toContainText("PRIVATE_BODY_DO_NOT_SHOW");
+ await main.locator("[data-ai-meta]").click();
+ const dialog=page.getByRole("dialog");
+ await expect(dialog).toContainText("会话元数据");
+ await expect(dialog).not.toContainText("PRIVATE_BODY_DO_NOT_SHOW");
+ await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+ await main.getByRole("tab",{name:"调用与积分"}).click();
+ await expect(main.locator(".ai-runtime-table")).toContainText("81");
+ await expect(main.locator(".ai-runtime-table")).toContainText("未记录");
+ await expect(main).toContainText("任务异常 task-1");
+ await main.getByRole("tab",{name:"成本监控"}).click();
+ await expect(main).toContainText("不能由演示积分推算");
+ await expect(main).not.toContainText("¥0");
+ await main.getByRole("button",{name:"任务监控",exact:true}).click();
+ await expect(page).toHaveURL(/#workbench\/tasks$/);
+});
