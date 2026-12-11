@@ -314,7 +314,6 @@ test("skill home matches knowledge layout with three aligned destinations and co
    if(await toggle.isVisible())await toggle.click();
    const root=page.locator('[data-skill-flow="home"]');
    const cards=root.locator('[data-skill-entry]');
-   const heading=root.locator(":scope > header");
    const flow=root.getByRole("complementary",{name:"技能使用说明"});
    await expect(root.getByRole("heading",{name:"技能库",level:1})).toBeVisible();
    await expect(cards).toHaveCount(3);
@@ -326,21 +325,14 @@ test("skill home matches knowledge layout with three aligned destinations and co
    await expect(cards.nth(1)).toContainText("我的技能");
    await expect(cards.nth(2)).toContainText("暂未开放");
    await expect(root.getByText("技能告诉 AI 如何处理工作；知识库提供参考资料。两者可以按需配合使用，不会因为启用就自动执行。")).toBeVisible();
-   // Theme/viewport changes can leave a single frame of an old layout; retain the same 6px assertion after layout settles.
-   await expect.poll(async()=>{const a=await heading.boundingBox(),b=await flow.boundingBox();return a&&b?Math.max(Math.abs(a.x-b.x),Math.abs((a.x+a.width)-(b.x+b.width))):Infinity;}).toBeLessThan(6);
-   const a=await heading.boundingBox(),b=await flow.boundingBox();
-   expect(a).not.toBeNull();expect(b).not.toBeNull();
-   expect(Math.abs(a!.x-b!.x)).toBeLessThan(6);
-   expect(Math.abs((a!.x+a!.width)-(b!.x+b!.width))).toBeLessThan(6);
-   const box=await cards.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,right:r.right};}));
-   expect(Math.abs(box[0].x-a!.x)).toBeLessThan(6);
-   if(viewport.width>=1200){
-    expect(Math.abs(box[2].right-(a!.x+a!.width))).toBeLessThan(6);
-    expect(Math.abs(box[0].y-box[1].y)).toBeLessThan(3);
-    expect(Math.abs(box[1].y-box[2].y)).toBeLessThan(3);
-    expect(Math.abs(box[0].width-box[1].width)).toBeLessThan(3);
-    expect(Math.abs(box[1].width-box[2].width)).toBeLessThan(3);
-   }else expect(box[2].y).toBeGreaterThan(box[1].y+50);
+   // Measure all regions within the same layout frame; do not compare boxes from separate browser round trips while resizing.
+   await expect.poll(async()=>root.evaluate((el,desktop)=>{
+    const h=el.querySelector(":scope > header"),f=el.querySelector('[aria-label="技能使用说明"]');
+    const cards=Array.from(el.querySelectorAll("[data-skill-entry]"));
+    if(!h||!f||cards.length!==3)return false;
+    const a=h.getBoundingClientRect(),b=f.getBoundingClientRect(),box=cards.map(x=>x.getBoundingClientRect());
+    return Math.abs(a.x-b.x)<6&&Math.abs(a.right-b.right)<6&&Math.abs(box[0].x-a.x)<6&&(desktop?Math.abs(box[2].right-a.right)<6&&Math.abs(box[0].y-box[1].y)<3&&Math.abs(box[1].y-box[2].y)<3&&Math.abs(box[0].width-box[1].width)<3&&Math.abs(box[1].width-box[2].width)<3:box[2].y>box[1].y+50);
+   },viewport.width>=1200)).toBe(true);
    expect(isLight(await cards.first().evaluate(el=>getComputedStyle(el).backgroundColor))).toBe(theme==="light");
   }
  }
@@ -734,14 +726,18 @@ for(const [module,section,route,label] of adminCatalogCases){
   test.setTimeout(90000);
   const admin=await context.newPage();
   const name="V4验收-"+section;
-  const v1="验收内容第一版-"+section;
-  const v2="验收内容第二版-"+section;
+  const structured:Record<string,string[]>={knowledge:["适用范围","知识正文","来源与核验","版本与更新"],skills:["技能目标","输入参数与资源","执行步骤","输出结构","验收规则","执行边界与异常"],templates:["项目目标","执行步骤","引用资源","验收标准"],guides:["适用场景","指南正文","内容依据"]};
+  const parts=structured[section];
+  const value=(label:string,version:number)=>label==="执行步骤"?"1. 验收步骤 "+version:"验收内容"+version+"-"+section+"-"+label;
+  const description=(version:number)=>parts?parts.map(label=>"【"+label+"】\n"+value(label,version)).join("\n\n"):"验收内容第"+(version===1?"一":"二")+"版-"+section;
+  const v1=description(1),v2=description(2);
+  const fillContent=async(version:number)=>{if(parts){for(const [i,label] of parts.entries())await admin.locator("#resourcePart"+i).fill(value(label,version));}else await admin.locator("#descInput").fill(description(version));};
   try{
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    await expect(admin.locator("#add")).toBeVisible();
    await admin.locator("#add").click();
    await admin.locator("#nameInput").fill(name);
-   await admin.locator("#descInput").fill(v1);
+   await fillContent(1);
    await admin.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
    const row=admin.locator("#tablearea tr").filter({hasText:name});
    await expect(row).toContainText("草稿");
@@ -753,8 +749,9 @@ for(const [module,section,route,label] of adminCatalogCases){
    await expect(row).toContainText("已发布");
    await expect(item).toBeVisible({timeout:15000});
    await expect(page.getByText(v1,{exact:true})).toBeVisible();
+   if(parts)await row.getByText("更多",{exact:true}).click();
    await row.getByRole("button",{name:"编辑",exact:true}).click();
-   await admin.locator("#descInput").fill(v2);
+   await fillContent(2);
    await admin.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
    await expect(row).toContainText("草稿");
    await expect(page.getByText(v1,{exact:true})).toBeVisible();
