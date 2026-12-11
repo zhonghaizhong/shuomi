@@ -9,6 +9,11 @@ on:
       - 'src/components/workbench/preferred-application-store.ts'
       - 'showcase/public/admin/index.html'
       - 'e2e/showcase-admin-v5-review.spec.ts'
+      - 'e2e/showcase-light-library-theme.spec.ts'
+      - '.github/workflows/admin-v5-review.yml'
+      - 'src/components/workbench/admin-demo-catalog.ts'
+      - 'src/components/workbench/showcase-project-data.ts'
+      - 'src/components/workbench/showcase-skill-library.module.css'
 permissions:
   contents: read
 concurrency:
@@ -31,6 +36,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Six application lifecycle browser tests
         run: pnpm exec playwright test --config playwright.showcase-interactions.config.ts e2e/showcase-admin-v5-review.spec.ts e2e/showcase-light-supply-submenus.spec.ts e2e/showcase-account-profile-figma-vuexy.spec.ts
+      - name: Verify official resource release and skill layout before merge
+        run: pnpm exec playwright test --config playwright.showcase-interactions.config.ts e2e/showcase-light-library-theme.spec.ts --grep 'admin V4 release lifecycle|skill home matches knowledge layout'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
