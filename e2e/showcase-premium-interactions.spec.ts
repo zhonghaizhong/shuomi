@@ -222,7 +222,6 @@ test("ultrawide preview keeps bounded centered content, readable headers and wor
  await page.getByRole("button",{name:"联系客服"}).click();
  await expect(page.getByRole("dialog",{name:"硕米客服"})).toBeVisible();
 });
-
 test("demo support tickets seed once and preserve replies and status across reload",async({page})=>{
  await page.goto("/shuomi/admin/#customers/support");
  const metrics=page.locator("[data-ticket-status]");
