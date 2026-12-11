@@ -913,3 +913,33 @@ test("official resources expose all tabs and preserve actual published version c
 });
 
 test("obsolete official guide admin link returns to core resources",async({page})=>{await page.goto("/shuomi/admin/#workbench/guides");await expect(page.locator(".resource-tabs").getByRole("tab")).toHaveCount(3);await expect(page).toHaveURL(/#workbench\/knowledge$/);});
+
+test("execution monitoring distinguishes business waiting from failures and paginates source rows",async({page})=>{
+ await page.goto("/shuomi/admin/#workbench/projects");
+ await page.evaluate(()=>{
+  const rows=Array.from({length:12},(_,i)=>({id:"projects:MON-"+i,section:"projects",name:"监控验收项目 "+i,status:i===0?"待确认":i===1?"异常":"进行中",fields:["指定演示企业","1/3 项","33%"],description:i===1?"执行失败来源说明":"监控验收",locatable:false}));
+  rows.push({id:"tasks:MON-T",section:"tasks",name:"监控任务",status:"待我确认",fields:["MON-0","项目","0%"],description:"用户确认",locatable:false},{id:"scheduledTasks:MON-S",section:"scheduledTasks",name:"监控定时任务",status:"已暂停",fields:["MON-0","每天","—"],description:"暂停",locatable:false},{id:"reports:MON-R",section:"reports",name:"监控报告",status:"已生成",fields:["分析报告","MON-0","—"],description:"已生成",locatable:false});
+  localStorage.setItem("shuomi:admin-operations-demo-v1:SM-ENT-000001",JSON.stringify({updatedAt:new Date().toISOString(),payload:JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows})}));
+ });
+ await page.reload();
+ const cards=page.locator("[data-execution-card]");
+ await expect(cards.locator(".number")).toHaveText(["12","10","1","1"]);
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(10);
+ await page.locator("#executionNext").click();
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(2);
+ await cards.filter({hasText:"待用户处理"}).click();
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(1);
+ await expect(page.locator("#tablearea tbody tr")).toContainText("待确认");
+ await cards.filter({hasText:"执行异常"}).click();
+ await expect(page.locator("#tablearea tbody tr")).toContainText("projects:MON-1");
+ await page.locator("#tablearea").getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("执行失败来源说明");
+ await expect(page.locator("#dialog")).toContainText("实际发起人");
+ await page.locator("#closeDialog").click();
+ await page.getByRole("tab",{name:"任务监控",exact:true}).click();
+ await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
+ await page.getByRole("tab",{name:"定时任务",exact:true}).click();
+ await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
+ await page.getByRole("tab",{name:"报告生成",exact:true}).click();
+ await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
+});
