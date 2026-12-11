@@ -503,7 +503,8 @@ test("organization referral tab uses member-scoped source records and read-only 
    const body=dialog.locator("#dialogBody"),footer=dialog.locator("#dialogFoot");
    const last=dialog.locator(".customer-referral-table tbody tr").last();
    await expect(footer).toBeInViewport();
-   await expect(dialog.locator("#referralExtra")).toHaveCSS("min-width","150px");
+   await expect(dialog.locator("#referralExtra")).toHaveCSS("min-width","168px");
+   await expect(dialog.locator('[data-detail-search="referral"] input, [data-detail-search="referral"] select').first()).toHaveAttribute("id","referralSearch");
    expect((await dialog.boundingBox())!.width).toBeGreaterThan(viewport.width-150);
    await body.evaluate(el=>{el.scrollTop=el.scrollHeight});
    await expect(last).toBeInViewport();
