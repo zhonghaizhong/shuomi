@@ -21,6 +21,7 @@ function grant(type:string,quantity:number){
 }
 export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[],meter:MeterState,capacityGiB:number,stores:readonly DemoStoreBinding[]=[],suite?:SuiteState){
  const rows:Row[]=[],seen=new Set<string>();
+ const reconciliation=reconcileDemoPurchases(purchases),verified=new Set(reconciliation.verifiedIds);
  const add=(section:CommercialSection,id:string,name:string,fields:Row["fields"],status:string,at:string,description:string)=>{
   const key=section+":"+id;if(seen.has(key))return;seen.add(key);rows.push({id:key,section,name,fields,status,at,description});
  };
@@ -43,7 +44,9 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
  const attachBalance=(id:string,balance:number)=>{for(const r of rows)if(["topup","consumption","billing","refund"].includes(r.section)&&r.id===r.section+":"+id)r.balanceAfter=balance};
  attachBalance(seed.id,historicBalance);
  for(const p of plansDemoPurchases){payment(p.id,p.at,p.type,p.amountCny,p.quantity,false);historicBalance=Math.round((historicBalance-p.amountCny)*100)/100;attachBalance(p.id,historicBalance);}
- for(const p of purchases){
+ for(const p of [...purchases].reverse()){
+  if(!verified.has(p.id))continue;
+  verified.delete(p.id);
   if(p.status==="模拟收益转入"&&p.type==="收益转入钱包"&&safeId(p.id)&&validTime(p.at))add("billing",p.id,"收益转入 "+p.id,["收益转入钱包",money(p.amountCny),"已转入钱包"],"模拟成功",p.at,"非外部充值，来源凭证："+p.creditSource?.sourceId);
   else if(p.status==="模拟退款入账"&&p.type==="订单退款"&&p.refundSource&&safeId(p.id)&&validTime(p.at))add("refund",p.id,"钱包退款 "+p.id,["钱包退款",money(p.amountCny),"已退回钱包"],"模拟退款入账",p.at,"原付款："+p.refundSource.debitId+" · 售后："+p.refundSource.caseId);
   else if(p.status==="模拟充值成功"&&p.type==="账户充值")payment(p.id,p.at,p.type,p.amountCny,p.quantity,true);
@@ -110,14 +113,10 @@ export function buildAdminCommercialProjection(purchases:readonly DemoPurchase[]
  add("renewal","summary","店铺服务期数汇总",["SHEIN","已购 "+count(gross.renewalPeriods)+" 期","池内已扣减 "+count(countPoolConsumedStorePeriods(stores))+" 期"],"当前会话","", "当前演示会话有效店铺 "+count(stores.filter(s=>demoStoreServiceActive(s)).length)+" 家；不同标签页的店铺记录可能不同。");
  // Only committed wallet refund receipts are projected; external refunds are not wallet movements.
  add("payment","demo-wallet","演示钱包",["本地模拟","CNY","无外部支付接口"],"仅模拟","","本地演示交易不调用支付渠道、不保存支付密钥、不支持真实退款或结算。");
- const topups=plansDemoFacts.walletTopUpsCny+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0);
- const credits=purchases.filter(p=>p.type==="收益转入钱包"&&p.status==="模拟收益转入").reduce((n,p)=>n+p.amountCny,0);
- const spent=plansDemoFacts.walletSpentCny+purchases.filter(p=>p.type!=="账户充值"&&p.status==="模拟购买成功").reduce((n,p)=>n+p.amountCny,0);
- const refunds=purchases.filter(p=>p.type==="订单退款"&&p.status==="模拟退款入账").reduce((n,p)=>n+p.amountCny,0);
- const wallet=purchases.length?purchases[0].balanceAfter:plansDemoFacts.walletBalanceCny;
- const reconciliation=reconcileDemoPurchases(purchases);
+ const {topups,credits,spent,refunds}=reconciliation.totals;
+ const wallet=reconciliation.recordedBalance;
  add("cost","wallet-reconcile","演示钱包对账",["模拟钱包","累计至当前快照",money(wallet)],reconciliation.ok?"对账一致":"对账异常","", "累计充值 "+money(topups)+" · 收益转入 "+money(credits)+" · 退款入账 "+money(refunds)+" · 累计支出 "+money(spent)+" · 应有余额 "+money(reconciliation.expectedBalance)+"；"+(reconciliation.ok?"逐笔余额校验一致":reconciliation.issues.length+" 条异常；暂停新增模拟交易"));
- add("cost","gross-purchases","模拟购买支出",["资源购买","累计至当前快照",money(spent)],"仅模拟","","不计为平台真实收入、成本或利润；退款和结算未接入。");
+ add("cost","gross-purchases","模拟购买支出",["资源购买","累计至当前快照",money(spent)],"仅模拟","","已核验的原始扣款汇总；退款单独统计，不计为平台真实收入、成本或利润。");
  return {schema:1,organizationId:"SM-ENT-000001",memberId:"admin",rows,summary:{wallet,topups,credits,refunds,spent,aiUsed:usage.aiPoints,dataUsed:usage.dataRows,storageBytes:usage.storageBytes,reconciled:reconciliation.ok,reconciliationIssues:reconciliation.issues.length}};
 }
 export function useAdminCommercialProjection(org:string,member:string,revision:string){
@@ -150,7 +149,7 @@ export function useAdminCustomerSummary(org:string,authorized:boolean){
   const key=ADMIN_CUSTOMER_SUMMARY_PREFIX+org;
   const refresh=()=>{
    try{
-    let wallet:number|null=null,spent:number|null=null,topups:number|null=null,credits:number|null=null,issues:string[]=[],expectedBalance:number|null=null,recordedBalance:number|null=null,walletStatus:"verified"|"mismatch"|"unavailable"="unavailable";
+    let wallet:number|null=null,spent:number|null=null,topups:number|null=null,credits:number|null=null,refunds:number|null=null,issues:string[]=[],expectedBalance:number|null=null,recordedBalance:number|null=null,walletStatus:"verified"|"mismatch"|"unavailable"="unavailable";
     let transactions: {id:string;at:string;type:string;amount:number;kind:"topup"|"consumption"}[]|null=null;
     try{
      const raw=localStorage.getItem(demoPurchaseKey(org)),parsed=raw===null?[]:JSON.parse(raw);
@@ -158,14 +157,12 @@ export function useAdminCustomerSummary(org:string,authorized:boolean){
      if(!Array.isArray(parsed)||parsed.length>200||parsed.length!==purchases.length)throw Error("invalid ledger");
      const checked=reconcileDemoPurchases(purchases,org);
      issues=checked.issues.slice(0,20);expectedBalance=Number.isFinite(checked.expectedBalance)?checked.expectedBalance:null;recordedBalance=Number.isFinite(checked.recordedBalance)?checked.recordedBalance:null;
-     const gross=(org==="SM-ENT-000001"?plansDemoFacts.walletSpentCny:0)+purchases.filter(p=>p.status==="模拟购买成功"&&p.type!=="账户充值").reduce((sum,p)=>sum+Math.round(p.amountCny*100)/100,0);
      if(checked.ok&&Number.isFinite(checked.recordedBalance)&&checked.recordedBalance>=0){wallet=checked.recordedBalance;walletStatus="verified"}
      else walletStatus="mismatch";
-     // A balance discrepancy does not by itself invalidate individual purchase amounts.
-     if((checked.ok||checked.issues.every(x=>x.startsWith("余额不一致：")))&&Number.isFinite(gross)&&gross>=0){
-      spent=Math.round(gross*100)/100;
-      topups=Math.round(((org==="SM-ENT-000001"?plansDemoFacts.walletTopUpsCny:0)+purchases.filter(p=>p.type==="账户充值"&&p.status==="模拟充值成功").reduce((n,p)=>n+p.amountCny,0))*100)/100;
-      credits=Math.round(purchases.filter(p=>p.type==="收益转入钱包"&&p.status==="模拟收益转入").reduce((n,p)=>n+p.amountCny,0)*100)/100;
+     // Only independently validated movements contribute to gross totals.
+     // A bad balance or unrelated malformed row must not hide valid spending.
+     if(Object.values(checked.totals).every(n=>Number.isFinite(n)&&n>=0)){
+      ({spent,topups,credits,refunds}=checked.totals);
       if(org!=="SM-ENT-000001"&&purchases.every(p=>safeId(p.id)&&validTime(p.at)&&knownTypes.has(p.type)&&Number.isFinite(p.amountCny)&&p.amountCny>0&&["模拟充值成功","模拟购买成功"].includes(p.status)))transactions=purchases.map(p=>({id:p.id,at:p.at,type:p.type,amount:Math.round(p.amountCny*100)/100,kind:p.status==="模拟充值成功"?"topup":"consumption"}));
      }
     }catch{/* invalid ledger is never replaced by a fake zero balance */}
@@ -177,7 +174,7 @@ export function useAdminCustomerSummary(org:string,authorized:boolean){
      const now=Date.now();
      shops=stores.filter(s=>!s.archived&&safeId(s.id)).map(s=>adminStoreDisplay(s,now));
     }catch{/* unknown is not zero */}
-    const payload=JSON.stringify({schema:1,organizationId:org,wallet,spent,walletStatus,shops,topups,credits,issues,expectedBalance,recordedBalance,...(org!=="SM-ENT-000001"?{transactions}: {})});
+    const payload=JSON.stringify({schema:1,organizationId:org,wallet,spent,walletStatus,shops,topups,credits,refunds,issues,expectedBalance,recordedBalance,...(org!=="SM-ENT-000001"?{transactions}: {})});
     const previous=JSON.parse(localStorage.getItem(key)||"null");
     if(previous?.payload!==payload)localStorage.setItem(key,JSON.stringify({updatedAt:new Date().toISOString(),payload}));
    }catch{/* projection never interrupts the client */}
