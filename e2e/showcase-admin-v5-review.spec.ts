@@ -485,6 +485,21 @@ test("organization referral tab uses member-scoped source records and read-only 
   await expect(dialog.locator("#customerReferralPagination .customer-shop-page-number")).toContainText("2 /");
   await dialog.getByRole("button",{name:"收益明细",exact:true}).click();
   await expect(dialog.getByRole("columnheader",{name:"收益金额",exact:true})).toBeVisible();
+  for(const viewport of [{width:1600,height:900},{width:1280,height:720}]){
+   await admin.setViewportSize(viewport);
+   const body=dialog.locator("#dialogBody"),footer=dialog.locator("#dialogFoot");
+   const last=dialog.locator(".customer-referral-table tbody tr").last();
+   await expect(footer).toBeInViewport();
+   await expect(dialog.locator("#referralExtra")).toHaveCSS("min-width","150px");
+   expect((await dialog.boundingBox())!.width).toBeGreaterThan(viewport.width-150);
+   await body.evaluate(el=>{el.scrollTop=el.scrollHeight});
+   await expect(last).toBeInViewport();
+   const rects=await last.evaluate(el=>{const row=el.getBoundingClientRect(),body=document.querySelector("#dialogBody")!.getBoundingClientRect(),foot=document.querySelector("#dialogFoot")!.getBoundingClientRect();return {top:row.top,bottom:row.bottom,bodyTop:body.top,bodyBottom:body.bottom,footerTop:foot.top}});
+   expect(rects.top).toBeGreaterThanOrEqual(rects.bodyTop-1);
+   expect(rects.bottom).toBeLessThanOrEqual(Math.min(rects.bodyBottom,rects.footerTop)+1);
+   await expect(footer).toBeInViewport();
+   await body.evaluate(el=>{el.scrollTop=0});
+  }
   await dialog.getByRole("button",{name:"提现记录",exact:true}).click();
   await expect(dialog.getByRole("columnheader",{name:"提现方式",exact:true})).toBeVisible();
   await expect(dialog.getByRole("button",{name:/申请提现|去审核/})).toHaveCount(0);
