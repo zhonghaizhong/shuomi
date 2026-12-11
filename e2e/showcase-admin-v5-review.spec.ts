@@ -194,7 +194,7 @@ test("customer directory unifies navigation and preserves multi-organization rol
  await expect(page.locator("#nav [data-sub]")).toHaveCount(3);
  await page.getByRole("tab",{name:"用户列表"}).click();
  const colleague=page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"});
- await expect(colleague).toContainText("共 3 个组织");
+ await expect(colleague.locator(".customer-org-count-cell")).toHaveText("3");
  await colleague.getByRole("button",{name:"模拟同事01",exact:true}).click();
  const dialog=page.locator("#dialog");
  await expect(dialog).toContainText("模拟企业A（运营公司）");
@@ -269,11 +269,11 @@ test("customer directory uses one name entry per row, organization names and ind
  await expect(page.locator(".customer-table").getByRole("columnheader",{name:"操作",exact:true})).toHaveCount(0);
  const row=page.getByRole("row").filter({hasText:"SIM-COLLEAGUE-01"});
  await expect(row).toContainText("武汉硕米电子商务有限公司");
- await expect(row).toContainText("共 3 个组织");
+ await expect(row.locator(".customer-org-count-cell")).toHaveText("3");
  await expect(row.locator("[data-customer-user]")).toHaveCount(1);
  await expect(row.locator("[data-customer-org], [data-customer-user-orgs]")).toHaveCount(0);
  await expect(row.locator(".customer-org-name")).toHaveText("武汉硕米电子商务有限公司");
- await expect(row.locator(".customer-org-count")).toHaveText("共 3 个组织");
+ await expect(page.locator(".customer-user-list").getByRole("columnheader",{name:"组织数量",exact:true})).toBeVisible();
  const orgDialog=page.locator("#dialog");
  await row.getByRole("button",{name:"模拟同事01",exact:true}).click();
  await expect(orgDialog.getByRole("heading",{name:"用户详情 · 模拟同事01",exact:true})).toBeVisible();
