@@ -247,6 +247,8 @@ test("customer relation dialogs expose account, role, membership status and actu
  await expect(dialog.locator(".customer-overview-header")).toContainText("模拟企业A（运营公司）");
  await expect(dialog.locator("#customerResources")).toHaveCount(0);
  await dialog.getByRole("button",{name:"返回",exact:true}).click();
+ await expect(dialog.getByRole("heading",{name:"用户详情 · 模拟同事01",exact:true})).toBeVisible();
+ await dialog.getByRole("button",{name:"返回",exact:true}).click();
  await expect(dialog.getByRole("heading",{name:"组织详情",exact:true})).toBeVisible();
  await expect(dialog.getByRole("tab",{name:"组织成员",exact:true})).toHaveAttribute("aria-selected","true");
  await expect(dialog.locator("#customerBack")).toHaveCount(0);
@@ -391,6 +393,10 @@ test("customer directory paginates and counts accepted memberships without mista
  const main=page.getByRole("row").filter({hasText:"SM-ENT-000001"});
  await expect(main.locator("td").nth(5)).toHaveText("16 人");
  await main.getByRole("button",{name:"16 人"}).click();
+ await expect(page.locator("#dialog")).toContainText("待接受邀请 1 人");
+ await expect(page.locator("#dialog .customer-members-table tbody tr")).toHaveCount(10);
+ await page.locator("#dialog").getByRole("button",{name:"下一页",exact:true}).click();
+ await expect(page.locator("#dialog .customer-members-table tbody tr")).toHaveCount(7);
  await expect(page.locator("#dialog")).toContainText("邀请中");
  await page.locator("#customerClose").click();
  await page.getByRole("tab",{name:"用户列表"}).click();
