@@ -256,6 +256,30 @@ dialog{width:min(760px,94vw)}.dialogbody{gap:16px}.detail-summary{display:flex;a
 .sub-tree-tools input{flex:1;min-width:120px}
 .sub-scope{border:1px solid var(--border);border-radius:8px;padding:12px;display:grid;gap:8px}
 @media(max-width:700px){.sub-permission-layout{grid-template-columns:1fr}.sub-tree{max-height:40vh}.sub-tree .sub-children{grid-template-columns:1fr}}
+
+/* Organization detail: bounded content, independent footer, no clipped rows. */
+#dialog:has(.customer-org-tabbed){width:min(1480px,calc(100vw - 40px));max-height:86dvh;overflow:hidden}
+#dialog:has(.customer-org-tabbed) #dialogForm{display:flex;flex-direction:column;max-height:calc(86dvh - 2px);min-height:0}
+#dialog:has(.customer-org-tabbed) .dialogbody{flex:1 1 auto;min-height:0;overflow:auto;display:block;padding:12px 20px}
+#dialog:has(.customer-org-tabbed) .dialoghead,#dialog:has(.customer-org-tabbed) .dialogfoot{flex:0 0 auto}
+#dialog .customer-org-tabbed{display:flex;flex-direction:column;gap:10px;min-height:0}
+#dialog .customer-org-tabbed .customer-org-panel{display:flex;flex-direction:column;gap:10px;overflow:visible;min-height:0}
+#dialog .customer-org-tabbed .customer-org-panel>*{flex-shrink:0}
+#dialog .customer-org-tabbed .customer-relation-table{overflow:auto;max-width:100%}
+#dialog .customer-org-tabbed .customer-referral-table td,#dialog .customer-org-tabbed .customer-referral-table th{padding:8px 10px;line-height:1.45}
+#dialog .customer-org-tabbed .customer-detail-search select{min-width:150px;max-width:220px;padding-inline:10px}
+#dialog .customer-org-tabbed .customer-detail-search button{white-space:nowrap}
+@media(min-width:651px){
+ #dialog .customer-org-tabbed .customer-referral-table table{table-layout:auto;min-width:1020px}
+ #dialog .customer-org-tabbed .customer-referral-table td,#dialog .customer-org-tabbed .customer-referral-table th{overflow-wrap:normal;word-break:normal}
+ #dialog .customer-org-tabbed .customer-referral-table td{white-space:nowrap}
+}
+@media(max-width:650px){
+ #dialog:has(.customer-org-tabbed){width:calc(100vw - 20px);max-height:94dvh}
+ #dialog:has(.customer-org-tabbed) #dialogForm{max-height:calc(94dvh - 2px)}
+ #dialog:has(.customer-org-tabbed) .dialogbody{padding:10px 12px}
+ #dialog .customer-org-tabbed .customer-detail-search select{min-width:130px;max-width:100%}
+}
 </style></head><body><div class="shell"><aside class="sidebar"><div class="brand"><div class="logo" aria-hidden="true"><img src="../console/sumi-logo.png" alt=""></div><div class="brand-copy"><b>硕米平台管理中心</b><small>SHUOMI ADMIN CONSOLE</small></div><button id="navCollapse" class="nav-control" type="button" aria-label="收起菜单" title="收起菜单"></button></div><nav id="nav" aria-label="管理后台导航"></nav><div class="nav-footer"><div class="nav-avatar" id="adminAvatar"></div><div class="nav-person"><strong>演示管理员</strong><small>平台管理 · 演示</small></div><div class="nav-footer-actions"><button id="theme" type="button" aria-label="切换深浅主题" title="切换深浅主题"></button><a id="merchantLink" href="../" target="_blank" rel="noopener" aria-label="返回商家端" title="返回商家端"></a></div></div></aside><button id="navBackdrop" class="nav-backdrop" type="button" aria-label="关闭导航"></button><div><header class="top"><div class="top-left"><button id="navMobile" class="nav-mobile" type="button" aria-label="打开菜单" aria-expanded="false"></button><span id="crumb" class="muted">平台管理 / 平台驾驶舱</span></div><div class="topright"><span class="demo">V5 · 独立演示环境</span></div></header><main class="main" id="main"></main></div></div><dialog id="dialog"><form id="dialogForm"><div class="dialoghead"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" aria-label="关闭弹窗">×</button></div><div class="dialogbody" id="dialogBody"></div><div class="dialogfoot" id="dialogFoot"></div></form></dialog><div id="toast" role="status" hidden></div>
 <script>
 "use strict";
