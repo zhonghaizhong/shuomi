@@ -7,13 +7,15 @@ import {resolveProjectOperation} from "./project-operation-router";
 import {isPreStartProject,isPreStartTask,evaluationPhase} from "./pre-start-status";
 import {inheritedTaskLifecycle} from "./task-project-lifecycle";
 import {projectSequentialProgress} from "./project-step-order";
+import {readChatHistory} from "./showcase-chat-history";
+import {readPreviewReports} from "./showcase-report-center";
 import {readMeter,METER_EVENT,meterKey} from "./showcase-meter-state";
 import {readDemoStoreBindings,demoStoreServiceActive,adminStoreDisplay} from "./store-binding-demo";
 import {readShowcaseEnabledTools,showcaseToolsChanged,showcaseToolId,tools} from "./showcase-tool-resource-state";
 import {readShowcaseEnabledAgents,showcaseAgentStateChanged,showcaseAgentId} from "./showcase-agent-demo-state";
 import {readEcologyOrderMonitor,ecologyOrdersChanged} from "./showcase-ecology-services";
 export const ADMIN_OPERATIONS_KEY="shuomi:admin-operations-demo-v1:SM-ENT-000001";
-type Section="projects"|"tasks"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops"|"toolGrants"|"agentGrants"|"serviceOrders";
+type Section="projects"|"tasks"|"scheduledTasks"|"reports"|"chatRuns"|"listing"|"orders"|"recovery"|"delivery"|"calls"|"shops"|"toolGrants"|"agentGrants"|"serviceOrders";
 type Row={id:string;section:Section;name:string;fields:[string,string,string];status:string;description:string;locatable?:boolean;storeSummary?:ReturnType<typeof adminStoreDisplay>};
 const CHANNEL="shuomi:admin-operations-locate-v1";
 let documentSessionId="";
@@ -33,7 +35,7 @@ export function readAdminOperationsProjection(org:string,member:string){
   if(!idSafe(p.id))continue;
   const own=tasks.filter(t=>t.projectId===p.id&&!t.archivedAt),summary=summarizeProjectWorkflow(p,own);
   const status=p.status==="已归档"?"已归档":p.lifecycle==="paused"?"已暂停":p.lifecycle==="stopped"?"已停止":isPreStartProject(p)?"待启动":p.evaluationRequired||p.evaluationAwaitingConfirmation?"待确认":summary.status;
-  add("projects",p.id,"项目 "+p.id,["指定演示企业",summary.completed+"/"+summary.total+" 项"+(isPreStartProject(p)?" · "+evaluationPhase(p):""),progress(summary.progress)],status,"来源：项目中心当前会话。原会话定位：/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id)+"；仅监控，不更改执行结果。");
+  add("projects",p.id,p.name||p.id,["指定演示企业",summary.completed+"/"+summary.total+" 项"+(isPreStartProject(p)?" · "+evaluationPhase(p):""),progress(summary.progress)],status,"来源：项目中心当前会话。原会话定位：/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id)+"；仅监控，不更改执行结果。");
  }
  for(const t of tasks){
   if(!idSafe(t.id))continue;
@@ -42,10 +44,19 @@ export function readAdminOperationsProjection(org:string,member:string){
   const status=t.archivedAt?"已归档":t.state==="completed"?"已完成":life==="paused"?"已暂停":life==="stopped"?"已停止":preStart?"待启动":blocked?"未开始":t.evaluationRequired||t.evaluationAwaitingConfirmation?"待确认":taskLabels[t.state];
   const path="/workbench/ai/tasks?preview=1&taskId="+encodeURIComponent(t.id),operation=resolveProjectOperation(t,sources);
   const origin=t.sourceKind?operation.mode==="business"?"来源已定位":"来源待核对":"任务内处理";
-  add("tasks",t.id,"任务 "+t.id,[idSafe(t.projectId??"")?t.projectId!:"无关联项目",origin+(preStart?" · "+evaluationPhase(t):""),progress(t.progress)],status,"原会话定位："+path+"；"+(t.sourceKind?"须通过原任务及现有业务路由核对记录。":"由原任务中心处理。"));
+  if(t.state==="scheduled"){add("scheduledTasks",t.id,t.name||t.id,[parent?.name||"无关联项目",t.frequency||"未设置频率",t.paused?"已暂停":t.time||"尚未记录"],t.archivedAt?"已归档":t.paused?"已暂停":"已配置","来源：任务中心周期计划；不代表实际调度执行。");continue}
+  add("tasks",t.id,t.name||t.id,[idSafe(t.projectId??"")?t.projectId!:"无关联项目",origin+(preStart?" · "+evaluationPhase(t):""),progress(t.progress)],status,"原会话定位："+path+"；"+(t.sourceKind?"须通过原任务及现有业务路由核对记录。":"由原任务中心处理。"));
   if(!t.archivedAt&&status!=="已暂停"&&status!=="已停止"&&status!=="已完成"&&(status==="异常"||t.evaluationRequired&&evaluationPhase(t)==="需要处理"||operation.mode==="blocked")){
    add("recovery","task:"+t.id,"任务异常 "+t.id,["执行或来源核对","任务中心","原会话处理"],"需处理","原会话定位："+path+"；不自动覆盖状态或重跑业务。");
   }
+ }
+ for(const report of readPreviewReports(org,member).reports){
+  if(!idSafe(report.id)||report.deletedAt||report.source==="demo"||!["chat","task"].includes(report.source||""))continue;
+  add("reports",report.id,report.title||report.id,[report.type||"未记录",report.projectId||report.source||"未记录",Number.isFinite(report.createdAt)?new Date(report.createdAt).toISOString():"未记录"],"已生成（演示）","来源：客户端已保存的报告元数据；不共享报告正文。");
+ }
+ for(const chat of readChatHistory(org,member)){
+  if(!idSafe(chat.id)||chat.deleted)continue;
+  add("chatRuns",chat.id,"会话 "+chat.id,[member,chat.time||"未记录",Array.isArray(chat.snapshot?.messages)?String(chat.snapshot.messages.length):"未记录"],"已保存（演示）","来源：客户端会话历史；仅记录会话编号及消息数量，不共享标题、正文或推断模型调用结果。");
  }
  for(const source of sources){
   if(!idSafe(source.id))continue;
@@ -115,7 +126,7 @@ export function readAdminOperationsProjection(org:string,member:string){
  for(const p of projects)if(idSafe(p.id))locations.set("projects:"+p.id,"/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id));
  for(const t of tasks)if(idSafe(t.id)){
   const path="/workbench/ai/tasks?preview=1&taskId="+encodeURIComponent(t.id);
-  locations.set("tasks:"+t.id,path);locations.set("recovery:task:"+t.id,path);
+  locations.set((t.state==="scheduled"?"scheduledTasks:":"tasks:")+t.id,path);locations.set("recovery:task:"+t.id,path);
  }
  for(const source of sources){
   const route=resolveProjectOperation({sourceKind:source.kind,sourceId:source.id,sourceStoreId:source.storeId},sources);
@@ -152,7 +163,7 @@ export function useAdminOperationsProjection(org:string,member:string,pathname:s
    }catch{/* monitoring cannot interrupt original execution */}
   };
   const schedule=()=>{if(timer===undefined)timer=window.setTimeout(refresh,100)};
-  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT,showcaseToolsChanged,showcaseAgentStateChanged,ecologyOrdersChanged])];
+  const events=[...new Set([...businessSourceEvents,"shuomi-projects-changed","shuomi-project-tasks-changed","shuomi-reports-changed","storage","shuomi-demo-store-bindings-changed","shuomi:pod:print-lineage:change",METER_EVENT,showcaseToolsChanged,showcaseAgentStateChanged,ecologyOrdersChanged])];
   for(const event of events)window.addEventListener(event,schedule);
   const channel=typeof BroadcastChannel==="function"?new BroadcastChannel(CHANNEL):null;
   if(channel)channel.onmessage=({data})=>{
