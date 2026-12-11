@@ -606,7 +606,9 @@ test("usage and billing headers stay pinned with balanced column alignment in bo
       headColumns:getComputedStyle(head).gridTemplateColumns,rowColumns:getComputedStyle(row).gridTemplateColumns,
       centerErrors:cells.map((c,i)=>Math.abs(center(c)-center(records[i]))),
       count:cells.length,recordHeight:row.getBoundingClientRect().height,
-      documentOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+      horizontalScroll:el.scrollLeft,viewportWidth:el.clientWidth,contentWidth:el.scrollWidth,
+      documentOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+      overflowElements:Array.from(document.querySelectorAll("main.showcase-content, [data-ledger-page], [data-ledger-page] > section, [data-ledger-page] [class*=\"planMetricCard\"]")).filter(x=>x.getBoundingClientRect().right>document.documentElement.clientWidth+2).map(x=>({className:x.className,right:x.getBoundingClientRect().right,width:x.getBoundingClientRect().width}))};
     });
     expect(geometry.scroll).toBeGreaterThan(0);
     expect(Math.abs(geometry.headTop)).toBeLessThanOrEqual(2);
@@ -614,7 +616,8 @@ test("usage and billing headers stay pinned with balanced column alignment in bo
     expect(geometry.count).toBe(columns);
     expect(Math.max(...geometry.centerErrors)).toBeLessThanOrEqual(2);
     expect(geometry.recordHeight).toBe(60);
-    expect(geometry.documentOverflow).toBeLessThanOrEqual(2);
+    expect(geometry.documentOverflow,route+" "+theme+" "+width+"px "+JSON.stringify(geometry.overflowElements)).toBeLessThanOrEqual(2);
+    if(width===900){expect(geometry.contentWidth).toBeGreaterThan(geometry.viewportWidth);expect(geometry.horizontalScroll).toBeGreaterThan(0);}
     await expect(pager).toBeVisible();
    }
   }
