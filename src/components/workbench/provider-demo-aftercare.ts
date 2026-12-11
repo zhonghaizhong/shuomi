@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import {requestAftercare,supplierRespond,submitReturn,confirmReturn,decideAftercare,recordRefundSuccess,remainingReturnQuantity,type AftercareCase,type ReturnAddress} from "@/lib/workbench/provider-aftercare";
 import {orderAmounts,applyConfirmedRefund,deliveryTotal,deliveryFeeKeys,refundableDeliveryFees,totalRefundableCustomerCents,type DeliveryFees,type CommerceOrder} from "@/lib/workbench/provider-commerce";
 import {isPaidProviderPurchase,linkHistoricalApparelDemo,purchaseStatusOf,purchaseDeliveryRefundLimit,purchaseDeliveryServiceState,purchaseWarehouse,purchaseExecutor} from "./showcase-procurement-model";
+import {commitDemoWalletRefund,readDemoPurchases,procurementWalletId} from "./showcase-purchases";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
 import {apparelWarehouse} from "./provider-demo-warehouse";
@@ -15,7 +16,7 @@ type AdminCommand={id:string;type:"approve";customerCents:number;supplierCents:n
 type Snapshot={customerCents:number;supplierCents:number;platformDifferenceCents:number;remainingCustomerCents:number;remainingSupplierCents:number;remainingDelivery?:DeliveryFees;remainingTotalCents?:number};
 type ReceiptWarehouse={kind:"platform"|"supplier"|"partner";id:string;productId:string;skuId:string};
 type InventoryReceipt={productId:string;skuId:string;warehouseId:string;received:number;sellable:number;at:string};
-export type DemoCase=AftercareCase&{receiptWarehouse?:ReceiptWarehouse;inventoryReceipt?:InventoryReceipt;evidence?:string;savedReturnAddress?:boolean;source:SourceRef;createdAt:string;snapshot?:Snapshot;pendingAdmin?:AdminCommand;adminError?:string;refundAt?:string};
+export type DemoCase=AftercareCase&{receiptWarehouse?:ReceiptWarehouse;inventoryReceipt?:InventoryReceipt;evidence?:string;savedReturnAddress?:boolean;source:SourceRef;createdAt:string;snapshot?:Snapshot;pendingAdmin?:AdminCommand;adminError?:string;refundAt?:string;refundMethod?:"wallet"|"external"|"historical";walletRefundId?:string};
 export function snapshot(order:CommerceOrder):Snapshot{
  const net=orderAmounts(order);
  return {customerCents:order.price.customerCents,supplierCents:order.price.supplierCents,platformDifferenceCents:order.price.platformDifferenceCents,remainingCustomerCents:net.customerCents,remainingSupplierCents:net.supplierCents,remainingDelivery:refundableDeliveryFees(order),remainingTotalCents:totalRefundableCustomerCents(order)};
@@ -165,9 +166,36 @@ export function refundableCents(order:CommerceOrder){return orderAmounts(order).
  * validate its paid order and apply the shared domain functions. The same
  * lock and single case write make demo refund evidence and state atomic.
  * This is not production authorization or a real payment callback. */
+function refundRoute(scope:Scope,source:SourceRef,order:CommerceOrder){
+ const ledger=readDemoPurchases(scope.organizationId);
+ if(source.kind==="preferred"){
+  const store=readDemoStoreBindings(scope.organizationId).find(s=>s.id===source.storeId);if(!store)throw Error("无法核验原店铺");
+  const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:"+scope.organizationId+":"+source.storeId)||"[]") as Order[];
+  const matches=rows.map(r=>linkHistoricalApparelDemo(r,scope.organizationId,store.ownerMemberId,store.region.replace(/站$/,""))).filter(r=>r.id===source.originalId&&r.storeId===source.storeId&&r.purchaseId===source.id&&isPaidProviderPurchase(r,scope.organizationId,scope.memberId));
+  if(matches.length!==1)throw Error("无法核验原采购支付");
+  const r=matches[0],p=r.purchasePayment!,debitId=procurementWalletId(source.storeId,source.id),debit=ledger.find(x=>x.id===debitId),originalCents=r.providerPurchase!.totalCents;
+  if(p.method==="钱包余额"){
+   if(!debit||debit.procurementSource?.orderId!==source.originalId||debit.procurementSource?.storeId!==source.storeId||debit.procurementSource?.purchaseId!==source.id)throw Error("原采购钱包凭证不一致");
+   return {method:"wallet" as const,debitId,originalCents};
+  }
+  if(debit)throw Error("原支付方式与钱包扣款冲突");
+  if(p.method==="微信支付"||p.method==="支付宝")return {method:"external" as const};
+  if(p.method==="历史模拟采购")return {method:"historical" as const};
+  throw Error("无法核验原支付方式");
+ }
+ const rows=JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:"+scope.organizationId+":"+scope.memberId)||"[]");
+ const matches=rows.filter((r:{id:string})=>r.id===source.id);if(matches.length!==1)throw Error("无法核验原服务支付");
+ const r=matches[0],p=r.commerce?.payment,debitId="ECO-WALLET-"+source.id,debit=ledger.find(x=>x.id===debitId);
+ if(!p||p.demo!==true||p.amountCents!==order.price.customerCents)throw Error("原服务付款凭证不一致");
+ if(p.method==="wallet"){if(!debit||debit.detail!==r.service)throw Error("原服务钱包凭证不一致");return {method:"wallet" as const,debitId,originalCents:p.amountCents as number}}
+ if(debit)throw Error("原支付方式与钱包扣款冲突");
+ if(p.method==="alipay"||p.method==="wechat")return {method:"external" as const};
+ if(p.method===undefined)return {method:"historical" as const};
+ throw Error("无法核验原支付方式");
+}
 async function reconcileAdminAftercare(scope:Scope){
  if(!permitted(scope)||!navigator.locks?.request)return;
- await navigator.locks.request(aftercareKey+":write",()=>navigator.locks.request("shuomi:demo-apparel-inventory-v1:SM-ENT-000001:admin:write",()=>{
+ await navigator.locks.request(aftercareKey+":write",()=>navigator.locks.request("shuomi:demo-apparel-inventory-v1:SM-ENT-000001:admin:write",async()=>{
   const rows=readAftercare(scope);
   for(const c of rows){
    const command=c.pendingAdmin;
@@ -190,7 +218,15 @@ async function reconcileAdminAftercare(scope:Scope){
      if(ecologyProcurementAssigned(scope,c.source)===false&&c.supplierCents!==0)throw Error("未分配采购不得扣减供应商款项");
      const reference="REFUND-DEMO-"+c.id;
      const updated=recordRefundSuccess(order,c,reference,command.actualCents,rows.filter(x=>x.id!==c.id&&x.status==="completed").map(x=>x.paymentReference||""));
-     next={...c,...updated.aftercare,snapshot:snapshot(updated.order),refundAt:c.refundAt||new Date().toISOString(),pendingAdmin:undefined,adminError:undefined};
+     const route=refundRoute(scope,c.source,order);
+     next={...c,...updated.aftercare,snapshot:snapshot(updated.order),refundAt:c.refundAt||new Date().toISOString(),refundMethod:route.method,pendingAdmin:undefined,adminError:undefined};
+     if(route.method==="wallet"){
+      await commitDemoWalletRefund(scope.organizationId,{caseId:c.id,debitId:route.debitId,kind:c.source.kind},command.actualCents,route.originalCents,at=>{
+       const fresh=readAftercare(scope);
+       localStorage.setItem(aftercareKey,JSON.stringify(fresh.map(x=>x.id===c.id?{...next,refundAt:at,walletRefundId:"WALLET-REFUND-DEMO-"+c.id}:x)));
+      });
+      window.dispatchEvent(new Event(aftercareChanged));continue;
+     }
     }else throw Error("未知审核操作");
    }catch(e){next={...c,pendingAdmin:undefined,adminError:e instanceof Error?e.message:"审核失败"}}
    // Reload within the lock to preserve earlier commands from this batch.
