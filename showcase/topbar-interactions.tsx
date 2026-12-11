@@ -16,6 +16,9 @@ export const demoNotices:Notice[] = [
  {id:6,title:"企业资源用量提醒",body:"可前往套餐与权益查看资源使用情况和可用额度。",time:"昨天 16:20",type:"用量提醒",category:"business"}
 ];
 
+type DemoTicket={schema:1;id:string;organizationId:string;memberId:string;customer:string;category:string;title:string;content:string;createdAt:string;updatedAt:string;status:"待处理"|"处理中"|"已完成";replies:{content:string;at:string;actor:string}[]};
+const ticketPrefix="shuomi:demo-support-ticket-v1:";
+function readTickets(org:string,member:string):DemoTicket[]{const rows:DemoTicket[]=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k?.startsWith(ticketPrefix))continue;try{const t=JSON.parse(localStorage.getItem(k)||"null");if(t?.schema===1&&k===ticketPrefix+t.id&&t.organizationId===org&&t.memberId===member&&Array.isArray(t.replies)&&["待处理","处理中","已完成"].includes(t.status))rows.push(t)}catch{}}}catch{}return rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
 export function ShowcaseTopbarActions({ navigate, pathname, light, onTheme, read, identity, organizations, members, onSwitchIdentity, supplyNotices=[] }: {
  navigate:(path:string)=>void; pathname:string; light:boolean; onTheme:()=>void; read:NoticeId[];supplyNotices?:SupplyNotice[];
  identity:DemoIdentity; organizations:DemoOrganization[]; members:Member[];
@@ -30,6 +33,9 @@ export function ShowcaseTopbarActions({ navigate, pathname, light, onTheme, read
  const [profileEmail,setProfileEmail]=useState(tenant.email);
  const [step,setStep]=useState<"options"|"online"|"message">("options");
  const [message,setMessage]=useState("");
+ const [ticketTitle,setTicketTitle]=useState("");const [ticketCategory,setTicketCategory]=useState("使用咨询");const [tickets,setTickets]=useState<DemoTicket[]>([]);const [ticketError,setTicketError]=useState("");const [ticketBusy,setTicketBusy]=useState(false);
+ useEffect(()=>{const refresh=()=>setTickets(readTickets(identity.organizationId,identity.memberId));refresh();window.addEventListener("storage",refresh);return()=>window.removeEventListener("storage",refresh)},[identity.organizationId,identity.memberId]);
+ useEffect(()=>{setMessage("");setTicketTitle("");setTicketError("");setPanel(null)},[identity.organizationId,identity.memberId]);
  const [safety,setSafety]=useState<"logout"|"delete"|null>(null);
  const wrapper=useRef<HTMLDivElement>(null);
  const previous=useRef(pathname);
@@ -61,7 +67,7 @@ export function ShowcaseTopbarActions({ navigate, pathname, light, onTheme, read
  const membersInSelectedOrg=pendingIdentity.organizationId===tenant.id?members.filter(m=>m.status==="正常"):otherMember?[{id:otherMember.memberId,name:otherMember.name,email:otherMember.email,role:otherMember.role}]:[];
  const matchedMembers=membersInSelectedOrg.filter(m=>[m.id==="admin"?profileName:m.name,m.email,m.role].some(value=>value.toLocaleLowerCase().includes(normalizedQuery)));
  const matchedOrganizations=accessibleOrgs.filter(org=>org.name.toLocaleLowerCase().includes(normalizedQuery));
- const mailHref="mailto:support@shuomiai.com?subject="+encodeURIComponent("硕米智能引擎 · 客服留言")+"&body="+encodeURIComponent(message);
+ const submitTicket=async()=>{if(ticketBusy||!ticketTitle.trim()||!message.trim())return;setTicketBusy(true);setTicketError("");try{const now=new Date().toISOString(),id="TK-"+crypto.randomUUID();const row:DemoTicket={schema:1,id,organizationId:identity.organizationId,memberId:identity.memberId,customer:displayName,category:ticketCategory,title:ticketTitle.trim(),content:message.trim(),createdAt:now,updatedAt:now,status:"待处理",replies:[]};localStorage.setItem(ticketPrefix+id,JSON.stringify(row));setTickets(readTickets(identity.organizationId,identity.memberId));setTicketTitle("");setMessage("");setTicketError("工单已提交（本地演示）")}catch{setTicketError("工单保存失败，请重试")}finally{setTicketBusy(false)}};
  return <>
   <div ref={wrapper} className="showcase-top-actions" aria-label="全局操作">
    <div className="showcase-action-wrap">
@@ -70,12 +76,12 @@ export function ShowcaseTopbarActions({ navigate, pathname, light, onTheme, read
       <header className="showcase-menu-head"><span className="showcase-support-logo"><Headset size={18}/></span><span><strong>硕米客服</strong><small>服务入口 · 演示页面</small></span><button type="button" aria-label="关闭客服" onClick={()=>setPanel(null)}><X size={16}/></button></header>
       {step==="options"?<div className="showcase-menu-options">
        <button type="button" onClick={()=>setStep("online")}><strong>在线咨询</strong><small>了解在线服务接入方式</small></button>
-       <button type="button" onClick={()=>setStep("message")}><strong>提交留言</strong><small>通过电子邮件提交问题</small></button>
+       <button type="button" onClick={()=>setStep("message")}><strong>提交工单 / 查看进度</strong><small>提交问题并查看客服回复</small></button>
        <p>客服服务时间：工作日 09:00–18:00（原型示意）</p>
       </div>:<div className="showcase-support-body">
        <button type="button" className="showcase-menu-back" onClick={()=>setStep("options")}><ArrowLeft size={14}/>返回服务方式</button>
        {step==="online"?<><h3>在线咨询</h3><p>演示版未连接实时客服，不能创建真实聊天。你可以通过邮件联系平台。</p><a href="mailto:support@shuomiai.com" className="showcase-menu-primary"><Mail size={15}/>邮件咨询</a></>
-       :<><label htmlFor="showcase-support-message">留言内容</label><textarea id="showcase-support-message" rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder="请描述遇到的问题或需要的帮助"/><a className="showcase-menu-primary" href={mailHref}><Send size={15}/>打开邮件程序</a><p>仅打开邮件程序，不会在演示页面内自动发送或保存。</p></>}
+       :<><label>问题类型<select value={ticketCategory} onChange={e=>setTicketCategory(e.target.value)}>{["使用咨询","功能异常","AI执行问题","费用问题","建议与投诉","其他"].map(x=><option key={x}>{x}</option>)}</select></label><label>问题标题<input value={ticketTitle} maxLength={100} onChange={e=>setTicketTitle(e.target.value)}/></label><label htmlFor="showcase-support-message">问题描述</label><textarea id="showcase-support-message" rows={4} maxLength={4000} value={message} onChange={e=>setMessage(e.target.value)} placeholder="请描述问题，不要填写密码或证件信息"/><button type="button" className="showcase-menu-primary" disabled={ticketBusy||!ticketTitle.trim()||!message.trim()} onClick={()=>void submitTicket()}><Send size={15}/>提交工单</button>{ticketError&&<p role="status">{ticketError}</p>}<h3>我的工单</h3>{tickets.length?tickets.map(t=><details key={t.id}><summary>{t.title} · {t.status}</summary><p>{t.id}</p><p>{t.content}</p>{t.replies.map((r,i)=><p key={i}>{r.actor}：{r.content}</p>)}</details>):<p>暂无工单</p>}<p>本地演示，仅同步当前浏览器，不发送真实客服消息。</p></>}
       </div>}
     </section>}
    </div>

@@ -10,9 +10,25 @@ test("Figma support drawer opens, switches online/message and closes on Escape/o
  await dlg.getByRole("button",{name:"在线咨询"}).click();
  await expect(dlg).toContainText("未连接实时客服");
  await dlg.getByRole("button",{name:"返回服务方式"}).click();
- await dlg.getByRole("button",{name:"提交留言"}).click();
- await dlg.getByRole("textbox",{name:"留言内容"}).fill("请帮我检查数据额度");
- await expect(dlg.getByRole("link",{name:"打开邮件程序"})).toHaveAttribute("href",/mailto:support@shuomiai.com/);
+ await dlg.getByRole("button",{name:/提交工单 \/ 查看进度/}).click();
+ await dlg.getByRole("textbox",{name:"问题标题"}).fill("数据额度验收");
+ await dlg.getByRole("textbox",{name:"问题描述"}).fill("请帮我检查数据额度");
+ await dlg.getByRole("button",{name:"提交工单",exact:true}).click();
+ await expect(dlg).toContainText("工单已提交（本地演示）");
+ await expect(dlg.getByText("数据额度验收 · 待处理",{exact:true})).toBeVisible();
+ const admin=await page.context().newPage();
+ try{
+  await admin.goto("/shuomi/admin/#customers/support");
+  const row=admin.locator("#tablearea tr").filter({hasText:"数据额度验收"});
+  await row.getByRole("button",{name:"去处理"}).click();
+  await expect(admin.locator("#dialog")).toContainText("请帮我检查数据额度");
+  await admin.locator("#ticketReply").fill("验收：已核对额度");
+  await admin.locator("#ticketComplete").click();
+  await expect(row).toContainText("已完成");
+  await expect(dlg.getByText("数据额度验收 · 已完成",{exact:true})).toBeVisible();
+  await dlg.getByText("数据额度验收 · 已完成",{exact:true}).click();
+  await expect(dlg).toContainText("验收：已核对额度");
+ }finally{await admin.close()}
  await page.keyboard.press("Escape");await expect(dlg).toHaveCount(0);
  await page.getByRole("button",{name:"联系客服"}).click();await page.locator("main.showcase-content").click({position:{x:5,y:5}});
  await expect(dlg).toHaveCount(0);

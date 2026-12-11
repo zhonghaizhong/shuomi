@@ -91,17 +91,27 @@ test("V5 provider review: rejection returns to supplement, approval requires agr
  expect(history.find(r=>r.id===firstId)).toMatchObject({status:"未通过",reviewNote:"验收：请补充资料"});
  expect(history.find(r=>r.id!==firstId)).toMatchObject({status:"已通过",reviewNote:"验收通过"});
 });
-test("V5 enterprise review: admin decision updates original verification screen",async({page,context})=>{
+test("V5 enterprise review captures submitted form and blocks unsupported verification approval",async({page,context})=>{
  await page.goto(base+"/account/profile/verification");
  const root=page.locator('[data-account-profile-page="verification"]');
+ await root.getByRole("textbox",{name:"企业名称",exact:true}).fill("验收企业原始资料");
  await root.getByRole("button",{name:"核对认证资料"}).click();
  await expect(root).toContainText("待后台审核（演示）");
- await expect(root.getByRole("button",{name:"核对认证资料"})).toBeDisabled();
- await decide(page,context,"customers","verify",true);
- await expect(root).toContainText("已认证（后台模拟）");
- await expect(root).toContainText("验收通过");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#customers/verify");
+  const request=admin.locator("#tablearea tr").filter({hasText:"验收企业原始资料"});
+  await request.getByRole("button",{name:"去审核"}).click();
+  await expect(admin.locator("#dialog")).toContainText("验收企业原始资料");
+  await expect(admin.locator("#dialog")).toContainText("未取得上传文件记录");
+  await admin.locator("#approve").click();
+  await expect(request).toContainText("待审核");
+  await admin.locator("#reason").fill("验收：缺少原件");
+  await admin.locator("#reject").click();
+  await expect(request).toContainText("已驳回");
+  await expect(root).toContainText("验收：缺少原件");
+ }finally{await admin.close()}
 });
-
 
 test("V5 simultaneous tabs cannot create duplicate catalog requests or overwrite a decision",async({page,context})=>{
  const other=await context.newPage(),admin1=await context.newPage(),admin2=await context.newPage();
@@ -176,13 +186,13 @@ test("organization IDs and demo certification are scoped, review decision update
   await page.goto("/shuomi/admin/#customers/verify");
   const request=page.locator("#tablearea tr").filter({hasText:"DEMO-VERIFY-ORG-A-01"});
   await expect(request).toHaveCount(1);
-  await request.getByRole("button",{name:"去审核"}).click();
-  await page.locator("#reason").fill("模拟认证通过");
-  await page.locator("#approve").click();
-  await expect(request).toContainText("审核通过");
-  await expect(client.locator("[data-external-certification]")).toHaveText("主体认证：已认证（演示）");
+  await request.getByRole("button",{name:"查看",exact:true}).click();
+  await expect(page.locator("#dialog")).toContainText("无客户端原始表单快照");
+  await expect(page.locator("#approve")).toHaveCount(0);
+  await page.locator("#dialog").getByRole("button",{name:"关闭",exact:true}).last().click();
+  await expect(client.locator("[data-external-certification]")).toHaveText("主体认证：待审核（演示）");
   await page.goto("/shuomi/admin/#customers/companies");
-  await expect(a.locator("td").nth(3)).toHaveText("已认证");
+  await expect(a.locator("td").nth(3)).toHaveText("待审核");
   await expect(b.locator("td").nth(3)).toHaveText("审核未通过");
   await expect(main.locator("td").nth(3)).toHaveText("已认证");
  }finally{await client.close()}

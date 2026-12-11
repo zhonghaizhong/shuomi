@@ -37,11 +37,11 @@ test("task and project creation produce visible local drafts",async({page})=>{
  const monitor=await page.context().newPage();
  try{
   await monitor.goto("/shuomi/admin/#workbench/projects");
-  const monitored=monitor.locator("#tablearea tr").filter({hasText:"项目 "+createdId});
+  const monitored=monitor.locator("#tablearea tr").filter({hasText:"演示增长项目"});
   await expect(monitored).toContainText("待启动");
   await monitored.getByRole("button",{name:"查看",exact:true}).click();
   await expect(monitor.locator("#dialog")).toContainText("projectId="+encodeURIComponent(createdId!));
-  await expect(monitor.locator("#dialog")).not.toContainText("演示增长项目");
+  await expect(monitor.locator("#dialog")).toContainText("演示增长项目");
   await monitor.getByRole("button",{name:"前往原会话处理",exact:true}).click();
   await expect(monitor.locator("#locate-status")).toContainText("原会话已接收定位请求");
   await expect(page).toHaveURL(new RegExp("projectId="+encodeURIComponent(createdId!)));
@@ -332,8 +332,8 @@ test("V7 monitor shows unavailable source before merchant session and replaces p
   await expect(admin.locator("#main")).toContainText("指定客户端会话快照");
   const snapshot=await page.evaluate(k=>JSON.parse(JSON.parse(localStorage.getItem(k)!).payload),key);
   expect(snapshot).toMatchObject({schema:1,organizationId:"SM-ENT-000001",memberId:"admin"});
-  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"].includes(r.section)&&r.fields.length===3)).toBe(true);
-  for(const [module,section] of [["workbench","tasks"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"],["tools","toolGrants"],["agents","agentGrants"],["ecosystem","serviceOrders"]]){
+  expect(snapshot.rows.every((r:{section:string;fields:string[]})=>["projects","tasks","scheduledTasks","reports","chatRuns","listing","orders","recovery","delivery","calls","shops","toolGrants","agentGrants","serviceOrders"].includes(r.section)&&r.fields.length===3)).toBe(true);
+  for(const [module,section] of [["workbench","tasks"],["workbench","scheduledTasks"],["workbench","reports"],["workbench","chatRuns"],["stores","listing"],["stores","orders"],["system","recovery"],["stores","shops"],["data","delivery"],["ai","calls"],["tools","toolGrants"],["agents","agentGrants"],["ecosystem","serviceOrders"]]){
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    await expect(admin.locator("#tablearea tbody tr")).toHaveCount(snapshot.rows.filter((r:{section:string})=>r.section===section).length);
    await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
