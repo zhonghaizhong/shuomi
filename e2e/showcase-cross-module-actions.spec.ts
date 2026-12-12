@@ -40,9 +40,10 @@ test("task and project creation produce visible local drafts",async({page})=>{
   const monitored=monitor.locator("#tablearea tr").filter({hasText:"演示增长项目"});
   await expect(monitored).toContainText("待启动");
   await monitored.getByRole("button",{name:"查看",exact:true}).click();
-  await expect(monitor.locator("#dialog")).toContainText("projectId="+encodeURIComponent(createdId!));
+  await expect(monitor.locator("#dialog .monitor-detail-id")).toContainText(createdId!);
+  await expect(monitor.locator("#dialog")).not.toContainText("/workbench/ai/projects?");
   await expect(monitor.locator("#dialog")).toContainText("演示增长项目");
-  await monitor.getByRole("button",{name:"前往原会话处理",exact:true}).click();
+  await monitor.getByRole("button",{name:"查看原项目",exact:true}).click();
   await expect(monitor.locator("#locate-status")).toContainText("原会话已接收定位请求");
   await expect(page).toHaveURL(new RegExp("projectId="+encodeURIComponent(createdId!)));
   await expect(page.getByRole("dialog",{name:"项目详情"})).toBeVisible();
