@@ -3,7 +3,8 @@ import {useEffect,useState} from "react";
 export type ReviewSection="catalogReview"|"toolCustom"|"agentCustom"|"providerReview"|"verify";
 export type ReviewStatus="待审核"|"已通过"|"未通过";
 export type DemoVerificationSnapshot={kind:"企业认证";companyName:string;creditCodeMasked:string;representative:string;attachments:ReadonlyArray<{label:string;name:string;size:number;type:string;at:number}>};
-export type DemoReview={schema:1;section:ReviewSection;id:string;organizationId:string;memberId:string;status:ReviewStatus;createdAt:string;updatedAt:string;reviewNote?:string;verificationSnapshot?:DemoVerificationSnapshot;reviewedAt?:string;reviewer?:string};
+export type DemoProviderSnapshot={company:string;contact:string;category:string;region:string;description:string;subjectType:string;documents:string[]};
+export type DemoReview={schema:1;section:ReviewSection;id:string;organizationId:string;memberId:string;status:ReviewStatus;createdAt:string;updatedAt:string;reviewNote?:string;verificationSnapshot?:DemoVerificationSnapshot;providerSnapshot?:DemoProviderSnapshot;reviewedAt?:string;reviewer?:string};
 const prefix="shuomi:admin-review-demo-v1:";
 const scope=(org:string,member:string)=>org==="SM-ENT-000001"&&member==="admin";
 const key=(section:ReviewSection,id:string)=>prefix+section+":"+encodeURIComponent(id);
@@ -20,14 +21,14 @@ export function readDemoReviewHistory(section:ReviewSection,org:string,member:st
  try{for(let i=0;i<localStorage.length;i++){const storageKey=localStorage.key(i);if(!storageKey?.startsWith(prefix+section+":"))continue;const id=decodeURIComponent(storageKey.slice((prefix+section+":").length));const row=readDemoReview(section,org,member,id);if(row)rows.push(row)}}catch{/* retain valid rows */}
  return rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
 }
-export async function submitDemoReview(section:ReviewSection,org:string,member:string,persistLocal?:()=>void,verificationSnapshot?:DemoVerificationSnapshot):Promise<DemoReview|null>{
+export async function submitDemoReview(section:ReviewSection,org:string,member:string,persistLocal?:()=>void,verificationSnapshot?:DemoVerificationSnapshot,providerSnapshot?:DemoProviderSnapshot):Promise<DemoReview|null>{
  if(!scope(org,member)){persistLocal?.();return null}
  return withDemoReviewLock(()=>{
  const pending=readDemoReviewHistory(section,org,member).find(r=>r.status==="待审核");
  const existing=readDemoReview(section,org,member);
  if(pending){if(existing?.id===pending.id)return pending;throw Error("另一个标签页已有待审核申请，请在原申请页面查看进度。")}
  const now=new Date().toISOString(),id="DEMO-"+crypto.randomUUID();
- const row:DemoReview={schema:1,section,id,organizationId:org,memberId:member,status:"待审核",createdAt:now,updatedAt:now,...(section==="verify"&&verificationSnapshot?{verificationSnapshot}: {})};
+ const row:DemoReview={schema:1,section,id,organizationId:org,memberId:member,status:"待审核",createdAt:now,updatedAt:now,...(section==="verify"&&verificationSnapshot?{verificationSnapshot}: {}),...(section==="providerReview"&&providerSnapshot?{providerSnapshot}: {})};
  localStorage.setItem(key(section,id),JSON.stringify(row));
  try{sessionStorage.setItem(selectionKey(section),id);persistLocal?.()}catch{localStorage.removeItem(key(section,id));if(existing)sessionStorage.setItem(selectionKey(section),existing.id);else sessionStorage.removeItem(selectionKey(section));throw Error("无法保存当前申请编号或资料")}
  window.dispatchEvent(new Event(event));return row;

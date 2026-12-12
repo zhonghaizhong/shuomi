@@ -11,6 +11,7 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("待审核");
   await row.getByRole("button",{name:"去审核"}).click();
+  if(section==="providerReview"){await expect(admin.locator("#dialog")).toContainText("验收机构");await expect(admin.locator("#dialog")).toContainText("演示服务能力");await expect(admin.locator("#dialog")).toContainText("验收 test@example.com");}
   if(!approved){await admin.locator("#reject").click();await expect(admin.locator("#reason")).toBeVisible();await expect(row).toContainText("待审核")}
   await admin.locator("#reason").fill(approved?"验收通过":"验收：请补充资料");
   await admin.locator(approved?"#approve":"#reject").click();
@@ -18,7 +19,8 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row.getByRole("button",{name:"去审核"})).toHaveCount(0);
   const data=await admin.evaluate(({prefix,section,id})=>JSON.parse(localStorage.getItem(prefix+section+":"+encodeURIComponent(id!))||"null"),{prefix,section,id});
   expect(data.status).toBe(approved?"已通过":"未通过");
-  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote"].sort());
+  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote",...(section==="providerReview"?["providerSnapshot","reviewedAt","reviewer"]:[])].sort());
+  if(section==="providerReview")expect(data.providerSnapshot).toMatchObject({company:expect.any(String),category:expect.any(String),description:expect.any(String)});
  }finally{await admin.close()}
 }
 test("V5 catalog request: backend rejection and resubmission",async({page,context})=>{
@@ -1067,20 +1069,85 @@ test("supplier hub joins explicit organization identities without merging unrela
  await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
  const row=page.locator("#main tbody tr").filter({hasText:"SM-ENT-000001"});
  await expect(row).toHaveCount(1);
- await expect(row).toContainText("商品供应 / 生态服务");
+ await expect(row.locator(".supplier-type-tag")).toHaveText(["商品供应","生态服务"]);
+ await expect(page.locator("[data-supplier-type]").locator(".muted").first()).toHaveText("供应商总数");
+ await expect(page.locator('[data-supplier-type="both"]')).toHaveCount(0);
  await expect(row).toContainText("商品审核通过");
  await expect(row).toContainText("入驻审核通过");
  await row.getByRole("button",{name:"查看",exact:true}).click();
+ await page.getByRole("tab",{name:"合作管理",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("商品供应合作");
+ await expect(page.locator("#dialog")).toContainText("生态服务合作");
  await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-GOODS");
  await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-ECO");
  await page.locator("#cancel").click();
- await page.locator('[data-supplier-type="both"]').click();
+ await page.locator('[data-supplier-type="ecology"]').click();
  await expect(page.locator("#main tbody tr")).toHaveCount(1);
- await page.getByRole("button",{name:"入驻与资质审核",exact:true}).click();
- await page.locator('[data-supplier-jump="providerReview"]').click();
- await expect(page).toHaveURL(/#ecosystem\/providerReview$/);
+ await page.locator('[data-supplier-type="goods"]').click();
+ await expect(row).toHaveCount(1);
+ await page.locator("#supplierHubStatus").selectOption("待核实");
+ await page.locator("#supplierHubFind").click();
+ await expect(row).toHaveCount(1);
+ await page.locator("#supplierHubReset").click();
+ await page.getByRole("button",{name:"入驻审核",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/supplierAdmission$/);
+ const admission=page.locator("#tablearea tr").filter({hasText:"SUPPLIER-HUB-ECO"});
+ await expect(admission).toHaveCount(1);
+ await expect(page.locator("#tablearea tr").filter({hasText:"SUPPLIER-HUB-GOODS"})).toHaveCount(0);
+ await admission.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("历史申请未保留提交资料");
+ await page.locator("#cancel").click();
  await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
- await page.getByRole("button",{name:"合作与结算配置",exact:true}).click();
- await page.locator('[data-supplier-jump="settlement"]').click();
- await expect(page).toHaveURL(/#finance\/settlement$/);
+ await expect(page.locator("#nav [data-module=\"supplierHub\"] + .nav-sub button")).toHaveText(["供应商列表","入驻审核"]);
+ await page.goto("/shuomi/admin/#supply/supplierCooperation");
+ await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
+ await page.locator("tbody tr").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"查看",exact:true}).click();
+ await page.getByRole("tab",{name:"仓储关系",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("仓储");
+ await page.getByRole("tab",{name:"结算信息",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("结算");
+});
+
+test("supply navigation preserves product, review, catalog and purchase boundaries",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/owned");
+ await expect(page.getByRole("tab",{name:"硕米自营",exact:true})).toBeVisible();
+ await page.getByRole("tab",{name:"硕米优选",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/selected$/);
+ await expect(page.locator(".supply-list-table")).toBeVisible();
+ await expect(page.locator("#supplyListNext")).toBeDisabled();
+ await page.locator("#nav [data-sub='selectionReview']").click();
+ await expect(page.getByRole("tab",{name:"商品变更审核",exact:true})).toBeVisible();
+ await page.locator("#nav [data-sub='catalogs']").click();
+ await expect(page.getByRole("tab",{name:"货盘对接审核",exact:true})).toBeVisible();
+ await page.locator("#nav [data-sub='purchase']").click();
+ await expect(page.locator("[data-purchase-card]")).toHaveCount(5);
+ await page.locator("[data-purchase-card='risk']").click();
+ await expect(page.locator("[data-purchase-card='risk']")).toHaveClass(/customer-selected/);
+ await expect(page.locator("#purchaseNext")).toBeDisabled();
+});
+
+test("purchase detail navigates to the exact store and source order, not an unrelated matching number",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await page.evaluate(()=>{
+  const now="2026-12-12T01:00:00.000Z",base={purchaseId:"PU-SCOPE",orderId:"ORDER-SCOPE",storeId:"STORE-A",productId:"PRODUCT-A",skuId:"SKU-A",providerId:"PROVIDER-A",applicationId:"APP-A",ruleVersion:"V1",status:"待发货",paidAt:now,blocked:false,quantity:1,customerGoodsCents:1200,supplierGoodsCents:900,deliveryCents:100,totalCents:1300,warehouseKind:"platform",warehouseId:"WH-A",warehouseName:"验收仓库",warehouseRevision:"V1",carrier:"",tracking:"",executorMode:"platform"};
+  localStorage.setItem("shuomi:admin-purchase-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",updatedAt:now,payload:JSON.stringify([base])}));
+  localStorage.setItem("shuomi:demo-platform-outbound-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,rows:[{...base,warehouse:"验收仓库"},{...base,storeId:"STORE-B",skuId:"UNRELATED-SKU",warehouse:"其他仓库"}]}));
+  localStorage.setItem("shuomi:provider-settlement-demo-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,books:{preferred:{providerId:"PROVIDER-A",kind:"preferred",currency:"CNY",lines:[{id:"L1",orderId:"PU-SCOPE",kind:"settlement",amountCents:900,refundIds:[],at:now},{id:"L2",orderId:"PU-SCOPE",kind:"refund_adjustment",amountCents:-100,refundIds:["REF-A"],at:now},{id:"L3",orderId:"OTHER-PU",kind:"settlement",amountCents:9900,refundIds:[],at:now}],statements:[{id:"ST-SCOPE",lineIds:["L1","L2"]},{id:"ST-OTHER",lineIds:["L3"]}]}}}));
+ });
+ await page.goto("/shuomi/admin/#supply/purchase");
+ await page.locator("[data-purchase-view]").click();
+ await expect(page.locator("#dialog")).toContainText("PRODUCT-A");
+ await expect(page.locator("#dialog")).toContainText("关联结算明细");
+ await expect(page.locator("#dialog")).toContainText("ST-SCOPE");
+ await expect(page.locator("#dialog")).not.toContainText("ST-OTHER");
+ await page.locator("#puOutbound").click();
+ await expect(page.locator("[data-outbound]")).toHaveCount(1);
+ await expect(page.locator("#main")).not.toContainText("UNRELATED-SKU");
+ await page.locator("#outClearScope").click();
+ await expect(page.locator("[data-outbound]")).toHaveCount(2);
+ await page.goto("/shuomi/admin/#supply/purchase");
+ await page.locator("[data-purchase-view]").click();
+ await page.locator("#puAftercare").click();
+ await expect(page.locator("#afterClearScope")).toBeVisible();
+ await expect(page.locator("#main")).toContainText("当前仅显示采购单 PU-SCOPE");
 });
