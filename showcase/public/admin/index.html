@@ -1388,14 +1388,14 @@ function drawPlatformOutbound(m){
 }
 function eligibleDemoOperators(r){try{const d=subaccountRead();return d.accounts.filter(a=>a.enabled&&d.warehouseAssignments.some(x=>x.accountId===a.id&&x.warehouseId===r.warehouseId&&x.executorId===r.executorId)&&["warehouse.orders.read","warehouse.ship","warehouse.tracking"].every(k=>rolePermissions(d,a).includes(k)))}catch{return []}}
 function showPlatformOutbound(id){
- let r;try{r=readPlatformOutbound().rows.find(x=>x.purchaseId===id)}catch(e){notify(e.message);return}if(!r)return;
+ let r;try{const candidates=readPlatformOutbound().rows.filter(x=>x.purchaseId===id&&(!purchaseOutboundScope||(x.storeId===purchaseOutboundScope.storeId&&x.orderId===purchaseOutboundScope.orderId)));if(candidates.length!==1){notify("采购编号未唯一定位，请从原采购详情进入履约记录。");return}r=candidates[0]}catch(e){notify(e.message);return}
  const writable=r.status==="待发货"&&!r.blocked;
  modal(r.executorMode==="partner"?"第三方仓模拟履约出库":"硕米履约出库详情",'<div class="detail-section"><dl><dt>采购编号</dt><dd>'+esc(r.purchaseId)+'</dd><dt>履约仓库</dt><dd>'+esc(r.warehouse)+'</dd><dt>执行方</dt><dd>'+esc(r.executorMode==="partner"?r.executorId||"待核实":"硕米")+'</dd><dt>SKU</dt><dd>'+esc(r.skuId)+'</dd><dt>数量</dt><dd>'+esc(String(r.quantity))+'</dd><dt>状态</dt><dd>'+esc(r.status)+'</dd></dl></div>'+(writable?(r.executorMode==="partner"?'<label>演示操作身份<select id="outOperator"><option value="">平台管理员代处理</option>'+eligibleDemoOperators(r).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'（子账号模拟）</option>').join("")+'</select></label><p class="muted">仅模拟指定子账号权限，不代表真实登录。</p>':"")+'<label>出库物流商<input id="outCarrier" maxlength="80"></label><label>出库运单号<input id="outTracking" maxlength="100"></label>':'<p>物流：'+esc(r.carrier||"—")+' · '+esc(r.tracking||"—")+'</p>'),'<button id="outClose" type="button">关闭</button>'+(writable?'<button id="outSubmit" type="button" class="primary">确认出库发货</button>':""));
  $("outClose").onclick=close;if(!writable)return;
  $("outSubmit").onclick=async()=>{try{
   const carrier=$("outCarrier").value.trim(),tracking=$("outTracking").value.trim(),operatorId=$("outOperator")?.value||undefined;
   if(!carrier||!tracking||carrier.length>80||tracking.length>100||!navigator.locks?.request)throw Error("请填写有效物流商和运单号");
-  await navigator.locks.request(outboundKey+":write",()=>{const book=readPlatformOutbound(),fresh=book.rows.find(x=>x.purchaseId===id);if(book.command||!fresh||fresh.status!=="待发货"||fresh.blocked||fresh.orderId!==r.orderId||fresh.storeId!==r.storeId)throw Error("出库状态已变化，请刷新");
+  await navigator.locks.request(outboundKey+":write",()=>{const book=readPlatformOutbound(),matches=book.rows.filter(x=>x.purchaseId===id&&x.storeId===r.storeId&&x.orderId===r.orderId),fresh=matches.length===1?matches[0]:null;if(book.command||!fresh||fresh.status!=="待发货"||fresh.blocked||fresh.orderId!==r.orderId||fresh.storeId!==r.storeId)throw Error("出库状态已变化，请刷新");
    localStorage.setItem(outboundKey,JSON.stringify({...book,command:{id:"OUT-DEMO-"+crypto.randomUUID(),purchaseId:id,storeId:r.storeId,orderId:r.orderId,carrier,tracking,...(fresh.executorMode==="partner"?{actor:"partner",warehouseId:fresh.warehouseId,executorId:fresh.executorId,operatorId}:{})},result:undefined}));
   });close();drawPlatformOutbound(modules.find(x=>x[0]===current));
  }catch(e){notify(e.message)}};
