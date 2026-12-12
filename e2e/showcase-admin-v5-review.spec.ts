@@ -1213,7 +1213,8 @@ test("independent ecology navigation and product supply preserve existing sectio
 test("warehouse default rules generate versioned SKU batch drafts without changing approval or prior orders",async({page})=>{
  await page.goto("/shuomi/admin/#supply/selected");
  await page.evaluate(()=>{const rows=["SMYX-001-BK-M","SMYX-001-BK-L"].map(skuId=>({productId:"SMYX-DEMO-001",productName:"批量履约验收T恤",supplierId:"DEMO-SUP-A",supplierName:"验收供应商",skuId,skuLabel:skuId,warehouseId:"DEMO-SHUOMI-WH-YIWU",position:{valid:true,opening:5,accepted:0,returned:0,outbound:0,adjustments:0,onHand:5,reserved:0,available:5,incoming:0},checkout:{supplierCents:800,customerCents:1200,labeling:50,inspection:50,packing:100}}));localStorage.setItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",payload:JSON.stringify(rows),updatedAt:new Date().toISOString()}))});
- await page.goto("/shuomi/admin/#warehouse/warehouseRegistry");
+ await page.goto("/shuomi/admin/#supply/warehouseRegistry");
+ await expect(page.locator("#nav [data-module=warehouse]")).toHaveClass(/active/);
  await page.locator('[data-wh-rule="DEMO-SHUOMI-WH-YIWU"]').click();
  for(const [key,price] of [["labeling","0.5"],["inspection","0.5"],["packing","1"],["dispatch","0"]]){await page.locator("#wrSale-"+key).fill(price);await page.locator("#wrCost-"+key).fill("0")}
  await page.locator("#saveWarehouseRule").click();
