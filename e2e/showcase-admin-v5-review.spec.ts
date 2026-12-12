@@ -1125,3 +1125,25 @@ test("supply navigation preserves product, review, catalog and purchase boundari
  await expect(page.locator("[data-purchase-card='risk']")).toHaveClass(/customer-selected/);
  await expect(page.locator("#purchaseNext")).toBeDisabled();
 });
+
+test("purchase detail navigates to the exact store and source order, not an unrelated matching number",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await page.evaluate(()=>{
+  const now="2026-12-12T01:00:00.000Z",base={purchaseId:"PU-SCOPE",orderId:"ORDER-SCOPE",storeId:"STORE-A",productId:"PRODUCT-A",skuId:"SKU-A",providerId:"PROVIDER-A",applicationId:"APP-A",ruleVersion:"V1",status:"待发货",paidAt:now,blocked:false,quantity:1,customerGoodsCents:1200,supplierGoodsCents:900,deliveryCents:100,totalCents:1300,warehouseKind:"platform",warehouseId:"WH-A",warehouseName:"验收仓库",warehouseRevision:"V1",carrier:"",tracking:"",executorMode:"platform"};
+  localStorage.setItem("shuomi:admin-purchase-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",updatedAt:now,payload:JSON.stringify([base])}));
+  localStorage.setItem("shuomi:demo-platform-outbound-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,rows:[{...base,warehouse:"验收仓库"},{...base,storeId:"STORE-B",skuId:"UNRELATED-SKU",warehouse:"其他仓库"}]}));
+ });
+ await page.goto("/shuomi/admin/#supply/purchase");
+ await page.locator("[data-purchase-view]").click();
+ await expect(page.locator("#dialog")).toContainText("PRODUCT-A");
+ await page.locator("#puOutbound").click();
+ await expect(page.locator("[data-outbound]")).toHaveCount(1);
+ await expect(page.locator("#main")).not.toContainText("UNRELATED-SKU");
+ await page.locator("#outClearScope").click();
+ await expect(page.locator("[data-outbound]")).toHaveCount(2);
+ await page.goto("/shuomi/admin/#supply/purchase");
+ await page.locator("[data-purchase-view]").click();
+ await page.locator("#puAftercare").click();
+ await expect(page.locator("#afterClearScope")).toBeVisible();
+ await expect(page.locator("#main")).toContainText("当前仅显示采购单 PU-SCOPE");
+});
