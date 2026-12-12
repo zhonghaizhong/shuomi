@@ -1102,10 +1102,30 @@ test("supplier hub joins explicit organization identities without merging unrela
  await page.goto("/shuomi/admin/#supply/supplierCooperation");
  await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
  await page.locator("tbody tr").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"查看",exact:true}).click();
- await page.getByRole("tab",{name:"仓储关系",exact:true}).click();
- await expect(page.locator("#dialog")).toContainText("仓储");
+ await expect(page.locator("#dialog [role=tab]")).toHaveText(["基本资料","合作管理","供应业务","业务订单","结算信息"]);
+ await expect(page.locator("#dialog")).toContainText("企业基本信息");
+ await expect(page.locator("#dialog")).toContainText("关联记录");
+ await expect(page.locator("#dialog [data-supplier-copy]").first()).toBeVisible();
+ await page.getByRole("tab",{name:"供应业务",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("仓储与履约关系");
+ await expect(page.locator("#dialog")).toContainText("生态服务");
+ await page.getByRole("tab",{name:"业务订单",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("商品采购订单");
+ await expect(page.locator("#dialog")).toContainText("生态服务订单");
+ await page.locator("#supplierMaximize").click();
+ await expect(page.locator("#dialog")).toHaveClass(/supplier-maximized/);
+ await page.locator("#supplierMaximize").click();
+ await expect(page.locator("#dialog")).not.toHaveClass(/supplier-maximized/);
  await page.getByRole("tab",{name:"结算信息",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("结算");
+ await page.locator("#cancel").click();
+ await page.locator("#main tbody tr").filter({hasText:"织造工厂"}).getByRole("button",{name:"查看",exact:true}).click();
+ await page.getByRole("tab",{name:"供应业务",exact:true}).click();
+ await expect(page.locator("#supplierDetailContent")).toContainText("仓储与履约关系");
+ await expect(page.locator("#supplierDetailContent")).not.toContainText("生态服务");
+ await page.getByRole("tab",{name:"业务订单",exact:true}).click();
+ await expect(page.locator("#supplierDetailContent")).not.toContainText("生态服务订单");
+ await page.locator("#cancel").click();
 });
 
 test("supply navigation preserves product, review, catalog and purchase boundaries",async({page})=>{
