@@ -1022,6 +1022,12 @@ test("execution monitoring distinguishes business waiting from failures and pagi
  await page.locator("#tablearea").getByRole("button",{name:"查看",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("执行失败来源说明");
  await expect(page.locator("#dialog")).toContainText("实际发起人");
+ await expect(page.locator("#dialog .monitor-detail-grid")).toBeVisible();
+ await expect(page.locator("#dialog")).toContainText("项目任务执行情况");
+ await page.locator("#monitorMaximize").click();
+ await expect(page.locator("#dialog")).toHaveClass(/monitor-maximized/);
+ await page.locator("#monitorMaximize").click();
+
  await page.locator("#closeDialog").click();
  await page.getByRole("tab",{name:"任务监控",exact:true}).click();
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
@@ -1029,4 +1035,21 @@ test("execution monitoring distinguishes business waiting from failures and pagi
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
  await page.getByRole("tab",{name:"报告生成",exact:true}).click();
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
+});
+
+test("platform cockpit groups actionable counts and navigates to scoped source pages",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await expect(page.getByRole("heading",{name:"平台驾驶舱",exact:true})).toBeVisible();
+ await expect(page.locator(".dashboard-metrics .metric")).toHaveCount(8);
+ await expect(page.getByRole("heading",{name:"异常与风险预警"})).toBeVisible();
+ await expect(page.locator(".dashboard-trend")).toContainText("尚无正式经营账本");
+ const support=page.locator('[data-dashboard-section="support"][data-dashboard-filter="待处理"]');
+ await expect(support).toContainText("3");
+ await support.click();
+ await expect(page).toHaveURL(/#customers\/support$/);
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
+ await page.goto("/shuomi/admin/");
+ await page.locator('[data-dashboard-section="verify"][data-dashboard-filter="待审核"]').click();
+ await expect(page).toHaveURL(/#customers\/verify$/);
+ await expect(page.locator("[data-verify-status].customer-selected")).toContainText("待审核");
 });
