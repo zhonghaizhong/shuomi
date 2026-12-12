@@ -996,6 +996,20 @@ test("execution monitoring distinguishes business waiting from failures and pagi
  await page.reload();
  const cards=page.locator("[data-execution-card]");
  await expect(cards.locator(".number")).toHaveText(["12","10","1","1"]);
+ const org=page.locator("#executionOrg"),user=page.locator("#executionUser");
+ await org.locator("summary").click();
+ await org.getByRole("searchbox").fill("NOT-FOUND");
+ await expect(org.locator(".monitor-filter-options")).toContainText("未找到匹配记录");
+ await org.getByRole("searchbox").fill("SM-ENT-000001");
+ await org.getByRole("button",{name:/指定演示企业/}).click();
+ await expect(org.locator("summary")).toContainText("指定演示企业");
+ await user.locator("summary").click();
+ await user.getByRole("searchbox").fill("admin");
+ await user.getByRole("button",{name:"admin",exact:true}).click();
+ await expect(user.locator("summary")).toContainText("admin");
+ await page.locator("#reset").click();
+ await expect(org.locator("summary")).toContainText("全部组织");
+ await expect(page.locator(".monitor-progress-track").first()).toBeVisible();
  await expect(page.locator("#tablearea tbody tr")).toHaveCount(10);
  await page.locator("#executionNext").click();
  await expect(page.locator("#tablearea tbody tr")).toHaveCount(2);
@@ -1003,10 +1017,17 @@ test("execution monitoring distinguishes business waiting from failures and pagi
  await expect(page.locator("#tablearea tbody tr")).toHaveCount(1);
  await expect(page.locator("#tablearea tbody tr")).toContainText("待确认");
  await cards.filter({hasText:"执行异常"}).click();
- await expect(page.locator("#tablearea tbody tr")).toContainText("projects:MON-1");
+ await expect(page.locator("#tablearea tbody tr")).toContainText("MON-1");
+ await expect(page.locator('#tablearea [title="projects:MON-1"]')).toBeVisible();
  await page.locator("#tablearea").getByRole("button",{name:"查看",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("执行失败来源说明");
  await expect(page.locator("#dialog")).toContainText("实际发起人");
+ await expect(page.locator("#dialog .monitor-detail-grid")).toBeVisible();
+ await expect(page.locator("#dialog")).toContainText("项目任务执行情况");
+ await page.locator("#monitorMaximize").click();
+ await expect(page.locator("#dialog")).toHaveClass(/monitor-maximized/);
+ await page.locator("#monitorMaximize").click();
+
  await page.locator("#closeDialog").click();
  await page.getByRole("tab",{name:"任务监控",exact:true}).click();
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
@@ -1014,4 +1035,52 @@ test("execution monitoring distinguishes business waiting from failures and pagi
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
  await page.getByRole("tab",{name:"报告生成",exact:true}).click();
  await expect(cards.locator(".number")).toHaveText(["1","0","1","0"]);
+});
+
+test("platform cockpit groups actionable counts and navigates to scoped source pages",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await expect(page.getByRole("heading",{name:"平台驾驶舱",exact:true})).toBeVisible();
+ await expect(page.locator(".dashboard-metrics .metric")).toHaveCount(8);
+ await expect(page.getByRole("heading",{name:"异常与风险预警"})).toBeVisible();
+ await expect(page.locator(".dashboard-trend")).toContainText("尚无正式经营账本");
+ const support=page.locator('[data-dashboard-section="support"][data-dashboard-filter="待处理"]');
+ await expect(support).toContainText("3");
+ await support.click();
+ await expect(page).toHaveURL(/#customers\/support$/);
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
+ await page.goto("/shuomi/admin/");
+ await page.locator('[data-dashboard-section="verify"][data-dashboard-filter="待审核"]').click();
+ await expect(page).toHaveURL(/#customers\/verify$/);
+ await expect(page.locator("[data-verify-status].customer-selected")).toContainText("待审核");
+});
+
+test("supplier hub joins explicit organization identities without merging unrelated supplier configurations",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await page.evaluate(()=>{
+  const org="SM-ENT-000001",member="admin",prefix="shuomi:admin-review-demo-v1:";
+  const source={schema:1,organizationId:org,memberId:member,status:"已通过",createdAt:"2026-12-12T01:00:00Z",updatedAt:"2026-12-12T02:00:00Z"};
+  localStorage.setItem(prefix+"selection:SUPPLIER-HUB-GOODS",JSON.stringify({...source,id:"SUPPLIER-HUB-GOODS",section:"selectionReview",productCount:1,skuCount:1}));
+  localStorage.setItem(prefix+"providerReview:SUPPLIER-HUB-ECO",JSON.stringify({...source,id:"SUPPLIER-HUB-ECO",section:"providerReview"}));
+ });
+ await page.reload();
+ await page.getByRole("button",{name:"供应商管理",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
+ const row=page.locator("#main tbody tr").filter({hasText:"SM-ENT-000001"});
+ await expect(row).toHaveCount(1);
+ await expect(row).toContainText("商品供应 / 生态服务");
+ await expect(row).toContainText("商品审核通过");
+ await expect(row).toContainText("入驻审核通过");
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-GOODS");
+ await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-ECO");
+ await page.locator("#cancel").click();
+ await page.locator('[data-supplier-type="both"]').click();
+ await expect(page.locator("#main tbody tr")).toHaveCount(1);
+ await page.getByRole("button",{name:"入驻与资质审核",exact:true}).click();
+ await page.locator('[data-supplier-jump="providerReview"]').click();
+ await expect(page).toHaveURL(/#ecosystem\/providerReview$/);
+ await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
+ await page.getByRole("button",{name:"合作与结算配置",exact:true}).click();
+ await page.locator('[data-supplier-jump="settlement"]').click();
+ await expect(page).toHaveURL(/#finance\/settlement$/);
 });
