@@ -18,7 +18,8 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row.getByRole("button",{name:"去审核"})).toHaveCount(0);
   const data=await admin.evaluate(({prefix,section,id})=>JSON.parse(localStorage.getItem(prefix+section+":"+encodeURIComponent(id!))||"null"),{prefix,section,id});
   expect(data.status).toBe(approved?"已通过":"未通过");
-  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote"].sort());
+  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote",...(section==="providerReview"?["providerSnapshot","reviewedAt","reviewer"]:[])].sort());
+  if(section==="providerReview")expect(data.providerSnapshot).toMatchObject({company:expect.any(String),category:expect.any(String),description:expect.any(String)});
  }finally{await admin.close()}
 }
 test("V5 catalog request: backend rejection and resubmission",async({page,context})=>{
@@ -1085,11 +1086,18 @@ test("supplier hub joins explicit organization identities without merging unrela
  await page.locator("#supplierHubFind").click();
  await expect(row).toHaveCount(1);
  await page.locator("#supplierHubReset").click();
- await page.getByRole("button",{name:"入驻与资质审核",exact:true}).click();
- await page.locator('[data-supplier-jump="providerReview"]').click();
- await expect(page).toHaveURL(/#ecosystem\/providerReview$/);
+ await page.getByRole("button",{name:"入驻审核",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/supplierAdmission$/);
+ const admission=page.locator("#tablearea tr").filter({hasText:"SUPPLIER-HUB-ECO"});
+ await expect(admission).toHaveCount(1);
+ await expect(page.locator("#tablearea tr").filter({hasText:"SUPPLIER-HUB-GOODS"})).toHaveCount(0);
+ await admission.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("历史申请未保留提交资料");
+ await page.locator("#cancel").click();
  await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
- await page.getByRole("button",{name:"合作与结算配置",exact:true}).click();
- await page.locator('[data-supplier-jump="settlement"]').click();
- await expect(page).toHaveURL(/#finance\/settlement$/);
+ await page.getByRole("button",{name:"合作管理",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/supplierCooperation$/);
+ await page.locator("tbody tr").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"查看",exact:true}).click();
+ await page.getByRole("tab",{name:"结算信息",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("结算");
 });
