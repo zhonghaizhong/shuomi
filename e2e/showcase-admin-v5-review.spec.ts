@@ -1053,3 +1053,34 @@ test("platform cockpit groups actionable counts and navigates to scoped source p
  await expect(page).toHaveURL(/#customers\/verify$/);
  await expect(page.locator("[data-verify-status].customer-selected")).toContainText("待审核");
 });
+
+test("supplier hub joins explicit organization identities without merging unrelated supplier configurations",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ await page.evaluate(()=>{
+  const org="SM-ENT-000001",member="admin",prefix="shuomi:admin-review-demo-v1:";
+  const source={schema:1,organizationId:org,memberId:member,status:"已通过",createdAt:"2026-12-12T01:00:00Z",updatedAt:"2026-12-12T02:00:00Z"};
+  localStorage.setItem(prefix+"selectionReview:SUPPLIER-HUB-GOODS",JSON.stringify({...source,id:"SUPPLIER-HUB-GOODS",section:"selectionReview",productCount:1,skuCount:1}));
+  localStorage.setItem(prefix+"providerReview:SUPPLIER-HUB-ECO",JSON.stringify({...source,id:"SUPPLIER-HUB-ECO",section:"providerReview"}));
+ });
+ await page.reload();
+ await page.getByRole("button",{name:"供应商管理",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
+ const row=page.locator("#main tbody tr").filter({hasText:"SM-ENT-000001"});
+ await expect(row).toHaveCount(1);
+ await expect(row).toContainText("商品供应 / 生态服务");
+ await expect(row).toContainText("商品审核通过");
+ await expect(row).toContainText("入驻审核通过");
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-GOODS");
+ await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-ECO");
+ await page.locator("#cancel").click();
+ await page.locator('[data-supplier-type="both"]').click();
+ await expect(page.locator("#main tbody tr")).toHaveCount(1);
+ await page.getByRole("button",{name:"入驻与资质审核",exact:true}).click();
+ await page.locator('[data-supplier-jump="providerReview"]').click();
+ await expect(page).toHaveURL(/#ecosystem\/providerReview$/);
+ await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
+ await page.getByRole("button",{name:"合作与结算配置",exact:true}).click();
+ await page.locator('[data-supplier-jump="settlement"]').click();
+ await expect(page).toHaveURL(/#finance\/settlement$/);
+});
