@@ -11,6 +11,7 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("待审核");
   await row.getByRole("button",{name:"去审核"}).click();
+  if(section==="providerReview"){await expect(admin.locator("#dialog")).toContainText("验收机构");await expect(admin.locator("#dialog")).toContainText("演示服务能力");await expect(admin.locator("#dialog")).toContainText("验收 test@example.com");}
   if(!approved){await admin.locator("#reject").click();await expect(admin.locator("#reason")).toBeVisible();await expect(row).toContainText("待审核")}
   await admin.locator("#reason").fill(approved?"验收通过":"验收：请补充资料");
   await admin.locator(approved?"#approve":"#reject").click();
