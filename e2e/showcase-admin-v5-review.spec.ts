@@ -1132,10 +1132,14 @@ test("purchase detail navigates to the exact store and source order, not an unre
   const now="2026-12-12T01:00:00.000Z",base={purchaseId:"PU-SCOPE",orderId:"ORDER-SCOPE",storeId:"STORE-A",productId:"PRODUCT-A",skuId:"SKU-A",providerId:"PROVIDER-A",applicationId:"APP-A",ruleVersion:"V1",status:"待发货",paidAt:now,blocked:false,quantity:1,customerGoodsCents:1200,supplierGoodsCents:900,deliveryCents:100,totalCents:1300,warehouseKind:"platform",warehouseId:"WH-A",warehouseName:"验收仓库",warehouseRevision:"V1",carrier:"",tracking:"",executorMode:"platform"};
   localStorage.setItem("shuomi:admin-purchase-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",updatedAt:now,payload:JSON.stringify([base])}));
   localStorage.setItem("shuomi:demo-platform-outbound-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,rows:[{...base,warehouse:"验收仓库"},{...base,storeId:"STORE-B",skuId:"UNRELATED-SKU",warehouse:"其他仓库"}]}));
+  localStorage.setItem("shuomi:provider-settlement-demo-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,books:{preferred:{providerId:"PROVIDER-A",kind:"preferred",currency:"CNY",lines:[{id:"L1",orderId:"PU-SCOPE",kind:"settlement",amountCents:900,refundIds:[],at:now},{id:"L2",orderId:"PU-SCOPE",kind:"refund_adjustment",amountCents:-100,refundIds:["REF-A"],at:now},{id:"L3",orderId:"OTHER-PU",kind:"settlement",amountCents:9900,refundIds:[],at:now}],statements:[{id:"ST-SCOPE",lineIds:["L1","L2"]},{id:"ST-OTHER",lineIds:["L3"]}]}}}));
  });
  await page.goto("/shuomi/admin/#supply/purchase");
  await page.locator("[data-purchase-view]").click();
  await expect(page.locator("#dialog")).toContainText("PRODUCT-A");
+ await expect(page.locator("#dialog")).toContainText("关联结算明细");
+ await expect(page.locator("#dialog")).toContainText("ST-SCOPE");
+ await expect(page.locator("#dialog")).not.toContainText("ST-OTHER");
  await page.locator("#puOutbound").click();
  await expect(page.locator("[data-outbound]")).toHaveCount(1);
  await expect(page.locator("#main")).not.toContainText("UNRELATED-SKU");
