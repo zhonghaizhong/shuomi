@@ -1208,3 +1208,30 @@ test("independent ecology navigation and product supply preserve existing sectio
  await page.goto("/shuomi/admin/#supply/suppliers");
  await expect(page.locator('#nav [data-module="supplierHub"]')).toHaveClass(/active/);
 });
+
+
+test("warehouse default rules generate versioned SKU batch drafts without changing approval or prior orders",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.evaluate(()=>{const rows=["SMYX-001-BK-M","SMYX-001-BK-L"].map(skuId=>({productId:"SMYX-DEMO-001",productName:"批量履约验收T恤",supplierId:"DEMO-SUP-A",supplierName:"验收供应商",skuId,skuLabel:skuId,warehouseId:"DEMO-SHUOMI-WH-YIWU",position:{valid:true,opening:5,accepted:0,returned:0,outbound:0,adjustments:0,onHand:5,reserved:0,available:5,incoming:0},checkout:{supplierCents:800,customerCents:1200,labeling:50,inspection:50,packing:100}}));localStorage.setItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",payload:JSON.stringify(rows),updatedAt:new Date().toISOString()}))});
+ await page.goto("/shuomi/admin/#warehouse/warehouseRegistry");
+ await page.locator('[data-wh-rule="DEMO-SHUOMI-WH-YIWU"]').click();
+ for(const [key,price] of [["labeling","0.5"],["inspection","0.5"],["packing","1"],["dispatch","0"]]){await page.locator("#wrSale-"+key).fill(price);await page.locator("#wrCost-"+key).fill("0")}
+ await page.locator("#saveWarehouseRule").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await page.goto("/shuomi/admin/#supply/selected");
+ await expect(page.locator('#main [data-tab="skuFulfillmentTerms"]')).toHaveCount(0);
+ const product=page.locator("#fulfillmentProductTable tr").filter({hasText:"批量履约验收T恤"});
+ await expect(product).toContainText("自动匹配仓库规则 V1");
+ await product.getByRole("checkbox").check();
+ await page.locator("#batchFulfillment").click();
+ await expect(page.locator("#batchPreview")).toContainText("可生成 2 个配置");
+ await page.locator("#batchSave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:admin-supply-agreements-demo-v1")||"null"));
+ expect(saved.versions).toHaveLength(2);expect(saved.versions.every((v:{ruleSource:string;ruleVersion:number;supplierCents:number;customerCents:number})=>v.ruleSource==="warehouse"&&v.ruleVersion===1&&v.supplierCents===800&&v.customerCents===1200)).toBe(true);
+ expect(await page.evaluate(()=>localStorage.getItem("shuomi:admin-official-fulfillment-approval-demo-v1"))).toBeNull();
+ await product.getByRole("button",{name:"查看履约",exact:true}).click();
+ await expect(page.locator("#productFulfillmentSku option")).toHaveCount(2);
+ await expect(page.locator("#productFulfillmentBody")).toContainText("未批准");
+ await page.locator("#productSkuHistory").click();await expect(page.locator("#dialog")).toContainText("仓库默认 V1");
+});
