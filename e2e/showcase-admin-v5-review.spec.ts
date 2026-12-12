@@ -1252,3 +1252,16 @@ test("product management uses one list, retains unknown sources and removes arbi
  await expect(page.locator("#add")).toBeVisible();
  await expect(page.locator("#main .supply-list-table")).toHaveCount(1);
 });
+
+
+test("approved quote batch preview saves an idempotent candidate without changing live price",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.evaluate(()=>{const applicationId="PRICE-TEST-APP",itemId="PRICE-TEST-SPU:SKU1",supplierUnitCents=1000,id=["preferred",applicationId,itemId,String(supplierUnitCents)].map(encodeURIComponent).join(":");localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:1,updatedAt:new Date().toISOString()}));localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+id,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId,currency:"CNY",supplierUnitCents,id}))});
+ await page.reload();await page.locator("#productPricingWorkbench").click();
+ await page.locator("#pricePlanRate").fill("20");await page.locator("#pricePlanFixed").fill("2");
+ await page.locator("#pricePlanPreview").click();await expect(page.locator("#pricePlanResult")).toContainText("¥14.00");
+ await page.locator("#pricePlanSave").click();await expect(page.locator("#pricePlanResult")).toContainText("候选方案已保存");
+ await page.locator("#pricePlanPreview").click();await page.locator("#pricePlanSave").click();await expect(page.locator("#pricePlanResult")).toContainText("候选方案已保存");
+ const result=await page.evaluate(()=>({plans:JSON.parse(localStorage.getItem("shuomi:product-pricing-candidate-v1:SM-ENT-000001:admin")!).plans,decisions:Object.keys(localStorage).filter(k=>k.startsWith("shuomi:provider-pricing-demo-v1:decision:"))}));
+ expect(result.plans).toHaveLength(1);expect(result.plans[0].lines[0]).toMatchObject({supplierCents:1000,customerCents:1400,deltaCents:400});expect(result.decisions).toHaveLength(0);
+});
