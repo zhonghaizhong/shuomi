@@ -716,8 +716,6 @@ const adminCatalogCases = [
  ["agents","agentProducts","/agents/market","智能体市场"],
  ["tools","officialTools","/tools/official","官方工具"],
  ["data","dataProducts","/data/market","数据市场"],
- ["supply","owned","/supply/official","硕米自营"],
- ["supply","selected","/supply/selected","硕米优选"],
 ] as const;
 
 for(const [module,section,route,label] of adminCatalogCases){
@@ -801,3 +799,23 @@ test("platform ecology catalog stays curated even when old release records exist
   await expect(page.getByRole("button",{name:"商标注册 1"})).toBeVisible();
  }finally{await admin.close()}
 });
+
+
+// Product lifecycle: missing SKU sources block release; pre-existing releases remain withdrawable.
+test("admin V4 release lifecycle: 硕米自营草稿及发布门槛",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/owned");
+ await page.locator("#add").click();await page.locator("#nameInput").fill("V4验收自营待完善");await page.locator("#descInput").fill("实际SKU来源未接入的验收草稿");await page.locator("#dialogFoot").getByRole("button",{name:"保存",exact:true}).click();
+ const row=page.locator("#tablearea tr").filter({hasText:"V4验收自营待完善"});
+ await expect(row).toContainText("草稿");await expect(row).toContainText("未核实");
+ await row.getByRole("button",{name:"发布",exact:true}).click();await expect(page.locator("#toast")).toContainText("不能发布");await expect(row).toContainText("草稿");
+ const active=await page.evaluate(()=>{const c=JSON.parse(localStorage.getItem("shuomi-admin-public-catalog-v1")||"{}");return (c.entries||[]).some((e:{active:boolean;current?:{name:string}})=>e.active&&e.current?.name==="V4验收自营待完善")});expect(active).toBe(false);
+});
+for(const section of ["owned","selected"]){test("admin V4 release lifecycle: "+section+"历史版本下架",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/"+section);
+ await page.evaluate(section=>{const k="shuomi-admin-demo-v1",s=JSON.parse(localStorage.getItem(k)||"null")||{records:[],logs:[],catalog:{}};const id="TEST-HISTORICAL-"+section,now="2026-12-01",v1={id,section,name:"历史商品V1",description:"历史成交说明",fields:["服装","4","现货"],version:1,updated:now},v2={...v1,name:"历史商品V2",description:"待审核的新版本",version:2,status:"草稿"};s.records.unshift(v2);s.catalog={...(s.catalog||{}),[id]:{id,section,active:true,current:v1,history:[v1]}};localStorage.setItem(k,JSON.stringify(s));localStorage.setItem("shuomi-admin-public-catalog-v1",JSON.stringify({schema:1,entries:Object.values(s.catalog)}))},section);
+ await page.reload();const row=page.locator("#tablearea tr").filter({hasText:"历史商品V2"});await expect(row).toContainText("草稿");
+ if(section==="selected"){await expect(page.locator("#add")).toHaveCount(0);await expect(page.locator("#openProductReview")).toBeVisible();await expect(row.getByRole("button",{name:"发布",exact:true})).toHaveCount(0)}
+ await row.getByRole("button",{name:"查看",exact:true}).click();await page.getByRole("tab",{name:"版本记录",exact:true}).click();await expect(page.locator("#catalogProductBody")).toContainText("历史成交说明");await page.locator("#cancel").click();
+ await row.getByRole("button",{name:"下架旧版",exact:true}).click();await page.locator("#confirm").click();await expect(row).toContainText("草稿");await expect(row.getByRole("button",{name:"下架旧版",exact:true})).toHaveCount(0);
+ const saved=await page.evaluate(section=>{const c=JSON.parse(localStorage.getItem("shuomi-admin-public-catalog-v1")||"{}");return (c.entries||[]).find((e:{id:string})=>e.id==="TEST-HISTORICAL-"+section)},section);expect(saved.active).toBe(false);expect(saved.history).toHaveLength(1);expect(saved.history[0].description).toBe("历史成交说明");expect(saved.current.version).toBe(1);
+})}

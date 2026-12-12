@@ -1236,3 +1236,19 @@ test("warehouse default rules generate versioned SKU batch drafts without changi
  await expect(page.locator("#productFulfillmentBody")).toContainText("未批准");
  await page.locator("#productSkuHistory").click();await expect(page.locator("#dialog")).toContainText("仓库默认 V1");
 });
+
+
+test("product management uses one list, retains unknown sources and removes arbitrary preferred creation",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await expect(page.locator("#main .supply-list-table")).toHaveCount(1);
+ await expect(page.locator("#main #add")).toHaveCount(0);
+ await expect(page.locator("#main [data-tab=skuFulfillmentTerms]")).toHaveCount(0);
+ await page.locator("#productSupplierSearch").fill("NO_MATCH_SUPPLIER");
+ await page.locator("#fulfillmentFind").click();
+ await expect(page.locator("#fulfillmentProductTable tbody tr")).toHaveCount(0);
+ await page.locator("#productReset").click();
+ await expect(page.locator("#fulfillmentProductTable tbody tr").first()).toContainText("未核实");
+ await page.getByRole("tab",{name:"硕米自营",exact:true}).click();
+ await expect(page.locator("#add")).toBeVisible();
+ await expect(page.locator("#main .supply-list-table")).toHaveCount(1);
+});
