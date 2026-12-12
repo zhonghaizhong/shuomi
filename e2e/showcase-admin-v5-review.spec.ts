@@ -931,6 +931,8 @@ test("historical demo verification gallery switches images, zooms and returns to
  const row=page.locator("#tablearea tr").filter({hasText:"DEMO-VERIFY-ORG-A-01"});
  await row.getByRole("button",{name:"查看",exact:true}).click();
  const detail=page.locator("#dialog"),thumbnails=detail.locator("[data-material-preview]");
+ await detail.getByRole("tab",{name:"提交资料",exact:true}).click();
+ await expect(detail.locator("#applicationReviewPanel1")).toBeVisible();
  await expect(thumbnails).toHaveCount(3);
  const thumbnail=thumbnails.nth(1);
  await thumbnail.click();
