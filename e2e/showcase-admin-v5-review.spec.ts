@@ -1059,7 +1059,7 @@ test("supplier hub joins explicit organization identities without merging unrela
  await page.evaluate(()=>{
   const org="SM-ENT-000001",member="admin",prefix="shuomi:admin-review-demo-v1:";
   const source={schema:1,organizationId:org,memberId:member,status:"已通过",createdAt:"2026-12-12T01:00:00Z",updatedAt:"2026-12-12T02:00:00Z"};
-  localStorage.setItem(prefix+"selectionReview:SUPPLIER-HUB-GOODS",JSON.stringify({...source,id:"SUPPLIER-HUB-GOODS",section:"selectionReview",productCount:1,skuCount:1}));
+  localStorage.setItem(prefix+"selection:SUPPLIER-HUB-GOODS",JSON.stringify({...source,id:"SUPPLIER-HUB-GOODS",section:"selectionReview",productCount:1,skuCount:1}));
   localStorage.setItem(prefix+"providerReview:SUPPLIER-HUB-ECO",JSON.stringify({...source,id:"SUPPLIER-HUB-ECO",section:"providerReview"}));
  });
  await page.reload();
