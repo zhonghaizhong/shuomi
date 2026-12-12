@@ -7,6 +7,7 @@ import {resolveProjectOperation} from "./project-operation-router";
 import {isPreStartProject,isPreStartTask,evaluationPhase} from "./pre-start-status";
 import {inheritedTaskLifecycle} from "./task-project-lifecycle";
 import {projectSequentialProgress} from "./project-step-order";
+import {taskExecutionSteps,activeTaskStep,stepProgress} from "./task-execution-steps";
 import {readChatHistory} from "./showcase-chat-history";
 import {readPreviewReports} from "./showcase-report-center";
 import {readMeter,METER_EVENT,meterKey} from "./showcase-meter-state";
@@ -23,6 +24,7 @@ const recoveryKey="shuomi:admin-operations-recovery-v1:SM-ENT-000001:admin";
 const idSafe=(value:string)=>typeof value==="string"&&/^[a-zA-Z0-9:_.%-]{1,200}$/.test(value);
 const taskLabels={pending:"待确认",running:"进行中",completed:"已完成",errors:"异常",scheduled:"定时计划",revision:"待处理"} as const;
 const iso=(v:unknown)=>{if(typeof v!=="number"&&typeof v!=="string")return undefined;if(typeof v==="number"&&v<=0)return undefined;const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined};
+const latest=(values:unknown[])=>values.map(iso).filter((v):v is string=>!!v).sort().at(-1);
 const progress=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n)))+"%":"未记录";
 export function readAdminOperationsProjection(org:string,member:string){
  if(org!=="SM-ENT-000001"||member!=="admin")return null;
@@ -36,7 +38,7 @@ export function readAdminOperationsProjection(org:string,member:string){
   if(!idSafe(p.id))continue;
   const own=tasks.filter(t=>t.projectId===p.id&&!t.archivedAt),summary=summarizeProjectWorkflow(p,own);
   const status=p.status==="已归档"?"已归档":p.lifecycle==="paused"?"已暂停":p.lifecycle==="stopped"?"已停止":isPreStartProject(p)?"待启动":p.evaluationRequired||p.evaluationAwaitingConfirmation?"待确认":summary.status;
-  add("projects",p.id,p.name||p.id,["指定演示企业",summary.completed+"/"+summary.total+" 项",progress(summary.progress)],status,"来源：项目中心当前会话。原会话定位：/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id)+"；仅监控，不更改执行结果。",{startedAt:iso(p.startedAt),recordUpdatedAt:iso(p.updated),currentStep:projectSequentialProgress(own).current?.name});
+  add("projects",p.id,p.name||p.id,["指定演示企业",summary.completed+"/"+summary.total+" 项",progress(summary.progress)],status,"来源：项目中心当前会话。原会话定位：/workbench/ai/projects?preview=1&projectId="+encodeURIComponent(p.id)+"；仅监控，不更改执行结果。",{startedAt:iso(p.startedAt),recordUpdatedAt:iso(p.updated),lastRunAt:latest(own.flatMap(t=>[t.startedAt,...(t.executionSteps??[]).flatMap(step=>[step.startedAt,step.completedAt])])),currentStep:projectSequentialProgress(own).current?.name});
  }
  for(const t of tasks){
   if(!idSafe(t.id))continue;
@@ -45,8 +47,8 @@ export function readAdminOperationsProjection(org:string,member:string){
   const status=t.archivedAt?"已归档":t.state==="completed"?"已完成":life==="paused"?"已暂停":life==="stopped"?"已停止":preStart?"待启动":blocked?"未开始":t.evaluationRequired||t.evaluationAwaitingConfirmation?"待确认":taskLabels[t.state];
   const path="/workbench/ai/tasks?preview=1&taskId="+encodeURIComponent(t.id),operation=resolveProjectOperation(t,sources);
   const origin=t.sourceKind?operation.mode==="business"?"来源已定位":"来源待核对":"任务内处理";
-  if(t.state==="scheduled"){add("scheduledTasks",t.id,t.name||t.id,[parent?.name||"无关联项目",t.frequency||"未设置频率",t.paused?"已暂停":t.time||"尚未记录"],t.archivedAt?"已归档":t.paused?"已暂停":"已配置","来源：任务中心周期计划；不代表实际调度执行。",{createdAt:iso(t.createdAt)});continue}
-  add("tasks",t.id,t.name||t.id,[idSafe(t.projectId??"")?t.projectId!:"无关联项目",origin+(preStart?" · "+evaluationPhase(t):""),progress(t.progress)],status,"原会话定位："+path+"；"+(t.sourceKind?"须通过原任务及现有业务路由核对记录。":"由原任务中心处理。"),{createdAt:iso(t.createdAt),startedAt:iso(t.startedAt)});
+  if(t.state==="scheduled"){const runs=tasks.filter(run=>run.planId===t.id&&!!iso(run.startedAt)).sort((a,b)=>(iso(b.startedAt)??"").localeCompare(iso(a.startedAt)??"")),last=runs[0];add("scheduledTasks",t.id,t.name||t.id,[parent?.name||"无关联项目",t.frequency||"未设置频率",t.paused?"已暂停":t.time||"尚未记录"],t.archivedAt?"已归档":t.paused?"已暂停":"已配置","来源：任务中心周期计划；不代表实际调度执行。",{createdAt:iso(t.createdAt),lastRunAt:iso(last?.startedAt),currentStep:last?taskLabels[last.state]+"（手动演示执行）":"未记录执行"});continue}
+  add("tasks",t.id,t.name||t.id,[idSafe(t.projectId??"")?t.projectId!:"无关联项目",origin+(preStart?" · "+evaluationPhase(t):""),progress(t.progress)],status,"原会话定位："+path+"；"+(t.sourceKind?"须通过原任务及现有业务路由核对记录。":"由原任务中心处理。"),{createdAt:iso(t.createdAt),startedAt:iso(t.startedAt),lastRunAt:latest([t.startedAt,...(t.executionSteps??[]).flatMap(step=>[step.startedAt,step.completedAt])]),currentStep:activeTaskStep(taskExecutionSteps(t))?.title??(stepProgress(taskExecutionSteps(t)).total?"全部步骤完成":undefined)});
   if(!t.archivedAt&&status!=="已暂停"&&status!=="已停止"&&status!=="已完成"&&(status==="异常"||t.evaluationRequired&&evaluationPhase(t)==="需要处理"||operation.mode==="blocked")){
    add("recovery","task:"+t.id,"任务异常 "+t.id,["执行或来源核对","任务中心","原会话处理"],"需处理","原会话定位："+path+"；不自动覆盖状态或重跑业务。");
   }
