@@ -289,3 +289,30 @@ test("support workspace keeps long history scrollable and completion data persis
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:demo-support-ticket-v1:DEMO-SUPPORT-006")!));
  expect(saved.completedBy).toBe("平台客服（演示）");expect(Number.isFinite(Date.parse(saved.completedAt))).toBe(true);
 });
+
+test("support detail groups metadata and adapts to short content without unused screen height",async({page})=>{
+ await page.setViewportSize({width:1600,height:1200});
+ await page.goto("/shuomi/admin/#customers/support");
+ const row=page.locator("#tablearea tr").filter({hasText:"DEMO-SUPPORT-009"});
+ await row.getByRole("button",{name:"查看",exact:true}).click();
+ const detail=page.locator("#dialog");
+ await expect(detail.locator(".ticket-info-group h3")).toHaveText(["客户信息","工单信息","处理信息"]);
+ await expect(detail.locator(".ticket-reference")).toHaveText("DEMO-SUPPORT-009");
+ await expect(detail.locator(".ticket-status")).toHaveClass(/done/);
+ await expect(detail.locator(".ticket-info")).toContainText("历史未记录");
+ await expect(detail.locator(".ticket-date")).toHaveCount(1);
+ await expect(detail.locator(".ticket-avatar")).toHaveCount(2);
+ await expect(detail.locator(".ticket-message.customer")).toHaveCount(1);
+ await expect(detail.locator(".ticket-message.agent")).toHaveCount(1);
+ await expect(detail.locator(".ticket-footer-note")).toHaveText("所有时间均为北京时间");
+ const normal=await detail.boundingBox();expect(normal).not.toBeNull();expect(normal!.height).toBeLessThan(900);
+ await detail.getByRole("button",{name:"最大化",exact:true}).click();
+ const full=await detail.boundingBox();expect(full!.height).toBeGreaterThan(normal!.height);
+ await detail.getByRole("button",{name:"恢复尺寸",exact:true}).click();
+ await expect.poll(async()=>Math.round((await detail.boundingBox())!.height)).toBe(Math.round(normal!.height));
+ await detail.locator("#ticketClose").click();
+ await page.locator("#tablearea tr").filter({hasText:"DEMO-SUPPORT-001"}).getByRole("button",{name:"去处理"}).click();
+ await expect(detail.locator(".ticket-status")).toHaveClass(/pending/);
+ await expect(detail.locator("#ticketReply")).toBeInViewport();
+ await expect(detail.locator(".ticket-info")).not.toContainText("完成时间");
+});
