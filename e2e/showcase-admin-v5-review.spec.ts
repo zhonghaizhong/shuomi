@@ -11,6 +11,12 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("待审核");
   await row.getByRole("button",{name:"去审核"}).click();
+  await expect(admin.locator("#dialog [data-application-review-tab]")).toHaveText(["申请信息","提交资料","审核记录"]);
+  await admin.getByRole("tab",{name:"提交资料",exact:true}).click();
+  await expect(admin.locator("#applicationReviewPanel1")).toBeVisible();
+  await admin.getByRole("tab",{name:"审核记录",exact:true}).click();
+  await expect(admin.locator("#applicationReviewPanel2")).toBeVisible();
+  await admin.getByRole("tab",{name:"申请信息",exact:true}).click();
   if(section==="providerReview"){await expect(admin.locator("#dialog")).toContainText("验收机构");await expect(admin.locator("#dialog")).toContainText("演示服务能力");await expect(admin.locator("#dialog")).toContainText("验收 test@example.com");}
   if(!approved){await admin.locator("#reject").click();await expect(admin.locator("#reason")).toBeVisible();await expect(row).toContainText("待审核")}
   await admin.locator("#reason").fill(approved?"验收通过":"验收：请补充资料");
@@ -19,7 +25,7 @@ async function decide(page:Page,context:BrowserContext,module:string,section:str
   await expect(row.getByRole("button",{name:"去审核"})).toHaveCount(0);
   const data=await admin.evaluate(({prefix,section,id})=>JSON.parse(localStorage.getItem(prefix+section+":"+encodeURIComponent(id!))||"null"),{prefix,section,id});
   expect(data.status).toBe(approved?"已通过":"未通过");
-  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote",...(section==="providerReview"?["providerSnapshot","reviewedAt","reviewer"]:[])].sort());
+  expect(Object.keys(data).sort()).toEqual(["schema","section","id","organizationId","memberId","status","createdAt","updatedAt","reviewNote","reviewedAt","reviewer",...(section==="providerReview"?["providerSnapshot"]:[])].sort());
   if(section==="providerReview")expect(data.providerSnapshot).toMatchObject({company:expect.any(String),category:expect.any(String),description:expect.any(String)});
  }finally{await admin.close()}
 }
@@ -105,7 +111,11 @@ test("V5 enterprise review captures submitted form and blocks unsupported verifi
   const request=admin.locator("#tablearea tr").filter({hasText:"验收企业原始资料"});
   await request.getByRole("button",{name:"去审核"}).click();
   await expect(admin.locator("#dialog")).toContainText("验收企业原始资料");
-  await expect(admin.locator("#dialog")).toContainText("未取得上传文件记录");
+  await admin.getByRole("tab",{name:"提交资料",exact:true}).click();
+  await expect(admin.locator("#applicationReviewPanel1")).toContainText("未取得上传文件记录");
+  await admin.locator("#applicationReviewMaximize").click();
+  await expect(admin.locator("#dialog")).toHaveClass(/application-review-maximized/);
+  await admin.locator("#applicationReviewMaximize").click();
   await admin.locator("#approve").click();
   await expect(request).toContainText("待审核");
   await admin.locator("#reason").fill("验收：缺少原件");
@@ -921,6 +931,8 @@ test("historical demo verification gallery switches images, zooms and returns to
  const row=page.locator("#tablearea tr").filter({hasText:"DEMO-VERIFY-ORG-A-01"});
  await row.getByRole("button",{name:"查看",exact:true}).click();
  const detail=page.locator("#dialog"),thumbnails=detail.locator("[data-material-preview]");
+ await detail.getByRole("tab",{name:"提交资料",exact:true}).click();
+ await expect(detail.locator("#applicationReviewPanel1")).toBeVisible();
  await expect(thumbnails).toHaveCount(3);
  const thumbnail=thumbnails.nth(1);
  await thumbnail.click();
@@ -1095,7 +1107,9 @@ test("supplier hub joins explicit organization identities without merging unrela
  await expect(admission).toHaveCount(1);
  await expect(page.locator("#tablearea tr").filter({hasText:"SUPPLIER-HUB-GOODS"})).toHaveCount(0);
  await admission.getByRole("button",{name:"查看",exact:true}).click();
- await expect(page.locator("#dialog")).toContainText("历史申请未保留提交资料");
+ await page.getByRole("tab",{name:"提交资料",exact:true}).click();
+ await expect(page.locator("#applicationReviewPanel1")).toContainText("历史申请未保留提交资料");
+ await expect(page.locator("#dialog [data-supplier-price]")).toHaveCount(0);
  await page.locator("#cancel").click();
  await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
  await expect(page.locator("#nav [data-module=\"supplierHub\"] + .nav-sub button")).toHaveText(["供应商列表","入驻审核"]);
@@ -1170,4 +1184,27 @@ test("purchase detail navigates to the exact store and source order, not an unre
  await page.locator("#puAftercare").click();
  await expect(page.locator("#afterClearScope")).toBeVisible();
  await expect(page.locator("#main")).toContainText("当前仅显示采购单 PU-SCOPE");
+});
+
+
+test("independent ecology navigation and product supply preserve existing section routes",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/owned");
+ await expect(page.locator('#nav [data-module="supply"]')).toHaveAttribute("aria-label","商品供应管理");
+ await expect(page.locator('#nav [data-module="supply"] + .nav-sub button')).toHaveText(["商品管理","商品审核","货盘对接","采购管理"]);
+ await expect(page.locator('#main [data-tab="suppliers"]')).toHaveCount(0);
+ await page.locator('#nav [data-module="ecosystem"]').click();
+ await expect(page).toHaveURL(/#ecosystem\/services$/);
+ await expect(page.locator('#nav [data-module="ecosystem"] + .nav-sub button')).toHaveText(["服务管理","服务审核","订单管理","服务采购"]);
+ await expect(page.locator('#main [data-tab="providers"]')).toBeVisible();
+ await page.locator('#nav [data-sub="ecologyQualifications"]').click();
+ await expect(page).toHaveURL(/#ecosystem\/ecologyQualifications$/);
+ await expect(page.locator('#main [data-tab="ecologyExpansion"]')).toBeVisible();
+ await page.locator('#nav [data-sub="serviceOrders"]').click();
+ await expect(page).toHaveURL(/#ecosystem\/serviceOrders$/);
+ await page.getByRole("button",{name:"查看售后管理",exact:true}).click();
+ await expect(page).toHaveURL(/#money\/aftercare$|#finance\/aftercare$/);
+ await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+ await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveClass(/active/);
+ await page.goto("/shuomi/admin/#supply/suppliers");
+ await expect(page.locator('#nav [data-module="supplierHub"]')).toHaveClass(/active/);
 });
