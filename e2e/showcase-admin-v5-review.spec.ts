@@ -1107,3 +1107,21 @@ test("supplier hub joins explicit organization identities without merging unrela
  await page.getByRole("tab",{name:"结算信息",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("结算");
 });
+
+test("supply navigation preserves product, review, catalog and purchase boundaries",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/owned");
+ await expect(page.getByRole("tab",{name:"硕米自营",exact:true})).toBeVisible();
+ await page.getByRole("tab",{name:"硕米优选",exact:true}).click();
+ await expect(page).toHaveURL(/#supply\/selected$/);
+ await expect(page.locator(".supply-list-table")).toBeVisible();
+ await expect(page.locator("#supplyListNext")).toBeDisabled();
+ await page.locator("#nav [data-sub='selectionReview']").click();
+ await expect(page.getByRole("tab",{name:"商品变更审核",exact:true})).toBeVisible();
+ await page.locator("#nav [data-sub='catalogs']").click();
+ await expect(page.getByRole("tab",{name:"货盘对接审核",exact:true})).toBeVisible();
+ await page.locator("#nav [data-sub='purchase']").click();
+ await expect(page.locator("[data-purchase-card]")).toHaveCount(5);
+ await page.locator("[data-purchase-card='risk']").click();
+ await expect(page.locator("[data-purchase-card='risk']")).toHaveClass(/customer-selected/);
+ await expect(page.locator("#purchaseNext")).toBeDisabled();
+});
