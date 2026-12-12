@@ -1075,7 +1075,9 @@ test("supplier hub joins explicit organization identities without merging unrela
  await expect(row).toContainText("商品审核通过");
  await expect(row).toContainText("入驻审核通过");
  await row.getByRole("button",{name:"查看",exact:true}).click();
- await page.getByRole("tab",{name:"合作资质",exact:true}).click();
+ await page.getByRole("tab",{name:"合作管理",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("商品供应合作");
+ await expect(page.locator("#dialog")).toContainText("生态服务合作");
  await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-GOODS");
  await expect(page.locator("#dialog")).toContainText("SUPPLIER-HUB-ECO");
  await page.locator("#cancel").click();
@@ -1096,9 +1098,12 @@ test("supplier hub joins explicit organization identities without merging unrela
  await expect(page.locator("#dialog")).toContainText("历史申请未保留提交资料");
  await page.locator("#cancel").click();
  await expect(page.locator("#nav [data-module=\"supplierHub\"]")).toHaveClass(/active/);
- await page.getByRole("button",{name:"合作管理",exact:true}).click();
- await expect(page).toHaveURL(/#supply\/supplierCooperation$/);
+ await expect(page.locator("#nav [data-module=\"supplierHub\"] + .nav-sub button")).toHaveText(["供应商列表","入驻审核"]);
+ await page.goto("/shuomi/admin/#supply/supplierCooperation");
+ await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
  await page.locator("tbody tr").filter({hasText:"SM-ENT-000001"}).getByRole("button",{name:"查看",exact:true}).click();
+ await page.getByRole("tab",{name:"仓储关系",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("仓储");
  await page.getByRole("tab",{name:"结算信息",exact:true}).click();
  await expect(page.locator("#dialog")).toContainText("结算");
 });
