@@ -610,7 +610,7 @@ for(const refund of [500,100,200])test("unassigned paid ecology purchase refund 
  await modal.getByRole("button",{name:"模拟支付成功",exact:true}).click();
  await modal.getByRole("button",{name:"申请售后",exact:true}).click();
  await modal.getByLabel("申请退款金额（元）").fill(String(refund));
- await modal.getByLabel("售后原因").fill("尚未分配采购");
+ await modal.getByLabel("售后原因",{exact:true}).fill("尚未分配采购");
  await modal.getByRole("button",{name:"提交售后申请"}).click();
  const aftercareKey="shuomi:provider-aftercare-demo-v1:SM-ENT-000001:admin";
  await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").at(-1)?.status,aftercareKey)).toBe("admin_pending");
