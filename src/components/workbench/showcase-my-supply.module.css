@@ -86,7 +86,7 @@
    row even when shared responsive metric rules apply. Scroll only this strip
    on narrow screens; keep the numeric badge and right-aligned status text. */
 :global([data-my-supply]) .metrics.ecologyOrderMetrics{
- display:grid;grid-template-columns:repeat(6,minmax(184px,1fr));grid-template-rows:auto;grid-auto-flow:column;
+ display:grid;grid-template-columns:repeat(5,minmax(184px,1fr));grid-template-rows:auto;grid-auto-flow:column;
  align-items:stretch;gap:12px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;
 }
 :global([data-my-supply]) .metrics.ecologyOrderMetrics>article{min-width:0}
@@ -94,3 +94,23 @@
 :global([data-my-supply]) .metrics.ecologyOrderMetrics>article .metric>strong{min-width:44px;padding:9px 10px;font-size:26px}
 :global([data-my-supply]) .metrics.ecologyOrderMetrics>article .metric b{font-size:14px;white-space:nowrap}
 :global([data-my-supply]) .metrics.ecologyOrderMetrics>article .metric small{font-size:11px;overflow-wrap:anywhere}
+
+/* Scoped to ecology service orders: keep the existing horizontal metric layout. */
+:global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(1){--metric-accent:#ff9f43}
+:global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(2){--metric-accent:#a99eff}
+:global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(3){--metric-accent:#00cfe8}
+:global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(4){--metric-accent:#28c76f}
+:global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(5){--metric-accent:#a8a8b3}
+:global(.light) :global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(1){--metric-accent:#a65b08}
+:global(.light) :global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(2){--metric-accent:#594bd1}
+:global(.light) :global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(3){--metric-accent:#087e91}
+:global(.light) :global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(4){--metric-accent:#168548}
+:global(.light) :global([data-my-supply]) .metrics.ecologyOrderMetrics>article:nth-child(5){--metric-accent:#64748b}
+.ecologyOrdersTable{max-height:560px;overflow:auto}
+.ecologyOrdersTable table{min-width:920px}
+.ecologyOrdersTable th{position:sticky;top:0;z-index:1;background:var(--eco-card,#2f3349)}
+:global(.light) .ecologyOrdersTable th{background:#fff}
+.ecologyOrdersTable th:nth-child(n+3),.ecologyOrdersTable td:nth-child(n+3){text-align:center}
+.ecologyOrderPagination{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;color:inherit;font-size:13px;flex-wrap:wrap}
+.ecologyOrderPagination>div{display:flex;align-items:center;gap:12px}
+.ecologyOrderPagination button:disabled{opacity:.45;cursor:not-allowed}
