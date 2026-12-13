@@ -101,8 +101,8 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  });
  const productRows=[...fixtureRows,...approvedRows.filter(r=>!data.fixtureSupplies.some(f=>f.product.id===r.product.sourceProductId))];
  const orderProductCell=(name:string,skuId:string,productId:string,applicationId?:string,quantity?:number)=>{
-  const product=productRows.find(p=>p.product.sourceProductId===productId&&(applicationId===undefined||p.source===applicationId));
-  const sku=product?.offers.find(o=>o.sku?.skuCode===skuId)?.sku;
+  const product=productRows.find(p=>(p.product.sourceProductId===productId||"OWN-DEMO-"+p.product.sourceProductId===productId)&&(applicationId===undefined||p.source===applicationId));
+  const sku=product?.offers.find(o=>(o.sku?.skuCode||o.key)===skuId)?.sku;
   const images=sku?.images??[];
   const caption=(name||product?.name||skuId)+" · "+skuId;
   return <div className={css.productCell}>{images.length?<button type="button" className={css.thumbnail} aria-label={"放大查看 "+caption} onClick={()=>showImage(images,caption)}><img src={images[0]} alt={caption}/><ZoomIn size={15}/></button>:<span className={css.noImage}>暂无图片</span>}<span>{name||product?.name||"商品"}<small>{skuId}{quantity!==undefined?" · "+quantity+" 件":""}</small></span></div>;
