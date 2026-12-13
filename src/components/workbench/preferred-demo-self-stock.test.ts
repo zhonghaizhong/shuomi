@@ -9,7 +9,7 @@ vi.mock("./store-binding-demo",()=>({readDemoStoreBindings:()=>[{id:"A"},{id:"B"
 vi.mock("./provider-demo-aftercare",()=>({readAftercare:aftercare,readAftercareOrder:()=>null,sameSource:(a:Record<string,unknown>,b:Record<string,unknown>)=>a.kind===b.kind&&a.id===b.id&&a.storeId===b.storeId&&a.originalId===b.originalId}));
 const org="SM-ENT-000001",member="admin",productId="OWN-DEMO-P",skuId="SKU-1";
 const w={kind:"supplier",id:"W1",name:"自有验收仓",revision:"DEMO-VERIFIED:W1"} as const;
-const source={applicationId:"APP",product:{sourceProductId:"P",skuCount:1} as PreferredProductSnapshot,supply:{skuPrices:{"P:1":{price:"10",quantity:"5"}}} as PreferredSupply};
+const source={applicationId:"APP",product:{sourceProductId:"P",sku:"SKU-1",name:"验收商品",image:"/demo.png",category:"验收",batchId:"B",versionId:"V1",versionName:"V1",platform:"硕米",site:"自有商品库",description:"验收说明",skuCount:1,skuSnapshots:[{id:1,skuCode:"SKU-1",name:"验收规格",images:["/demo.png"]}]} satisfies PreferredProductSnapshot,supply:{stock:"5",moq:"1",dispatch:"3天",origin:"中国",pricing:"10",returns:"按规则",warehouseMode:"已验证自有仓",warehouseId:"W1",currency:"CNY",skuPrices:{"P:1":{price:"10",quantity:"5"}}} satisfies PreferredSupply};
 const at="2026-12-01T00:00:00Z";
 let values:Map<string,string>;
 function put(store:string,rows:unknown){values.set("shuomi:demo-orders:"+org+":"+store,JSON.stringify(rows))}
