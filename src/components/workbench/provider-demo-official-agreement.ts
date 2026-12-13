@@ -18,7 +18,7 @@ function supportedSku(productId:string,skuId:string){return productId==="SMYX-DE
 export type OfficialApproval={skuId:string;productId:string;version:number;approvedAt:string};
 export function readOfficialApprovals():OfficialApproval[]{
  const rows=JSON.parse(localStorage.getItem(officialApprovalKey)||"[]");
- if(!Array.isArray(rows)||new Set(rows.map(r=>r?.skuId)).size!==rows.length||rows.some(r=>!r||!supportedSku(r.productId,r.skuId)||!Number.isSafeInteger(r.version)||r.version<1||!Number.isFinite(Date.parse(r.approvedAt))))throw Error("履约批准记录异常");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>JSON.stringify([r?.productId,r?.skuId]))).size!==rows.length||rows.some(r=>!r||!supportedSku(r.productId,r.skuId)||!Number.isSafeInteger(r.version)||r.version<1||!Number.isFinite(Date.parse(r.approvedAt))))throw Error("履约批准记录异常");
  return rows;
 }
 export function validateOfficialCompatibility(a:PurchaseAgreement,s:ProviderPurchaseSnapshot,available:number){
