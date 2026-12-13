@@ -10,7 +10,7 @@ import {orderAmounts} from "@/lib/workbench/provider-commerce";
 import {readDemoPurchases,reconcileDemoPurchases,commitDemoEcologyWalletPayment,useDemoPurchases} from "./showcase-purchases";
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { BadgeCheck, Building2, CheckCircle2, ClipboardCheck, Clock3, Search, X } from "lucide-react";
+import { BadgeCheck, Building2, CheckCircle2, ClipboardCheck, Clock3, Search, X, ShieldCheck, FileText, Landmark, Calculator, Scale, Globe, Store, ShoppingCart, Package, Truck, Warehouse, Camera, Image, Video, Palette, Megaphone, BarChart3, Bot, Code, Database, GraduationCap, Headset, Users, Languages, CreditCard, Briefcase, FileSignature, Settings } from "lucide-react";
 import styles from "./showcase-ecology-services.module.css";
 
 type Service = {
@@ -18,8 +18,8 @@ type Service = {
   points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;scope?:string;regionCode?:string;serviceTargetRegion?:string;dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
 };
 type ServiceDisplay={icon:string;color:string;points:string[];detail:string;duration:string;materials:string;delivery:string;aftercare:string};
-const serviceIcons={building:Building2,badge:BadgeCheck,file:ClipboardCheck,check:CheckCircle2};
-const serviceColors=["#4fd1bd","#62a9ff","#ad8aff","#f4bf64","#7367F0"];
+const serviceIcons={building:Building2,badge:BadgeCheck,file:ClipboardCheck,check:CheckCircle2,shield:ShieldCheck,document:FileText,finance:Landmark,tax:Calculator,law:Scale,global:Globe,store:Store,cart:ShoppingCart,product:Package,logistics:Truck,warehouse:Warehouse,photo:Camera,image:Image,video:Video,design:Palette,marketing:Megaphone,analytics:BarChart3,ai:Bot,code:Code,data:Database,training:GraduationCap,support:Headset,people:Users,language:Languages,payment:CreditCard,business:Briefcase,contract:FileSignature,other:Settings};
+const serviceColors=["#4fd1bd","#62a9ff","#ad8aff","#f4bf64","#7367F0","#00CFE8","#28C76F","#20B8A6","#FF9F43","#EA5455","#E879AB","#64748B","#4059AD","#8B5CF6","#84CC16","#D97746"];
 function validServiceDisplay(d:unknown):d is ServiceDisplay{
  if(!d||typeof d!=="object")return false;
  const v=d as ServiceDisplay;
