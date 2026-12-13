@@ -56,15 +56,15 @@ function readScopedEcoOrders(org:string,member:string):ServiceRecord[]{
  return Array.isArray(value)?value.filter((r):r is ServiceRecord=>Boolean(r&&typeof r.id==="string"&&typeof r.service==="string"&&stages.includes(r.status)&&typeof r.updated==="string")):[];
 }
 export function readEcologyOrderMonitor(org:string,member:string){
- return readScopedEcoOrders(org,member).map(r=>({id:r.id,status:buyerStatus(r),updated:r.updated,service:r.service,...(validDemoPayment(r)&&r.commerce?{purchaseId:"PO-"+r.id,supplierCents:r.commerce.price.supplierCents,saleCents:r.commerce.price.customerCents}: {})}));
+ return readScopedEcoOrders(org,member).map(r=>({id:r.id,status:buyerStatus(r,org,member),updated:r.updated,service:r.service,...(validDemoPayment(r)&&r.commerce?{purchaseId:"PO-"+r.id,supplierCents:r.commerce.price.supplierCents,saleCents:r.commerce.price.customerCents}: {})}));
 }
 const ECO_JOIN_KEY="shuomi:eco-demo-provider-v1";
 const scopeKey=(key:string,org:string,member:string)=>key+":"+encodeURIComponent(org)+":"+encodeURIComponent(member);
 export const ecologyProviderChanged="shuomi:ecology-catalog-changed";
 export const ecologyRequestChanged=ecologyOrdersChanged;
 const stages:ServiceRecord["status"][]=["待确认","服务中","待验收","已完成","待支付","已取消"];
-function buyerStatus(r:ServiceRecord){if(r.status==="待支付"||r.status==="待验收"||r.status==="已完成"||r.status==="已取消")return r.status; if(r.customerMaterials?.status==="待补充"||r.customerMaterials?.status==="待填写")return "待补充资料";if(r.customerMaterials?.status==="待审核")return "审核中";if(r.status==="待确认")return r.customerMaterials?.status==="已审核"?"服务中":"审核中";return r.status;}
-function buyerActionLabel(r:ServiceRecord){const state=buyerStatus(r);return state==="待补充资料"?"去补充":state==="审核中"?"查看详情":state==="待验收"?"去验收":state==="服务中"?"查看进度":r.action;}
+function buyerStatus(r:ServiceRecord,org?:string,member?:string){if(org&&member&&validDemoPayment(r)){try{const cases=readAftercare({organizationId:org,memberId:member}).filter(c=>c.source.kind==="ecology"&&c.source.id===r.id);if(cases.some(c=>c.status==="refund_pending"))return "退款处理中";if(cases.some(caseOpen))return "售后处理中";if(ecologyProcurementHold(org,member,r.id,!!r.procurement?.assignee)==="已全额退款")return "已退款";}catch{return "待核验";}}if(r.status==="待支付"||r.status==="待验收"||r.status==="已完成"||r.status==="已取消")return r.status; if(r.customerMaterials?.status==="待补充"||r.customerMaterials?.status==="待填写")return "待补充资料";if(r.customerMaterials?.status==="待审核")return "审核中";if(r.status==="待确认")return r.customerMaterials?.status==="已审核"?"服务中":"审核中";return r.status;}
+function buyerActionLabel(r:ServiceRecord,org:string,member:string){const state=buyerStatus(r,org,member);if(["退款处理中","售后处理中","已退款","待核验"].includes(state))return "查看详情";return state==="待补充资料"?"去补充":state==="审核中"?"查看详情":state==="待验收"?"去验收":state==="服务中"?"查看进度":r.action;}
 const stageLabel=(status:ServiceRecord["status"])=>status==="已取消"?"订单已取消":status==="待支付"?"等待模拟支付":status==="待确认"?"等待确认需求":status==="服务中"?"正在办理服务":status==="待验收"?"交付成果待验收":"服务已完成";
 function readDemo<T>(key:string,fallback:T):T{if(typeof window==="undefined")return fallback;try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw) as T:fallback}catch{return fallback}}
 const ecologyRegionDirectory=[["CN","中国"],["CN-ZJ","浙江省"],["CN-ZJ-YIW","义乌市"],["CN-ZJ-HGH","杭州市"],["CN-ZJ-NGB","宁波市"],["CN-ZJ-WNZ","温州市"],["CN-GD","广东省"],["CN-GD-SZX","深圳市"],["CN-GD-CAN","广州市"],["CN-JS","江苏省"],["CN-JS-NKG","南京市"],["CN-FJ","福建省"],["CN-FJ-XMN","厦门市"],["CN-SH","上海市"],["CN-BJ","北京市"],["US","美国"],["US-CA","加利福尼亚州"],["US-CA-LAX","洛杉矶"],["US-NY","纽约州"],["US-NY-NYC","纽约市"],["US-DE","特拉华州"],["GB","英国"],["DE","德国"],["JP","日本"]] as const;
@@ -657,7 +657,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
     (category === "全部服务" || category === (s.categoryId??s.category)) &&
     [s.name, s.description, s.category, ...s.points].join(" ").toLowerCase().includes(search.trim().toLowerCase())), [category, search, marketServices]);
   const filteredRecords = useMemo(() => allRecords.filter(r =>
-    (status === "全部服务" || buyerStatus(r) === status) &&
+    (status === "全部服务" || buyerStatus(r,organizationId,memberId) === status) &&
     (serviceType === "全部类型" || r.service === serviceType) &&
     [r.service, r.id, r.progress, r.status].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => order === "最早更新" ? a.updated.localeCompare(b.updated) : b.updated.localeCompare(a.updated)), [allRecords,status, serviceType, order, search]);
@@ -714,7 +714,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
     {isMine && <>
       <Header section="我的服务" title="我的服务" description="统一查看已提交和正在交付的服务，跟进确认、交付与售后进度。" />
       <section className={styles.segmentRow}><div><strong>服务状态</strong><small>按当前状态快速查看需要跟进的服务</small></div>
-        <div className={styles.segments}>{[["全部服务","全部服务"],["待支付","待支付"],["审核中","审核中"],["待补充资料","待补充资料"],["服务中","服务中"],["待验收","待验收"],["已完成","已完成"],...(allRecords.some(r=>r.status==="已取消")?[["已取消","已取消"]]:[])].map(([val,label])=><button type="button" key={val} aria-pressed={status===val} onClick={()=>setStatus(val)}>{label} {val==="全部服务"?allRecords.length:allRecords.filter(r=>buyerStatus(r)===val).length}</button>)}</div>
+        <div className={styles.segments}>{[["全部服务","全部服务"],["待支付","待支付"],["审核中","审核中"],["待补充资料","待补充资料"],["服务中","服务中"],["待验收","待验收"],["已完成","已完成"],...["已取消","售后处理中","退款处理中","已退款","待核验"].filter(v=>allRecords.some(r=>buyerStatus(r,organizationId,memberId)===v)).map(v=>[v,v])].map(([val,label])=><button type="button" key={val} aria-pressed={status===val} onClick={()=>setStatus(val)}>{label} {val==="全部服务"?allRecords.length:allRecords.filter(r=>buyerStatus(r,organizationId,memberId)===val).length}</button>)}</div>
       </section>
       <form className={styles.filterBar} onSubmit={e=>{e.preventDefault();setSearch(draftSearch);}}>
         <label className={styles.searchBox}><Search size={16} aria-hidden="true"/><input aria-label="搜索服务名称或服务编号" placeholder="搜索服务名称或服务编号" value={draftSearch} onChange={e=>setDraftSearch(e.target.value)}/></label>
@@ -723,15 +723,15 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         <button type="button" onClick={reset}>重置</button><button type="submit" className={styles.primary}>确定</button>
       </form>
       <section className={styles.recordsPanel} aria-label="服务记录">
-        {allRecords.some(r=>["待补充资料","待验收"].includes(buyerStatus(r)))&&<p role="status">您有 {allRecords.filter(r=>buyerStatus(r)==="待补充资料").length} 项待补充资料、{allRecords.filter(r=>buyerStatus(r)==="待验收").length} 项待验收，请在对应订单中处理。</p>}
+        {allRecords.some(r=>["待补充资料","待验收"].includes(buyerStatus(r,organizationId,memberId)))&&<p role="status">您有 {allRecords.filter(r=>buyerStatus(r,organizationId,memberId)==="待补充资料").length} 项待补充资料、{allRecords.filter(r=>buyerStatus(r,organizationId,memberId)==="待验收").length} 项待验收，请在对应订单中处理。</p>}
         <header><h2>服务记录</h2><div className={styles.recordOptions}><small>共 {filteredRecords.length} 项 · 本地演示</small>{expansionScoped(organizationId,memberId)&&<><button type="button" disabled={commerceBusy} onClick={()=>{setShowExamples(true);void seedScenarios()}}>生成联动验收案例</button>{extraRecords.some(r=>r.id.startsWith("DEMO-ECO-REVIEW-"))&&<button type="button" disabled={commerceBusy} onClick={()=>setResetScenarioConfirm(v=>!v)}>重置验收案例</button>}</>}<label><input type="checkbox" checked={showExamples} onChange={e=>setShowExamples(e.target.checked)}/> 显示预置案例</label></div></header>{resetScenarioConfirm&&<p>仅清除无资金及售后关联的验收案例，不影响普通订单。<button type="button" disabled={commerceBusy} onClick={()=>void resetScenarios()}>确认重置</button><button type="button" onClick={()=>setResetScenarioConfirm(false)}>取消重置</button></p>}{scenarioMessage&&<p role="status">{scenarioMessage}</p>}
         <div className={styles.tableScroll}><div className={styles.records}>
           <div className={styles.tableHeader}><span>服务名称</span><span>服务状态</span><span>当前进度</span><span>更新时间</span><span>操作</span></div>
           {filteredRecords.map(r=><div className={styles.recordRow} key={r.id}>
             <div><strong>{r.service}</strong><small>{r.id}</small></div>
-            <div><span className={styles.status} data-status={buyerStatus(r)}>{buyerStatus(r)}</span></div>
+            <div><span className={styles.status} data-status={buyerStatus(r,organizationId,memberId)}>{buyerStatus(r,organizationId,memberId)}</span></div>
             <div>{r.progress}</div><time dateTime={r.updated.replace(" ","T")}>{r.updated}</time>
-            <button type="button" onClick={()=>{setCommerceError("");setEditingUnpaid(false);setCancelConfirm(false);setRejectOpen(false);setRejectReason("");setPaymentMethod("alipay");setDialog({kind:"record",record:r})}}>{buyerActionLabel(r)}</button>
+            <button type="button" onClick={()=>{setCommerceError("");setEditingUnpaid(false);setCancelConfirm(false);setRejectOpen(false);setRejectReason("");setPaymentMethod("alipay");setDialog({kind:"record",record:r})}}>{buyerActionLabel(r,organizationId,memberId)}</button>
           </div>)}
           {!filteredRecords.length&&<p className={styles.empty}>没有符合筛选条件的服务记录。</p>}
         </div></div>
@@ -780,10 +780,10 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       </form>
     </AccessibleDialog>}
     {dialog?.kind==="record" && <AccessibleDialog key={"record:"+dialog.record.id} title={dialog.record.status==="待支付"?"订单支付":"服务办理进度"} side={dialog.record.status!=="待支付"} onClose={()=>setDialog(null)}>
-      <div className={styles.drawerSummary}><small>{dialog.record.id}</small><h3>{dialog.record.service}</h3><span className={styles.status} data-status={buyerStatus(dialog.record)}>{buyerStatus(dialog.record)}</span><p>{dialog.record.progress}</p></div>
+      <div className={styles.drawerSummary}><small>{dialog.record.id}</small><h3>{dialog.record.service}</h3><span className={styles.status} data-status={buyerStatus(dialog.record,organizationId,memberId)}>{buyerStatus(dialog.record,organizationId,memberId)}</span><p>{dialog.record.progress}</p></div>
       <h3>办理阶段</h3>
       <div className={styles.progressSteps}>{["需求提交","需求确认","服务办理","交付验收"].map((step,i)=>{
-        const current=dialog.record.status==="待支付"||dialog.record.status==="已取消"?0:buyerStatus(dialog.record)==="审核中"||buyerStatus(dialog.record)==="待补充资料"?1:dialog.record.status==="服务中"?2:dialog.record.status==="待验收"?3:4;
+        const current=dialog.record.status==="待支付"||dialog.record.status==="已取消"?0:buyerStatus(dialog.record,organizationId,memberId)==="审核中"||buyerStatus(dialog.record,organizationId,memberId)==="待补充资料"?1:dialog.record.status==="服务中"?2:dialog.record.status==="待验收"?3:4;
         return <div key={step} data-complete={i<current} data-active={i===Math.min(current-1,3)}><b>{i+1}</b><span><strong>{step}</strong><small>{i<current?"示例阶段":"待开始"}</small></span></div>;
       })}</div>
       <h3>当前事项</h3><p>{dialog.record.next}</p>{dialog.record.procurement&&ecologyProcurementHold(organizationId,memberId,dialog.record.id,!!dialog.record.procurement.assignee)&&<p role="status">{ecologyProcurementHold(organizationId,memberId,dialog.record.id,!!dialog.record.procurement.assignee)}</p>}{dialog.record.procurement?.workflowVersion===1&&<div className={styles.requestIntro}><strong>办理资料状态</strong><p>{dialog.record.procurement.materials?"硕米已核验演示办理资料":"等待硕米核验演示办理资料"}</p>{["待验收","已完成"].includes(dialog.record.status)&&dialog.record.procurement.deliveries?.at(-1)?.status==="已通过"&&<><strong>硕米已审核交付的成果（演示）</strong><p>{dialog.record.procurement.deliveries.at(-1)?.summary}</p></>}</div>}
