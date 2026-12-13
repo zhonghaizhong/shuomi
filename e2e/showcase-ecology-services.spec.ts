@@ -295,7 +295,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  const application=qualificationWorkspace.getByRole("dialog",{name:"申请承接服务"});
  await application.getByRole("checkbox",{name:/中国公司注册/}).check();
  await application.getByLabel("服务能力及资质说明").fill("演示注册服务承接资格");
- await application.getByRole("button",{name:"提交审核"}).click();
+ await application.getByRole("button",{name:"确认价格并提交审核"}).click();
  await qualificationWorkspace.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭"}).click();
  const qualificationAdmin=await context.newPage();
  try{
@@ -326,11 +326,14 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(qualificationAdmin.locator("#qualificationProviderLocation")).toHaveValue("CN-ZJ-YIW");
   await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
   const qualification=qualificationWorkspace.getByRole("row").filter({hasText:"中国公司注册"});
-  await expect(qualification).toContainText("待确认结算价");
+  await expect(qualification).toContainText("已获授权");
   await qualification.getByRole("button",{name:"查看详情"}).click();
   const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
-  await q.getByRole("button",{name:"确认结算价"}).click();
-  await expect(q).toContainText("可接单");
+  await expect(q.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
+  await q.getByRole("button",{name:"暂停接单",exact:true}).click();
+  await expect(qualification).toContainText("暂停接单");
+  await q.getByRole("button",{name:"恢复接单",exact:true}).click();
+  await expect(qualification).toContainText("已获授权");
   await q.getByRole("button",{name:"关闭"}).click();
  }finally{await qualificationAdmin.close()}
  await page.goto(root+"/market");
@@ -733,11 +736,14 @@ test("admin grants an approved provider service access without a supplier applic
  const row=admin.getByRole("row").filter({hasText:"美国公司注册"});
  await expect(row).toContainText("主动授权");await expect(row).toContainText("待确认结算价");
  const clientRow=qualificationWorkspace.getByRole("row").filter({hasText:"美国公司注册"});
- await expect(clientRow).toContainText("待确认结算价");
- await clientRow.getByRole("button",{name:"查看详情"}).click();
+ await expect(clientRow).toContainText("待确认");
+ await clientRow.getByRole("button",{name:"去确认"}).click();
  const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
- await q.getByRole("button",{name:"确认结算价"}).click();await expect(q).toContainText("可接单");
+ await q.getByRole("button",{name:"确认结算价"}).click();await expect(q).toContainText("已获授权");
  await admin.reload();await expect(row).toContainText("可接单");
+ await q.getByRole("button",{name:"暂停接单",exact:true}).click();await expect(clientRow).toContainText("暂停接单");
+ await admin.reload();await row.getByRole("button",{name:"查看",exact:true}).click();await admin.locator("#qualificationNote").fill("平台暂停，等待核验");await admin.getByRole("button",{name:"暂停接单",exact:true}).click();
+ await expect(q).toContainText("该资格由硕米暂停");await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
  await admin.getByRole("button",{name:"＋ 主动授权"}).click();await expect(admin.locator("#ecoGrantService option[value=shuomi-us-company]")).toHaveCount(0);
  }finally{await admin.close()}
 });
