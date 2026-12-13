@@ -2152,6 +2152,9 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
    await buyer.getByRole("button",{name:"提交退货物流"}).click();
    await expect(seller).toContainText("等待第三方合作仓收货并验收");
    await expect(seller.getByRole("button",{name:"确认收货",exact:true})).toHaveCount(0);
+   const supplierCaseRow=supply.getByRole("row").filter({hasText:paid.purchaseId});
+   await expect(supplierCaseRow.getByRole("button",{name:"去处理",exact:true})).toHaveCount(0);
+   await expect(supplierCaseRow.getByRole("button",{name:"详情",exact:true})).toBeAttached();
    await admin.goto("/shuomi/admin/#finance/aftercare");
    const ar=admin.getByRole("row").filter({hasText:paid.purchaseId});
    await ar.getByRole("button",{name:"去验收",exact:true}).click();
