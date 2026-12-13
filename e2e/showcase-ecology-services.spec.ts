@@ -548,7 +548,7 @@ test("platform sale price and delisting update customer catalog without rewritin
  await buyer.goto(root+"/market");const china=buyer.locator('article[class*="serviceCard"]').filter({has:buyer.getByRole("heading",{name:"中国公司注册",exact:true})});
  await china.getByRole("button",{name:"查看详情"}).click();const order=buyer.getByRole("dialog");await order.getByRole("button",{name:"立即购买",exact:true}).click();
  await order.getByRole("textbox",{name:/服务地区/}).fill("中国");await order.getByRole("textbox",{name:/需求说明/}).fill("历史价格保护");await order.getByRole("textbox",{name:/联系人/}).fill("演示用户");await order.getByRole("textbox",{name:/联系方式/}).fill("demo@example.test");await order.getByRole("button",{name:"提交订单"}).click();
- const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";const before=await buyer.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0],key);
+ const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";await expect(buyer).toHaveURL(/\/services\/mine\?preview=1/);await expect.poll(()=>buyer.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").length,key)).toBe(1);const before=await buyer.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0],key);
  expect(before.commerce.price.customerCents).toBe(50000);expect(before.commerce.price.supplierCents).toBe(35000);
  await page.goto("/shuomi/admin/#ecosystem/services");const row=page.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"});await row.getByRole("button",{name:"配置承接价"}).click();const dialog=page.getByRole("dialog");await dialog.getByLabel("客户销售价（元）").fill("550");await dialog.getByLabel("承接价（元）").fill("360");await dialog.getByLabel("费用包含范围及交付约定").fill("演示资料整理");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(row).toContainText("¥550.00");await expect(row).toContainText("¥190.00");
  await buyer.goto(root+"/market");await expect(china).toContainText("¥550.00");
@@ -559,10 +559,12 @@ test("platform sale price and delisting update customer catalog without rewritin
 });
 
 
-test("new platform service starts as a draft and cannot publish without confirmed supplier",async({page,context})=>{
+test("platform can publish an offline-arranged service without online provider enrollment",async({page,context})=>{
  await page.goto("/shuomi/admin/#ecosystem/services");await page.getByRole("button",{name:"＋ 新增服务"}).click();const dialog=page.getByRole("dialog");
- await dialog.getByLabel("服务名称").fill("演示企业资料整理");await dialog.getByLabel("服务分类").selectOption("其他服务");await dialog.getByLabel("服务介绍").fill("仅演示资料整理");await dialog.getByLabel("客户销售价（元）").fill("300");await dialog.getByLabel("承接价（元）").fill("200");await dialog.getByLabel("费用包含范围及交付约定").fill("演示资料清单");await dialog.getByRole("button",{name:"保存草稿"}).click();
- const row=page.locator("#tablearea tbody tr").filter({hasText:"演示企业资料整理"});await expect(row).toContainText("待上架");await expect(row).toContainText("¥100.00");
- await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByLabel("销售状态").selectOption("on");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(dialog.getByRole("alert")).toContainText("需要匹配已确认承接价的服务商");
- const buyer=await context.newPage();try{await buyer.goto(root+"/market");await expect(buyer.locator('article[class*="serviceCard"]')).toHaveCount(3);await expect(buyer.getByRole("heading",{name:"演示企业资料整理",exact:true})).toHaveCount(0)}finally{await buyer.close()}
+ await dialog.getByLabel("服务名称").fill("演示企业资料整理");await dialog.getByLabel("服务分类").selectOption("其他服务");await dialog.getByLabel("服务介绍").fill("仅演示资料整理");await dialog.getByLabel("客户销售价（元）").fill("300");await dialog.getByLabel("承接价（元）").fill("200");await dialog.getByLabel("费用包含范围及交付约定").fill("演示资料清单");await dialog.getByRole("button",{name:"保存并上架"}).click();
+ const row=page.locator("#tablearea tbody tr").filter({hasText:"演示企业资料整理"});await expect(row).toContainText("已上架");await expect(row).toContainText("¥100.00");await expect(row).toContainText("暂无线上承接方");
+ const buyer=await context.newPage();try{await buyer.goto(root+"/market");const card=buyer.locator('article[class*="serviceCard"]').filter({hasText:"演示企业资料整理"});await expect(card).toContainText("¥300.00");await expect(buyer.locator('article[class*="serviceCard"]')).toHaveCount(4);
+ await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByLabel("销售状态").selectOption("off");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(card).toHaveCount(0);
+ await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByLabel("销售状态").selectOption("on");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(card).toContainText("¥300.00");
+ }finally{await buyer.close()}
 });
