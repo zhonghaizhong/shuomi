@@ -633,7 +633,9 @@ test("fixed price service catalog filters and shows read-only details without hi
  await page.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
  await page.locator("#ecoProductReset").click();
  await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
- await page.locator("#ecoQualificationLink").click();
+ await expect(page.locator("#ecoQualificationLink")).toHaveCount(0);
+ await page.locator('#nav [data-module="supplierHub"]').click();
+ await page.locator('#nav [data-sub="ecologyQualifications"]').click();
  await expect(page).toHaveURL(/#ecosystem\/ecologyQualifications$/);
 });
 
