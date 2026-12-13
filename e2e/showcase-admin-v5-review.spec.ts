@@ -1200,6 +1200,7 @@ test("independent ecology navigation and product supply preserve existing sectio
  await page.goto("/shuomi/admin/#ecosystem/providers");
  await expect(page).toHaveURL(/#ecosystem\/services$/);
  await expect(page.locator('#main [data-tab="services"]')).toBeVisible();
+ await expect(page.locator("#ecoQualificationLink")).toHaveCount(0);
  await page.locator('#nav [data-sub="ecologyQualifications"]').click();
  await expect(page).toHaveURL(/#ecosystem\/ecologyQualifications$/);
  await expect(page.locator('#main [data-tab="ecologyExpansion"]')).toBeVisible();

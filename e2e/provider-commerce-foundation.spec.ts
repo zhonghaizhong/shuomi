@@ -72,7 +72,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await root.getByRole("button",{name:"承接服务",exact:true}).click();
  await expect(root.getByText("供应验收海外仓",{exact:true})).toBeVisible();
  await expect(root.getByText("¥980.00/次",{exact:true})).toBeVisible();
- await expect(root.getByRole("cell",{name:"已暂停",exact:true})).toBeVisible();
+ await expect(root.getByRole("cell",{name:"暂停接单",exact:true})).toBeVisible();
  const reviewId=await page.evaluate(()=>sessionStorage.getItem("shuomi:admin-review-demo-v1:current:providerReview"));
  expect(reviewId).toBeTruthy();
  await page.goto(base+"/services/market");
@@ -146,11 +146,11 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   const row=workspace.getByRole("row").filter({hasText:orderId});
   await expect(row).toContainText("¥980.00");
   await expect(row).toContainText("待接单");
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"接单",exact:true}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"确认需求（演示）"}).click();
   await expect(row).toContainText("服务中");
   await expect(dialog).toContainText("服务中");
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"提交交付",exact:true}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待客户验收");
   await dialog.getByRole("button",{name:"确认验收（演示）"}).click();
@@ -235,7 +235,8 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   await after.getByRole("button",{name:"申请售后",exact:true}).click();
   await expect(after.getByRole("option",{name:"退货退款"})).toHaveCount(0);
   await after.getByLabel("申请退款金额（元）").fill("100");
-  await after.getByLabel("售后原因").fill("服务未满足约定");
+  await after.getByLabel("服务售后原因",{exact:true}).selectOption("服务质量问题");
+  await after.getByLabel("售后原因",{exact:true}).fill("服务未满足约定");
   await after.getByRole("button",{name:"提交售后申请"}).click();
   await expect(after).toContainText("待供货商处理");
   await workspace.getByRole("button",{name:"售后管理",exact:true}).click();
@@ -274,8 +275,8 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"承接服务",exact:true}).click();
  await expect(root.getByText("¥980.00/次",{exact:true})).toBeVisible();
- await expect(root.getByRole("cell",{name:"已暂停",exact:true})).toBeVisible();
- await expect(root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/已暂停/})).toBeVisible();
+ await expect(root.getByRole("cell",{name:"暂停接单",exact:true})).toBeVisible();
+ await expect(root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/暂停接单/})).toBeVisible();
  const serviceRow=root.getByRole("row").filter({hasText:"供应验收海外仓"});
  await serviceRow.getByRole("button",{name:"查看详情",exact:true}).click();
  const management=root.getByRole("dialog",{name:"承接服务详情"});
@@ -288,7 +289,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
- await root.getByRole("button",{name:"费用扣减",exact:true}).click();
+ await root.getByLabel("结算记录分类").getByRole("button",{name:"售后扣减",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
  await expect(root.getByRole("table").getByRole("row").filter({hasText:"负向退款调整"}).getByRole("cell",{name:"¥-60.00",exact:true})).toBeVisible();
  await expect(root.getByLabel("当前资金汇总")).toContainText("¥-60.00");
@@ -1056,7 +1057,7 @@ test("existing apparel demo account opens the ecology provider once with approve
  const service=root.getByRole("row").filter({hasText:"SHEIN 店铺运营诊断"});
  await expect(service).toHaveCount(1);
  await expect(service).toContainText("¥300.00/次");
- await expect(service).toContainText("已暂停");
+ await expect(service).toContainText("暂停接单");
  const key="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin";
  const before=await page.evaluate(k=>localStorage.getItem(k),key);
  await page.reload();
@@ -1236,17 +1237,17 @@ test("apparel change remains inactive until review and pricing publication, pres
  }finally{await admin.close()}
 });
 
-test("standard ecology qualification requires platform review and supplier price confirmation; legacy service remains historical",async({page,context})=>{
+test("standard ecology qualification accepts price at application and requires platform review; legacy service remains historical",async({page,context})=>{
  const base="/shuomi/#/workbench";await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/ecology");
  const root=page.locator("[data-my-supply]"),legacy=root.getByRole("row").filter({hasText:"SHEIN 店铺运营诊断"});
- await expect(legacy).toContainText("已暂停");
+ await expect(legacy).toContainText("暂停接单");
  await expect(root.getByRole("button",{name:"新增服务",exact:true})).toHaveCount(0);
  await root.getByRole("button",{name:"申请承接服务",exact:true}).click();
  const d=root.getByRole("dialog",{name:"申请承接服务"});
  await expect(d.getByRole("checkbox")).toHaveCount(3);
  await d.getByRole("checkbox",{name:/中国公司注册/}).check();
  await d.getByLabel("服务能力及资质说明").fill("演示企业注册服务能力");
- await d.getByRole("button",{name:"提交审核",exact:true}).click();
+ await d.getByRole("button",{name:"确认价格并提交审核",exact:true}).click();
  await expect(root.getByRole("dialog",{name:"申请记录"})).toContainText("待审核");
  await root.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭",exact:true}).click();
  const row=root.getByRole("row").filter({hasText:"中国公司注册"});
@@ -1258,20 +1259,23 @@ test("standard ecology qualification requires platform review and supplier price
   await ar.getByRole("button",{name:"去审核"}).click();
   await admin.locator("#qualificationNote").fill("演示资质通过");
   await admin.getByRole("button",{name:"审核通过",exact:true}).click();
-  await expect(ar).toContainText("待确认结算价");
-  await expect(row).toContainText("待确认结算价");
+  await expect(ar).toContainText("可接单");
+  await expect(row).toContainText("已获授权");
   await row.getByRole("button",{name:"查看详情"}).click();
   const details=root.getByRole("dialog",{name:"承接服务详情"});
   await expect(details).toContainText("¥350.00/次");
-  await details.getByRole("button",{name:"确认结算价"}).click();
-  await expect(details).toContainText("可接单");
+  await expect(details.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
+  await expect(details).toContainText("已获授权");
   await details.getByRole("button",{name:"关闭",exact:true}).click();
   await expect(ar).toContainText("可接单");
   await ar.getByRole("button",{name:"查看",exact:true}).click();
   await admin.locator("#qualificationNote").fill("演示暂停");
   await admin.getByRole("button",{name:"暂停接单"}).click();
-  await expect(row).toContainText("已暂停");
-  await expect(legacy).toContainText("已暂停");
+  await expect(row).toContainText("暂停接单");
+  await row.getByRole("button",{name:"查看详情"}).click();
+  await expect(details.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
+  await details.getByRole("button",{name:"关闭",exact:true}).click();
+  await expect(legacy).toContainText("暂停接单");
   await page.goto(base+"/services/market");await expect(page.getByRole("heading",{name:"SHEIN 店铺运营诊断",exact:true})).toHaveCount(0);await expect(page.locator('article[class*="serviceCard"]')).toHaveCount(3);
  }finally{await admin.close()}
 });
@@ -1859,7 +1863,7 @@ test("supplier payout configuration has readable inputs and primary actions in b
  }
 });
 
-test("ecology order six status cards remain equal-width on a single row at desktop and narrow widths",async({page})=>{
+test("ecology order five status cards remain equal-width on a single row at desktop and narrow widths",async({page})=>{
  const base="/shuomi/#/workbench";
  await page.setViewportSize({width:1920,height:1080});
  await page.goto(base+"/store-orders");
@@ -1869,13 +1873,13 @@ test("ecology order six status cards remain equal-width on a single row at deskt
  await root.getByRole("button",{name:"订单管理",exact:true}).click();
  const strip=root.getByLabel("当前板块状态",{exact:true});
  const cards=strip.locator("article");
- await expect(cards).toHaveCount(6);
- await expect(cards.locator("b")).toHaveText(["待接单","服务中","待硕米审核","待客户验收","已完成","已关闭"]);
+ await expect(cards).toHaveCount(5);
+ await expect(cards.locator("b")).toHaveText(["待接单","服务中","待验收","已完成","已关闭"]);
  for(const width of [1920,1440,1024,390]){
   await page.setViewportSize({width,height:1080});
   await expect.poll(()=>strip.evaluate(el=>{
    const bounds=Array.from(el.querySelectorAll("article"),x=>x.getBoundingClientRect());
-   return bounds.length===6&&bounds.every(b=>Math.abs(b.top-bounds[0].top)<1&&Math.abs(b.width-bounds[0].width)<1)&&bounds.every((b,i)=>i===0||b.left>bounds[i-1].left);
+   return bounds.length===5&&bounds.every(b=>Math.abs(b.top-bounds[0].top)<1&&Math.abs(b.width-bounds[0].width)<1)&&bounds.every((b,i)=>i===0||b.left>bounds[i-1].left);
   })).toBe(true);
  }
  await page.setViewportSize({width:1920,height:1080});
