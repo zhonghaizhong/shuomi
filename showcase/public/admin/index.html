@@ -1097,6 +1097,9 @@ const shuomiServiceCatalog=[
 const shuomiServiceTermsKey="shuomi:ecology-platform-service-terms-demo-v2";
 const shuomiServicePreviousTermsKey="shuomi:ecology-platform-service-terms-demo-v1";
 const shuomiServiceDefaultSupplierCents=35000;
+function ecoTermsSnapshot(t){return {saleCents:t.saleCents,supplierCents:t.supplierCents,active:t.active,scope:t.scope}}
+function validEcoTermsSnapshot(t){return !!t&&Number.isSafeInteger(t.saleCents)&&t.saleCents>0&&t.saleCents<=100000000&&Number.isSafeInteger(t.supplierCents)&&t.supplierCents>0&&t.supplierCents<=t.saleCents&&typeof t.active==="boolean"&&typeof t.scope==="string"&&t.scope.length<=1000}
+function validEcoTermsHistory(v){return Array.isArray(v)&&new Set(v.map(x=>x?.id)).size===v.length&&v.every((x,i)=>x&&typeof x.id==="string"&&Number.isFinite(Date.parse(x.at))&&x.actor==="演示管理员"&&validEcoTermsSnapshot(x.before)&&validEcoTermsSnapshot(x.after)&&(!i||JSON.stringify(v[i-1].after)===JSON.stringify(x.before)))}
 function readShuomiServiceTerms(){
  const raw=localStorage.getItem(shuomiServiceTermsKey),previous=raw===null;
  const stored=raw??localStorage.getItem(shuomiServicePreviousTermsKey);
@@ -1109,6 +1112,7 @@ function readShuomiServiceTerms(){
   if(!product||!item||!Number.isSafeInteger(item.supplierCents)||item.supplierCents<=0||item.supplierCents>(previous?product.saleCents:item.saleCents??product.saleCents)||(!previous&&item.saleCents!==undefined&&(!Number.isSafeInteger(item.saleCents)||item.saleCents<=0||item.saleCents>100000000))||(!previous&&item.active!==undefined&&typeof item.active!=="boolean")||typeof item.scope!=="string"||item.scope.length>1000||typeof item.updatedAt!=="string"||!Number.isFinite(Date.parse(item.updatedAt)))throw Error("服务配置格式异常，请联系管理员核对");
   // Apply the newly approved price once, preserving any existing scope and legacy data.
   defaults[id]={...item,saleCents:previous?product.saleCents:item.saleCents??product.saleCents,active:previous?true:item.active??true,supplierCents:previous?shuomiServiceDefaultSupplierCents:item.supplierCents};
+  if(!previous&&item.history!==undefined&&(!validEcoTermsHistory(item.history)||item.history.length&&JSON.stringify(item.history.at(-1).after)!==JSON.stringify(ecoTermsSnapshot(defaults[id]))))throw Error("服务配置变更记录异常，请联系管理员核对");
  }
  return defaults;
 }
@@ -1127,6 +1131,10 @@ function drawReferralWithdrawals(m){
  $("referralReviewReject").onclick=()=>send("reject");$("referralReviewApprove").onclick=()=>send("approve")});
 }
 let ecoProductPage=1,ecoProductCategory="",ecoProductState="",ecoProductSearch="";
+function ecoTermsHistoryHTML(t){
+ const rows=t?.history??[];
+ return '<div class="detail-section"><h3>价格与销售状态变更记录</h3><p class="muted">仅展示实际保存的本地演示变更，不追补旧版本历史。</p>'+(rows.length?rows.slice().reverse().map(v=>'<div class="detail-section"><strong>'+esc(v.at)+' · '+esc(v.actor)+'</strong><dl><dt>客户销售价</dt><dd>'+shuomiServiceMoney(v.before.saleCents)+' → '+shuomiServiceMoney(v.after.saleCents)+'</dd><dt>服务商承接价</dt><dd>'+shuomiServiceMoney(v.before.supplierCents)+' → '+shuomiServiceMoney(v.after.supplierCents)+'</dd><dt>销售状态</dt><dd>'+esc((v.before.active?"已上架":"已下架")+" → "+(v.after.active?"已上架":"已下架"))+'</dd><dt>交付约定</dt><dd>'+esc(v.before.scope===v.after.scope?"未变更":"原约定："+(v.before.scope||"未配置")+"；新约定："+(v.after.scope||"未配置"))+'</dd></dl></div>').join(""):'<p>暂无变更记录</p>')+'</div>';
+}
 function drawShuomiServiceProducts(m){
  let terms={},error="",qual=[],qualError="";
  try{terms=readShuomiServiceTerms()}catch(e){error=e.message}
@@ -1145,7 +1153,7 @@ function drawShuomiServiceProducts(m){
  $("ecoQualificationLink").onclick=()=>goSection("ecologyQualifications");
  if($("ecoProductPrev")){$("ecoProductPrev").onclick=()=>{ecoProductPage--;drawShuomiServiceProducts(m)};$("ecoProductNext").onclick=()=>{ecoProductPage++;drawShuomiServiceProducts(m)}}
  document.querySelectorAll("[data-shuomi-service]").forEach(b=>b.onclick=()=>editShuomiService(b.dataset.shuomiService));
- document.querySelectorAll("[data-shuomi-view]").forEach(b=>b.onclick=()=>{const p=catalog.find(x=>x.id===b.dataset.shuomiView);if(!p)return;modal("服务产品详情",'<div class="detail-section"><dl>'+[["服务编号",p.id],["服务名称",p.name],["服务分类",p.category],["客户销售价",shuomiServiceMoney(p.saleCents)],["服务商承接价",p.t?shuomiServiceMoney(p.t.supplierCents):"待配置"],["硕米毛差价",p.t?shuomiServiceMoney(p.saleCents-p.t.supplierCents):"—"],["匹配服务商（演示范围）",p.count??"待核实"],["费用包含范围及交付约定",p.t?.scope||"待配置"],["销售状态",p.t?.active?"已上架（演示）":"已下架"],["配置更新时间",p.t?.updatedAt||"—"]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(String(v))+'</dd>').join("")+'</dl></div><p class="muted">历史成交价格保持不变；服务商可作为普通用户查看销售价及购买服务。</p>',cancel);$("cancel").onclick=close});
+ document.querySelectorAll("[data-shuomi-view]").forEach(b=>b.onclick=()=>{const p=catalog.find(x=>x.id===b.dataset.shuomiView);if(!p)return;modal("服务产品详情",'<div class="detail-section"><dl>'+[["服务编号",p.id],["服务名称",p.name],["服务分类",p.category],["客户销售价",shuomiServiceMoney(p.saleCents)],["服务商承接价",p.t?shuomiServiceMoney(p.t.supplierCents):"待配置"],["硕米毛差价",p.t?shuomiServiceMoney(p.saleCents-p.t.supplierCents):"—"],["匹配服务商（演示范围）",p.count??"待核实"],["费用包含范围及交付约定",p.t?.scope||"待配置"],["销售状态",p.t?.active?"已上架（演示）":"已下架"],["配置更新时间",p.t?.updatedAt||"—"]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(String(v))+'</dd>').join("")+'</dl></div><p class="muted">历史成交价格保持不变；服务商可作为普通用户查看销售价及购买服务。</p>'+ecoTermsHistoryHTML(p.t),cancel);$("cancel").onclick=close});
 }
 const platformEcoOrderKey="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
 function platformEcoProcurementValid(r){
@@ -1277,7 +1285,7 @@ function editShuomiService(id){
   if(cents===null||saleCents===null||cents>saleCents)throw Error("请输入有效承接价，且不得高于销售价");
   if(!scope||scope.length>1000)throw Error("请填写费用包含范围及交付约定");
   if(!navigator.locks?.request)throw Error("当前浏览器不支持安全演示写入");
-  await navigator.locks.request(shuomiServiceTermsKey+":write",()=>{const terms=readShuomiServiceTerms();if(JSON.stringify(terms[id]||null)!==JSON.stringify(existing||null))throw Error("配置已被其他窗口更新，请重新打开");if(active&&!existing.active){const provider=ecologyBase(),eligible=provider&&readQualificationRows().some(q=>q.providerId===provider.id&&q.serviceId===id&&q.status==="可接单"&&q.confirmedAt&&q.supplierCents===cents);if(!eligible)throw Error("重新上架前需要匹配已确认承接价的服务商");}terms[id]={supplierCents:cents,saleCents,active,scope,updatedAt:new Date().toISOString()};localStorage.setItem(shuomiServiceTermsKey,JSON.stringify({schema:1,items:terms}));});
+  await navigator.locks.request(shuomiServiceTermsKey+":write",()=>{const terms=readShuomiServiceTerms();if(JSON.stringify(terms[id]||null)!==JSON.stringify(existing||null))throw Error("配置已被其他窗口更新，请重新打开");if(active&&!existing.active){const provider=ecologyBase(),eligible=provider&&readQualificationRows().some(q=>q.providerId===provider.id&&q.serviceId===id&&q.status==="可接单"&&q.confirmedAt&&q.supplierCents===cents);if(!eligible)throw Error("重新上架前需要匹配已确认承接价的服务商");}const before=ecoTermsSnapshot(terms[id]),after={saleCents,supplierCents:cents,active,scope};if(JSON.stringify(before)===JSON.stringify(after))return;const at=new Date().toISOString();terms[id]={...after,updatedAt:at,history:[...(terms[id].history??[]),{id:"ECO-TERMS-"+crypto.randomUUID(),at,actor:"演示管理员",before,after}]};localStorage.setItem(shuomiServiceTermsKey,JSON.stringify({schema:1,items:terms}));});
   close();drawShuomiServiceProducts(modules.find(x=>x[0]===current));notify("演示承接配置已保存");
  }catch(e){$("shuomiServiceError").textContent=e.message;button.disabled=false}};
 }
@@ -1304,9 +1312,11 @@ function readQualificationRows(){
  if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&typeof r.providerId==="string"&&Object.hasOwn(qualificationCatalog,r.serviceId)&&Number.isSafeInteger(r.supplierCents)&&r.supplierCents>0&&typeof r.capability==="string"&&r.capability.trim()&&r.capability.length<=1000&&typeof r.createdAt==="string"&&["待审核","待确认结算价","可接单","已暂停","已驳回"].includes(r.status)&&(r.status!=="可接单"||typeof r.confirmedAt==="string")))throw Error("承接资格记录异常，禁止覆盖");
  return rows;
 }
+function safeQualificationPrice(id){try{return qualificationPrice(id)}catch{return undefined}}
+function qualificationDisplayState(r){const price=safeQualificationPrice(r.serviceId);return price===undefined?"价格待核验":(["可接单","待确认结算价"].includes(r.status)&&price!==r.supplierCents)?"价格已变更 · 待重新确认":r.status}
 function drawEcologyQualifications(m){
  let rows=[],error="";try{const p=ecologyBase();rows=p?readQualificationRows().filter(r=>r.providerId===p.id):[]}catch(e){error=e.message}
- $("main").innerHTML='<div class="heading"><div><h1>'+esc(m[1])+'</h1><p class="muted">硕米标准服务承接资格 · 本地演示</p></div><span class="pill">演示数据</span></div><div class="panel"><div class="tabs" role="tablist">'+adminPageTabs(m).map(t=>'<button role="tab" aria-selected="'+(t[0]===active)+'" class="tab '+(t[0]===active?"active":"")+'" data-tab="'+esc(t[0])+'">'+esc(t[1])+'</button>').join("")+'</div><div class="heading"><h2>承接资格审核</h2><span>待审核 '+rows.filter(r=>r.status==="待审核").length+'</span></div><p class="muted">审核服务能力后，由服务商确认硕米统一供货结算价。此处不创建销售商品，不改变历史订单成交金额。</p><div class="tablewrap"><table><thead><tr><th>申请编号</th><th>服务名称</th><th>供货结算价</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+esc(qualificationCatalog[r.serviceId])+'</td><td>'+afterMoney(r.supplierCents)+'</td><td>'+esc(r.status)+'</td><td><button data-eco-qual="'+esc(r.id)+'">'+(r.status==="待审核"?"去审核":"查看")+'</button></td></tr>').join("")+'</tbody></table></div>'+(error?'<p>'+esc(error)+'</p>':rows.length?"":'<div class="empty">暂无承接申请</div>')+'</div>';
+ $("main").innerHTML='<div class="heading"><div><h1>'+esc(m[1])+'</h1><p class="muted">硕米标准服务承接资格 · 本地演示</p></div><span class="pill">演示数据</span></div><div class="panel"><div class="tabs" role="tablist">'+adminPageTabs(m).map(t=>'<button role="tab" aria-selected="'+(t[0]===active)+'" class="tab '+(t[0]===active?"active":"")+'" data-tab="'+esc(t[0])+'">'+esc(t[1])+'</button>').join("")+'</div><div class="heading"><h2>承接资格审核</h2><span>待审核 '+rows.filter(r=>r.status==="待审核").length+'</span></div><p class="muted">审核服务能力后，由服务商确认硕米统一供货结算价。此处不创建销售商品，不改变历史订单成交金额。</p><div class="tablewrap"><table><thead><tr><th>申请编号</th><th>服务名称</th><th>已记录承接价</th><th>当前承接价</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+esc(qualificationCatalog[r.serviceId])+'</td><td>'+afterMoney(r.supplierCents)+'</td><td>'+afterMoney(safeQualificationPrice(r.serviceId))+'</td><td>'+esc(qualificationDisplayState(r))+'</td><td><button data-eco-qual="'+esc(r.id)+'">'+(r.status==="待审核"?"去审核":"查看")+'</button></td></tr>').join("")+'</tbody></table></div>'+(error?'<p>'+esc(error)+'</p>':rows.length?"":'<div class="empty">暂无承接申请</div>')+'</div>';
  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>goSection(b.dataset.tab));document.querySelectorAll("[data-eco-qual]").forEach(b=>b.onclick=()=>showEcologyQualification(b.dataset.ecoQual));
 }
 // Read-only qualification-specific performance. No fabricated invitation denominator or SLA.
@@ -1330,7 +1340,7 @@ function qualificationPerformanceHTML(q){
 function showEcologyQualification(id){
  let r;try{const p=ecologyBase();r=p&&readQualificationRows().find(x=>x.id===id&&x.providerId===p.id)}catch(e){notify(e.message);return}if(!r)return;
  const review=r.status==="待审核",pause=r.status==="可接单",reconfirm=r.status==="已暂停"||r.status==="待确认结算价"||r.status==="可接单";
- const facts=[["服务",qualificationCatalog[r.serviceId]],["结算价",afterMoney(r.supplierCents)],["服务能力及资质说明",r.capability],["状态",r.status],["审核意见",r.reviewNote],["价格确认时间",r.confirmedAt]];
+ const facts=[["服务",qualificationCatalog[r.serviceId]],["已记录承接价",afterMoney(r.supplierCents)],["当前承接价",afterMoney(safeQualificationPrice(r.serviceId))],["服务能力及资质说明",r.capability],["状态",r.status],["审核意见",r.reviewNote],["价格确认时间",r.confirmedAt]];
  modal("承接资格详情",'<div class="detail-section"><dl>'+facts.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v??"—")+'</dd>').join("")+'</dl></div>'+qualificationPerformanceHTML(r)+((review||pause||reconfirm)?'<label>处理说明<textarea id="qualificationNote" maxlength="500"></textarea></label>':""),'<button id="qualificationClose" type="button">关闭</button>'+(review?'<button id="qualificationReject" type="button">驳回</button><button id="qualificationApprove" type="button" class="primary">审核通过</button>':(pause?'<button id="qualificationPause" type="button">暂停接单</button>':"")+(reconfirm?'<button id="qualificationReconfirm" type="button" class="primary">重新确认结算价</button>':"")));
  $("qualificationClose").onclick=close;
  const run=async action=>{try{if(!navigator.locks?.request)throw Error("当前环境不可安全写入");const note=$("qualificationNote").value.trim();if(!note||note.length>500)throw Error("请填写处理说明");

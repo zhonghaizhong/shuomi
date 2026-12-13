@@ -554,5 +554,6 @@ test("platform sale price and delisting update customer catalog without rewritin
  await buyer.goto(root+"/market");await expect(china).toContainText("¥550.00");
  await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByLabel("销售状态").selectOption("off");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(row).toContainText("已下架");await expect(china).toHaveCount(0);
  const after=await buyer.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0],key);expect(after).toEqual(before);
+ await row.getByRole("button",{name:"查看",exact:true}).click();await expect(dialog).toContainText("价格与销售状态变更记录");await expect(dialog).toContainText("¥500.00 → ¥550.00");await expect(dialog).toContainText("¥350.00 → ¥360.00");await expect(dialog).toContainText("已上架 → 已下架");
  }finally{await buyer.close()}
 });
