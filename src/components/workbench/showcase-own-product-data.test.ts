@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {beforeEach,describe,expect,it} from "vitest";
-import {readPreferredCandidates,submitPreferredDemoApplication,simulatePreferredReview,completePreferredSecondaryOptimizationDemo,readDemoSelectedCatalog} from "./preferred-application-store";
+import {readPreferredCandidates,submitPreferredDemoApplication,simulatePreferredReview,completePreferredSecondaryOptimizationDemo,readDemoSelectedCatalog,isPreferredDemoReleased} from "./preferred-application-store";
 import {SHUOMI_ADAPTATION_TEMPLATE_NAME,SHUOMI_ADAPTATION_TEMPLATE_ID} from "./showcase-agent-template-store";
 import {installPodApparelIntakeDemo,createOwnProductBatch,readOwnProductBatches,readOwnProducts,saveOwnProduct,listOwnPendingProducts,listOwnReadyProducts,updateOwnProductAfterReview,approveOwnProductIntake,mergeOptimizedOwnProduct,applyConfirmedSourceOptimization} from "./showcase-own-product-data";
 describe("own product intake and batch visibility",()=>{
@@ -86,7 +86,7 @@ describe("own product intake and batch visibility",()=>{
   approveOwnProductIntake(org,member,forged.id);
   expect(readPreferredCandidates(org,member).find(x=>x.product.id===forged.id)?.status).toBe("待申请");
  });
- it("only promotes approved application after its separate official secondary optimization",()=>{
+ it("keeps approved and optimized products awaiting explicit official publication",()=>{
   const org="org-second",member="user-1";
   const batch=createOwnProductBatch(org,member,"二次优化测试");
   const product=saveOwnProduct(org,member,batch.id,{
@@ -106,8 +106,13 @@ describe("own product intake and batch visibility",()=>{
   const optimized=completePreferredSecondaryOptimizationDemo(org,member,application.id);
   expect(optimized.secondaryOptimization).toBe("已完成");
   expect(optimized.products[0].versionName).toContain("硕米适配");
-  expect(readPreferredCandidates(org,member).find(c=>c.product.id===product.id)?.status).toBe("已入选");
-  expect(readDemoSelectedCatalog(org,member)).toHaveLength(1);
+  expect(readPreferredCandidates(org,member).find(c=>c.product.id===product.id)?.status).toBe("待上架");
+  // The approved source is available to the management workflow, not the
+  // marketplace. Secondary optimization alone cannot authorize publication.
+  const catalog=readDemoSelectedCatalog(org,member);
+  expect(catalog).toHaveLength(1);
+  expect(catalog[0].applicationId).toBe(application.id);
+  expect(isPreferredDemoReleased(org,member,application.id,catalog[0].product)).toBe(false);
   expect(readOwnProducts(org,member)[0].skus[0].description).toBe("商品资料");
  });
  it("protects price, stock, SKU identity, mixed price text, and intake metadata during optimization",()=>{
