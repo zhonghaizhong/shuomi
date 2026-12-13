@@ -1379,7 +1379,9 @@ test("reviewed preferred quotes can be classified and use category pricing witho
    localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+id,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId,sourceProductId,currency:"CNY",supplierUnitCents,id}));
   }
  });
- await page.goto("/shuomi/admin/#supply/selected");
+ // The legacy category URL already redirects here; a same-fragment goto does not reload injected fixture data.
+ await expect(page).toHaveURL(/#supply\/selected$/);
+ await page.reload();
  await page.locator("tr").filter({hasText:"CAT-APP"}).getByRole("button",{name:"去核价",exact:true}).click();
  await page.locator("#reviewedCategoryOpen").click();
  await expect(page.locator("[data-reviewed-cat-product]")).toHaveCount(1);
