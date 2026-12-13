@@ -1,6 +1,6 @@
 import {describe,it,expect,beforeEach,vi} from "vitest";
 import {fixedCatalogDemoSnapshot,purchaseExecutor,platformMayFulfill,supplierMayFulfill} from "./showcase-procurement-model";
-import {officialApprovalKey,officialCheckoutAgreement,verifyPinnedOfficialAgreement,approvedPartnerRoute} from "./provider-demo-official-agreement";
+import {officialApprovalKey,officialCheckoutAgreement,verifyPinnedOfficialAgreement,approvedPartnerRoute,validateOfficialCompatibility,newPreferredPartnerAgreementId} from "./provider-demo-official-agreement";
 const draftKey="shuomi:admin-supply-agreements-demo-v1";
 const s=()=>fixedCatalogDemoSnapshot("SM-ENT-000001","admin","SMYX-DEMO-001","SMYX-001-BK-M","美国",2)!;
 function fixture(){
@@ -68,5 +68,32 @@ describe("compatible third-party warehouse approval",()=>{
   storage.delete(officialApprovalKey);
   expect(approvedPartnerRoute(p.price.providerId,p.ownerMemberId,p.productId,p.skuId)).toBeUndefined();
   expect(purchaseExecutor(order)).toBe("partner");
+ });
+});
+
+
+describe("newly reviewed product partner agreement snapshot",()=>{
+ function candidate(){
+  const {p,v}=fixture(),productId="OWN-DEMO-P",skuId="NEW-SKU",applicationId="APP-NEW",linkId="LINK-NEW",supplierId="SM-ENT-000001";
+  const snapshot={...p,productId,skuId,applicationId,price:{...p.price,itemId:"P:1"},warehouse:{kind:"partner" as const,id:"W3",name:"合作仓",revision:"DEMO-PARTNER:"+linkId}};
+  const agreement={id:newPreferredPartnerAgreementId(linkId,applicationId,productId,skuId),version:1,status:"approved" as const,providerAccountId:supplierId,supplierId,productId,skuId,warehouseId:"W3",warehouseKind:"partner" as const,mode:"delegated" as const,executorId:"PARTNER-X",supplierCents:v.supplierCents,customerCents:v.customerCents,rates:Object.fromEntries(Object.entries(v.rates).map(([k,value])=>[k,{...value,basis:"unit" as const}])) as Parameters<typeof validateOfficialCompatibility>[0]["rates"]};
+  return {snapshot,agreement};
+ }
+ it("preserves the original amount and verifies the pinned source without mutable approval state",()=>{
+  const {snapshot,agreement}=candidate();
+  const pinned=validateOfficialCompatibility(agreement,snapshot,10);
+  expect(pinned.totalCents).toBe(snapshot.totalCents);
+  const p={...snapshot,officialAgreement:pinned};
+  expect(()=>verifyPinnedOfficialAgreement(p,2)).not.toThrow();
+  expect(purchaseExecutor({providerPurchase:p})).toBe("partner");
+  expect(supplierMayFulfill({providerPurchase:p})).toBe(false);
+  expect(platformMayFulfill({providerPurchase:p})).toBe(false);
+  expect(officialCheckoutAgreement(snapshot,10)).toBeUndefined();
+ });
+ it("rejects changed application, SKU source, supplier, executor, warehouse, price and stock",()=>{
+  const {snapshot,agreement}=candidate();
+  for(const s of [{...snapshot,applicationId:"OTHER"},{...snapshot,price:{...snapshot.price,itemId:"OTHER:1"}},{...snapshot,skuId:"OTHER"},{...snapshot,warehouse:{...snapshot.warehouse,revision:"DEMO-PARTNER:OTHER"}}])expect(()=>validateOfficialCompatibility(agreement,s,10)).toThrow();
+  for(const a of [{...agreement,supplierId:"OTHER"},{...agreement,executorId:agreement.supplierId},{...agreement,warehouseId:"OTHER"},{...agreement,customerCents:agreement.customerCents+1},{...agreement,status:"draft" as const}])expect(()=>validateOfficialCompatibility(a,snapshot,10)).toThrow();
+  expect(()=>validateOfficialCompatibility(agreement,snapshot,1)).toThrow();
  });
 });
