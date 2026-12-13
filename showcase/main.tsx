@@ -12,6 +12,7 @@ import {useAdminAftercareCommands} from "@/components/workbench/provider-demo-af
 import {useSettlementReconcile,useDemoSettlement} from "@/components/workbench/provider-demo-settlement";
 import {readSupplyNotices} from "@/components/workbench/provider-demo-supply-notices";
 import { DemoWorkbenchPreview } from "@/components/workbench/demo-workbench-preview";
+import { EcologyServiceEditorPreview } from "@/components/workbench/showcase-ecology-services";
 import { CockpitPreview } from "@/components/workbench/cockpit/cockpit-preview";
 import { ConsoleNavigation } from "@/components/workbench/console/console-navigation";
 import { ShowcaseNavigation, useRouter } from "./next-navigation";
@@ -103,4 +104,4 @@ function Showcase() {
   </div>;
 }
 
-createRoot(document.getElementById("root")!).render(<ShowcaseNavigation><Showcase /></ShowcaseNavigation>);
+createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).get("ecoServicePreview")==="1" ? <EcologyServiceEditorPreview/> : <ShowcaseNavigation><Showcase /></ShowcaseNavigation>);
