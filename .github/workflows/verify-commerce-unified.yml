@@ -11,6 +11,7 @@ on:
       - integration/full-admin-commerce-20261213
       - feat/selected-category-contract-20261213
       - fix/preferred-partner-reservation-retry-20261213
+      - fix/preferred-partner-return-acceptance-20261213
   workflow_dispatch:
 
 # Supersede obsolete validation runs when newer commits arrive on the same branch.
