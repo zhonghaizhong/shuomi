@@ -697,3 +697,47 @@ test("legacy ecology review is explicitly historical and cannot publish new stor
  await expect(page.getByRole("button",{name:"确认核价发布",exact:true})).toHaveCount(0);
  await expect(page.getByRole("button",{name:"去核价",exact:true})).toHaveCount(0);
 });
+
+
+test("admin grants an approved provider service access without a supplier application",async({page,context})=>{
+ const base="/shuomi/#/workbench";
+ await page.goto(base+"/services/join");
+ await page.getByRole("button",{name:"提交入驻申请",exact:true}).click();
+ const modal=page.getByRole("dialog");
+ await modal.getByRole("textbox",{name:/机构名称/}).fill("演示注册办理机构");
+ await modal.getByRole("textbox",{name:/联系人及联系方式/}).fill("演示机构 supplier@example.test");
+ await modal.getByRole("textbox",{name:/覆盖地区/}).fill("中国");
+ await modal.getByRole("textbox",{name:/资质与服务能力说明/}).fill("演示注册服务");
+ await modal.getByRole("button",{name:"提交入驻申请",exact:true}).click();
+ await modal.getByRole("button",{name:"模拟审核通过",exact:true}).click();
+ await modal.getByRole("checkbox",{name:/我已阅读并同意合作规则/}).check();
+ await modal.getByRole("button",{name:"确认签署协议"}).click();
+ await expect(modal.getByRole("textbox",{name:/服务价格/})).toHaveCount(0);
+ await expect(modal.getByRole("button",{name:"前往申请承接服务"})).toBeVisible();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")!).offer??null)).toBeNull();
+ await modal.getByRole("button",{name:"关闭",exact:true}).click();
+ await page.goto(base+"/my-supply/ecology");
+ const qualificationWorkspace=page.locator("[data-my-supply]");
+
+ const admin=await context.newPage();try{
+ await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+ await admin.getByRole("button",{name:"＋ 主动授权"}).click();
+ const grant=admin.getByRole("dialog",{name:"主动授权服务"});
+ await grant.getByLabel("服务产品").selectOption("shuomi-us-company");
+ await grant.locator("#ecoGrantNote").fill("硕米核验合作约定及注册服务能力");
+ await grant.getByRole("button",{name:"确认授权"}).click();
+ await expect(grant.getByRole("alert")).toContainText("请核验");
+ await grant.locator("#ecoGrantChecked").check();
+ await grant.locator("#ecoGrantCoverage").fill("ANY");
+ await grant.getByRole("button",{name:"确认授权"}).click();
+ const row=admin.getByRole("row").filter({hasText:"美国公司注册"});
+ await expect(row).toContainText("主动授权");await expect(row).toContainText("待确认结算价");
+ const clientRow=qualificationWorkspace.getByRole("row").filter({hasText:"美国公司注册"});
+ await expect(clientRow).toContainText("待确认结算价");
+ await clientRow.getByRole("button",{name:"查看详情"}).click();
+ const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
+ await q.getByRole("button",{name:"确认结算价"}).click();await expect(q).toContainText("可接单");
+ await admin.reload();await expect(row).toContainText("可接单");
+ await admin.getByRole("button",{name:"＋ 主动授权"}).click();await expect(admin.locator("#ecoGrantService option[value=shuomi-us-company]")).toHaveCount(0);
+ }finally{await admin.close()}
+});
