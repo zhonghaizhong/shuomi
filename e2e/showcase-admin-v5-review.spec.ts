@@ -1274,3 +1274,21 @@ test("approved quote batch preview saves an idempotent candidate without changin
  await page.locator("[data-price-candidate-line]").first().click();await expect(page.locator("#priceCandidateApply")).toHaveCount(0);
 });
 
+
+
+test("versioned pricing rules match exact SKU and product scopes before supplier and platform",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.evaluate(()=>{const applicationId="RULE-TEST-APP";localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:2,skuCount:3,updatedAt:new Date().toISOString()}));for(const [sourceProductId,sku] of [["RULE-P1","1"],["RULE-P1","2"],["RULE-P2","1"]]){const itemId=sourceProductId+":"+sku,supplierUnitCents=1000,id=["preferred",applicationId,itemId,String(supplierUnitCents)].map(encodeURIComponent).join(":");localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+id,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId,sourceProductId,currency:"CNY",supplierUnitCents,id}))}});
+ await page.reload();await page.locator("#productPricingWorkbench").click();await page.locator("#productRulesOpen").click();
+ await expect(page.locator('#productRuleScope option[value="category"]')).toBeDisabled();
+ for(const [scope,target,rate] of [["platform","platform","10"],["supplier","SM-ENT-000001","20"],["product",JSON.stringify(["SM-ENT-000001","RULE-P1"]),"30"],["sku",JSON.stringify(["RULE-TEST-APP","RULE-P1:1"]),"40"]]){
+  await page.locator("#productRuleScope").selectOption(scope);await page.locator("#productRuleTarget").selectOption(target);await page.locator("#productRuleRate").fill(rate);await page.locator("#productRuleSave").click();await expect(page.locator("#toast")).toContainText("规则已保存");
+ }
+ await page.locator("#cancel").click();await page.locator("#pricePlanScope").selectOption("inherited");await page.locator("#pricePlanPreview").click();
+ const result=page.locator("#pricePlanResult");await expect(result.locator("tr").filter({hasText:"RULE-P1:1"})).toContainText("¥14.00");await expect(result.locator("tr").filter({hasText:"RULE-P1:2"})).toContainText("¥13.00");await expect(result.locator("tr").filter({hasText:"RULE-P2:1"})).toContainText("¥12.00");
+ await page.locator("#pricePlanSave").click();await expect(result).toContainText("候选方案已保存");
+ const p=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:product-pricing-candidate-v1:SM-ENT-000001:admin")!).plans[0]);expect(p.lines.map((l:{effectiveRule:{scope:string}})=>l.effectiveRule.scope).sort()).toEqual(["product","sku","supplier"]);
+ await page.locator("#pricePlanHistory").click();await page.locator("[data-price-candidate-review]").first().click();await page.locator("tr").filter({hasText:"RULE-P1:1"}).getByRole("button",{name:"去处理"}).click();await page.locator("#priceCandidateApply").click();await expect(page.locator("#dialog")).toContainText("已生效");
+ const price=await page.evaluate(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith("shuomi:provider-pricing-demo-v1:decision:"));return JSON.parse(localStorage.getItem(key!)!)});
+ expect(price).toMatchObject({customerCents:1400,rule:{basisPoints:4000,fixedCents:0}});
+});
