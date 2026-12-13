@@ -12,11 +12,12 @@ import {readDemoPurchases,reconcileDemoPurchases,commitDemoEcologyWalletPayment,
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BadgeCheck, Building2, CheckCircle2, ClipboardCheck, Clock3, Search, X, ShieldCheck, FileText, Landmark, Calculator, Scale, Globe, Store, ShoppingCart, Package, Truck, Warehouse, Camera, Image, Video, Palette, Megaphone, BarChart3, Bot, Code, Database, GraduationCap, Headset, Users, Languages, CreditCard, Briefcase, FileSignature, Settings } from "lucide-react";
 import styles from "./showcase-ecology-services.module.css";
+import {validCredentialPolicy,credentialEvidenceValid,credentialsReady,type CredentialPolicy,type CredentialEvidence,type CredentialApproval} from "@/lib/workbench/ecology-credentials";
 import {validMaterialForm,validMaterialAnswers,materialsApproved,registrationFromMaterials,type MaterialForm,type CustomerMaterials,type MaterialField,type MaterialAnswers,type MaterialValue} from "@/lib/workbench/ecology-material-form";
 
 type Service = {
   id: string; name: string; category: string; categoryId?:string; description: string;
-  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;materialForm?:MaterialForm;scope?:string;regionCode?:string;serviceTargetRegion?:string;dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
+  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;materialForm?:MaterialForm;credentialPolicy?:CredentialPolicy;scope?:string;regionCode?:string;serviceTargetRegion?:string;dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
 };
 type ServiceDisplay={icon:string;color:string;points:string[];detail:string;duration:string;materials:string;delivery:string;aftercare:string};
 const serviceIcons={building:Building2,badge:BadgeCheck,file:ClipboardCheck,check:CheckCircle2,shield:ShieldCheck,document:FileText,finance:Landmark,tax:Calculator,law:Scale,global:Globe,store:Store,cart:ShoppingCart,product:Package,logistics:Truck,warehouse:Warehouse,photo:Camera,image:Image,video:Video,design:Palette,marketing:Megaphone,analytics:BarChart3,ai:Bot,code:Code,data:Database,training:GraduationCap,support:Headset,people:Users,language:Languages,payment:CreditCard,business:Briefcase,contract:FileSignature,other:Settings};
@@ -188,7 +189,7 @@ export async function submitEcologyOffer(org:string,member:string,category:Ecolo
 
 // Platform catalog qualifications are independent of historical supplier offers.
 export const ecologyQualificationKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
-export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string;approvedRegionCode?:string;verifiedProviderLocation?:string;applicationPriceAcceptedAt?:string;pauseSource?:"provider"|"platform"};
+export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string;approvedRegionCode?:string;verifiedProviderLocation?:string;applicationPriceAcceptedAt?:string;credentialSubmission?:{policy:CredentialPolicy;evidence:CredentialEvidence[]};credentialApproval?:CredentialApproval;pauseSource?:"provider"|"platform"};
 const marketCategoryKey="shuomi:ecology-market-categories-demo-v1";
 type MarketCategory={id:string;name:string;sort:number;enabled:boolean};
 const defaultMarketCategories=():MarketCategory[]=>["公司注册","商标注册","其他服务"].map((name,i)=>({id:name,name,sort:(i+1)*10,enabled:true}));
@@ -224,8 +225,8 @@ function readCatalogTerms():CatalogTerm[]{
    const saleCents=t?.saleCents??d?.saleCents,supplierCents=t?.supplierCents,active=t?.active??true,draft=t?.draft??false;
    if(!Number.isSafeInteger(saleCents)||saleCents<=0||saleCents>100000000||!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>saleCents||typeof active!=="boolean"||typeof draft!=="boolean"||active&&draft||typeof t.scope!=="string"||t.scope.length>1000||!Number.isFinite(Date.parse(t.updatedAt)))throw Error("服务配置异常");
    if(t.regionCode!==undefined&&!validCoverage(t.regionCode)||t.serviceTargetRegion!==undefined&&!validCoverage(t.serviceTargetRegion)||t.dispatchPriority!==undefined&&!["customer","service","pool"].includes(t.dispatchPriority)||t.dispatchWaitMinutes!==undefined&&(!Number.isSafeInteger(t.dispatchWaitMinutes)||t.dispatchWaitMinutes<1||t.dispatchWaitMinutes>10080)||t.dispatchExpand!==undefined&&typeof t.dispatchExpand!=="boolean")throw Error("服务地区配置异常");
-   if(t.materialForm!==undefined&&!validMaterialForm(t.materialForm))throw Error("服务资料配置异常");
-   const categoryId=t.categoryId??p?.category??d?.service.categoryId;if(!validCategoryId(categoryId))throw Error("服务分类异常");byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...resolve(service,categoryId),finalCents:saleCents,scope:t.scope,materialForm:t.materialForm,regionCode:t.regionCode,serviceTargetRegion:t.serviceTargetRegion,dispatchPriority:t.dispatchPriority,dispatchWaitMinutes:t.dispatchWaitMinutes,dispatchExpand:t.dispatchExpand}});
+   if(t.materialForm!==undefined&&!validMaterialForm(t.materialForm))throw Error("服务资料配置异常");if(t.credentialPolicy!==undefined&&!validCredentialPolicy(t.credentialPolicy))throw Error("服务专项资质配置异常");
+   const categoryId=t.categoryId??p?.category??d?.service.categoryId;if(!validCategoryId(categoryId))throw Error("服务分类异常");byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...resolve(service,categoryId),finalCents:saleCents,scope:t.scope,materialForm:t.materialForm,credentialPolicy:t.credentialPolicy,regionCode:t.regionCode,serviceTargetRegion:t.serviceTargetRegion,dispatchPriority:t.dispatchPriority,dispatchWaitMinutes:t.dispatchWaitMinutes,dispatchExpand:t.dispatchExpand}});
   }
   const result=[...byId.values()];return new Set(result.map(t=>t.service.name)).size===result.length?result:[];
  }catch{return []}
@@ -233,7 +234,7 @@ function readCatalogTerms():CatalogTerm[]{
 function catalogService(id:string|undefined){return readCatalogTerms().find(t=>t.id===id)?.service??services.find(s=>s.id===id)}
 function currentMarketServices():Service[]{const enabled=new Set(visibleMarketCategories().map(c=>c.id));return readCatalogTerms().filter(t=>t.active&&enabled.has(t.service.categoryId??t.service.category)).map(t=>({...t.service,finalCents:t.saleCents}))}
 export function readEcologySupplyCatalog(){
- return readCatalogTerms().map(t=>({id:t.id,name:t.service.name,category:t.service.category,supplierCents:t.supplierCents,customerCents:t.saleCents,active:t.active,draft:t.draft,description:t.service.description,regionCode:t.service.regionCode,serviceTargetRegion:t.service.serviceTargetRegion,dispatchPriority:t.service.dispatchPriority,dispatchWaitMinutes:t.service.dispatchWaitMinutes,dispatchExpand:t.service.dispatchExpand}));
+ return readCatalogTerms().map(t=>({id:t.id,name:t.service.name,category:t.service.category,supplierCents:t.supplierCents,customerCents:t.saleCents,active:t.active,draft:t.draft,description:t.service.description,credentialPolicy:t.service.credentialPolicy,regionCode:t.service.regionCode,serviceTargetRegion:t.service.serviceTargetRegion,dispatchPriority:t.service.dispatchPriority,dispatchWaitMinutes:t.service.dispatchWaitMinutes,dispatchExpand:t.service.dispatchExpand}));
 }
 function qualificationRows():EcologyQualification[]{
  const rows=JSON.parse(localStorage.getItem(ecologyQualificationKey)||"[]");
@@ -245,22 +246,27 @@ export function readEcologyQualifications(org:string,member:string){
  const provider=readApprovedEcologyProvider(org,member);if(!provider)return [];
  try{return qualificationRows().filter(r=>r.providerId===provider.id)}catch{return []}
 }
-export async function applyEcologyQualifications(org:string,member:string,ids:string[],capability:string,acceptedPrices?:Record<string,number>){
+export async function applyEcologyQualifications(org:string,member:string,ids:string[],capability:string,acceptedPrices?:Record<string,number>,credentials?:Record<string,{policy:CredentialPolicy;evidence:CredentialEvidence[]}>){
  if(!expansionScoped(org,member)||!capability.trim()||capability.trim().length>1000||!ids.length||new Set(ids).size!==ids.length)throw Error("请选择标准服务并填写服务能力及资质说明");
  return ecoLocked(org,member,()=>{
   const p=readApprovedEcologyProvider(org,member),catalog=readEcologySupplyCatalog(),rows=qualificationRows();
   if(!p||ids.some(id=>!catalog.some(s=>s.id===id&&(s.active||s.draft))||rows.some(r=>r.providerId===p.id&&r.serviceId===id&&r.status!=="已驳回")))throw Error("服务不可申请或已有承接记录");
   if(acceptedPrices&&ids.some(id=>acceptedPrices[id]!==catalog.find(s=>s.id===id)?.supplierCents))throw Error("承接价已变化，请重新查看并确认");
+  for(const id of ids){const policy=catalog.find(s=>s.id===id)?.credentialPolicy,submitted=credentials?.[id];if(policy?.requirements.length&&(!submitted||JSON.stringify(submitted.policy)!==JSON.stringify(policy)||!credentialEvidenceValid(policy,submitted.evidence)))throw Error("请提交完整且有效的专项资质演示凭证");}
   const now=new Date().toISOString();
-  const next=ids.map(serviceId=>({id:"ECO-QUAL-"+crypto.randomUUID(),providerId:p.id,serviceId,supplierCents:catalog.find(s=>s.id===serviceId)!.supplierCents,capability:capability.trim(),createdAt:now,applicationPriceAcceptedAt:acceptedPrices?now:undefined,status:"待审核" as const}));
+  const next=ids.map(serviceId=>({id:"ECO-QUAL-"+crypto.randomUUID(),providerId:p.id,serviceId,supplierCents:catalog.find(s=>s.id===serviceId)!.supplierCents,capability:capability.trim(),createdAt:now,applicationPriceAcceptedAt:acceptedPrices?now:undefined,credentialSubmission:catalog.find(s=>s.id===serviceId)?.credentialPolicy?.requirements.length?credentials?.[serviceId]:undefined,status:"待审核" as const}));
   localStorage.setItem(ecologyQualificationKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(ecologyProviderChanged));return next;
  });
+}
+export async function renewEcologyCredentials(org:string,member:string,id:string,submission:{policy:CredentialPolicy;evidence:CredentialEvidence[]}){
+ if(!expansionScoped(org,member))throw Error("当前账号不可操作");
+ return ecoLocked(org,member,()=>{const p=readApprovedEcologyProvider(org,member),rows=qualificationRows(),r=rows.find(q=>q.id===id&&q.providerId===p?.id),policy=catalogService(r?.serviceId)?.credentialPolicy;if(!r||!policy?.requirements.length||!["可接单","待确认结算价","已暂停","待审核"].includes(r.status)||r.pauseSource==="platform"||JSON.stringify(policy)!==JSON.stringify(submission.policy)||!credentialEvidenceValid(policy,submission.evidence))throw Error("请核对当前资质要求，或联系硕米处理");const next:EcologyQualification={...r,credentialSubmission:submission,credentialApproval:undefined,status:"待审核",confirmedAt:undefined,applicationPriceAcceptedAt:undefined};localStorage.setItem(ecologyQualificationKey,JSON.stringify(rows.map(q=>q.id===id?next:q)));window.dispatchEvent(new Event(ecologyProviderChanged));});
 }
 export async function confirmEcologyQualification(org:string,member:string,id:string,expectedCents:number){
  if(!expansionScoped(org,member))throw Error("当前账号不可操作");
  return ecoLocked(org,member,()=>{
   const p=readApprovedEcologyProvider(org,member),rows=qualificationRows(),r=rows.find(x=>x.id===id&&x.providerId===p?.id),current=readEcologySupplyCatalog().find(s=>s.id===r?.serviceId);
-  if(!r||r.status!=="待确认结算价"||r.supplierCents!==expectedCents||current?.supplierCents!==expectedCents||!regionAuthorized(current?.regionCode,r.approvedRegionCode))throw Error("资格或结算价已变化，请由硕米重新审核");
+  if(!r||r.status!=="待确认结算价"||r.supplierCents!==expectedCents||current?.supplierCents!==expectedCents||!credentialsReady(current?.credentialPolicy,r.credentialApproval)||!regionAuthorized(current?.regionCode,r.approvedRegionCode))throw Error("资格或结算价已变化，请由硕米重新审核");
   localStorage.setItem(ecologyQualificationKey,JSON.stringify(rows.map(x=>x.id===id?{...x,status:"可接单",confirmedAt:new Date().toISOString(),pauseSource:undefined}:x)));window.dispatchEvent(new Event(ecologyProviderChanged));
  });
 }
@@ -268,7 +274,7 @@ export async function changeEcologyQualificationPause(org:string,member:string,i
  if(!expansionScoped(org,member))throw Error("当前账号不可操作");
  return ecoLocked(org,member,()=>{
   const p=readApprovedEcologyProvider(org,member),rows=qualificationRows(),r=rows.find(x=>x.id===id&&x.providerId===p?.id),current=readEcologySupplyCatalog().find(s=>s.id===r?.serviceId);
-  if(!r||!current||!r.confirmedAt||r.supplierCents!==current.supplierCents||!regionAuthorized(current.regionCode,r.approvedRegionCode))throw Error("资格、价格或地区已变化，请联系硕米重新核验");
+  if(!r||!current||!r.confirmedAt||r.supplierCents!==current.supplierCents||(!pause&&!credentialsReady(current.credentialPolicy,r.credentialApproval))||!regionAuthorized(current.regionCode,r.approvedRegionCode))throw Error("资格、价格或地区已变化，请联系硕米重新核验");
   if(pause?r.status!=="可接单":r.status!=="已暂停"||r.pauseSource!=="provider")throw Error("当前状态不可自行操作");
   localStorage.setItem(ecologyQualificationKey,JSON.stringify(rows.map(x=>x.id===id?{...x,status:pause?"已暂停":"可接单",pauseSource:pause?"provider":undefined}:x)));window.dispatchEvent(new Event(ecologyProviderChanged));
  });
@@ -276,10 +282,11 @@ export async function changeEcologyQualificationPause(org:string,member:string,i
 function matchingCatalogQualification(org:string,member:string,serviceId:string,cents:number,requiredRegion?:string){
  const provider=readApprovedEcologyProvider(org,member);if(!provider||!expansionScoped(org,member))return undefined;
  let rows:EcologyQualification[];try{rows=qualificationRows().filter(r=>r.providerId===provider.id&&r.serviceId===serviceId)}catch{return undefined}
- if(rows.length){const identity={organizationId:org,memberId:member,providerId:provider.id};const candidates=ecologyQualifiedCandidates({serviceId,supplierCents:cents,requiredRegion},[identity],rows.map(q=>({...q,...identity,qualificationId:q.id,verifiedLocation:q.verifiedProviderLocation})));return rows.find(r=>candidates.some(q=>q.qualificationId===r.id));}
+ const policy=catalogService(serviceId)?.credentialPolicy;
+ if(rows.length){rows=rows.filter(r=>credentialsReady(policy,r.credentialApproval));const identity={organizationId:org,memberId:member,providerId:provider.id};const candidates=ecologyQualifiedCandidates({serviceId,supplierCents:cents,requiredRegion},[identity],rows.map(q=>({...q,...identity,qualificationId:q.id,verifiedLocation:q.verifiedProviderLocation})));return rows.find(r=>candidates.some(q=>q.qualificationId===r.id));}
  // Retain exact previously-approved catalog offers as migrated cooperation; new
  // qualification applications supersede them, including paused/rejected records.
- if(requiredRegion!==undefined&&requiredRegion!=="ANY")return undefined; // legacy offers carry no reviewed region authorization
+ if(policy?.requirements.length||requiredRegion!==undefined&&requiredRegion!=="ANY")return undefined; // legacy offers carry no reviewed region authorization
  const product=catalogService(serviceId);
  return readApprovedEcologyOffers(org,member).find(o=>o.category==="企业服务"&&o.name===product?.name&&parseDemoCny(o.price)===cents);
 }
