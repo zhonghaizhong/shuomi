@@ -7,8 +7,21 @@ import {isPaidProviderPurchase,purchaseStatusOf,type ProviderPurchaseSnapshot} f
 import {approvedPartnerRoute,verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {orderAmounts} from "@/lib/workbench/provider-commerce";
 import {readDemoStoreBindings} from "./store-binding-demo";
+import {readDemoSelectedCatalog,preferredApprovedSku} from "./preferred-application-store";
 export const partnerInboundKey="shuomi:admin-partner-inbound-demo-v1:SM-ENT-000001:admin";
 export const partnerStockProjectionKey="shuomi:admin-partner-stock-projection-v1:SM-ENT-000001:admin";
+/** Match the same reviewed product and SKU source used by the existing admin inventory projection.
+ * An independently received item does not itself authorize checkout. */
+function validReceiptSource(org:string,member:string,r:PartnerReceipt&{applicationId?:string}){
+ if(selectedCatalogFixtures.some(p=>p.id===r.productId&&p.supplierId===r.supplierId&&p.skus.some(s=>s.id===r.skuId)))return r.applicationId===undefined;
+ if(r.supplierId!==org||!r.productId.startsWith("OWN-DEMO-")||typeof r.applicationId!=="string"||!r.applicationId.trim())return false;
+ const matches=readDemoSelectedCatalog(org,member).filter(s=>s.applicationId===r.applicationId&&"OWN-DEMO-"+s.product.sourceProductId===r.productId);
+ if(matches.length!==1)return false;
+ const {product,supply}=matches[0],snapshots=product.skuSnapshots??[];
+ if(snapshots.length!==product.skuCount||new Set(snapshots.map(s=>s.skuCode)).size!==snapshots.length)return false;
+ const offers=Object.keys(supply.skuPrices??{}).filter(k=>preferredApprovedSku(product,k)?.skuCode===r.skuId);
+ return offers.length===1&&snapshots.some(s=>s.skuCode===r.skuId);
+}
 export function readPartnerStockProjection(org:string,member:string,exclude?:{storeId:string;orderId:string;purchaseId:string}){
  if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return null;
  const raw:unknown=JSON.parse(localStorage.getItem(partnerInboundKey)||"[]");
@@ -18,7 +31,7 @@ export function readPartnerStockProjection(org:string,member:string,exclude?:{st
  if(receipts.length&&(!Array.isArray(registry)||receipts.some(r=>!r||!registry.some(w=>w&&w.kind==="partner"&&w.id===r.warehouseId))))throw Error("合作仓登记来源缺失");
  const scopes=new Map<string,PartnerStockScope>();
  for(const r of receipts){
-  if(!r||!selectedCatalogFixtures.some(p=>p.id===r.productId&&p.supplierId===r.supplierId&&p.skus.some(s=>s.id===r.skuId)))throw Error("合作仓商品来源不存在");
+  if(!r||!validReceiptSource(org,member,r))throw Error("合作仓商品来源不存在");
   const scope={warehouseId:r.warehouseId,supplierId:r.supplierId,productId:r.productId,skuId:r.skuId};scopes.set(JSON.stringify(scope),scope);
  }
  const orders:PartnerStockOrder[]=[],returns:PartnerReturn[]=[];
