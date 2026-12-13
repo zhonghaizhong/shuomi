@@ -419,17 +419,27 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   if(refundCost){
    await modal.getByRole("button",{name:"申请售后",exact:true}).click();
    await modal.getByLabel("申请退款金额（元）").fill("500");
-   await modal.getByLabel("售后原因").fill("已接单但取消办理");
+   await modal.getByLabel("服务售后原因",{exact:true}).selectOption("取消服务");
+   await modal.getByLabel("售后原因",{exact:true}).fill("已接单但取消办理");
    await modal.getByRole("button",{name:"提交售后申请"}).click();
    await workspace.getByRole("button",{name:"售后管理",exact:true}).click();
    const afterRow=workspace.getByRole("table").getByRole("row").filter({hasText:"AF-DEMO-"});
+   await expect(workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button")).toHaveCount(4);
+   await expect(afterRow).toContainText("中国公司注册");await expect(afterRow).toContainText("全额退款");await expect(afterRow).toContainText("取消服务");
+   await workspace.getByLabel("售后类型",{exact:true}).selectOption("部分退款");await expect(afterRow).toHaveCount(0);
+   await workspace.getByLabel("售后类型",{exact:true}).selectOption("取消服务");await expect(afterRow).toHaveCount(1);
+   await workspace.getByLabel("售后类型",{exact:true}).selectOption("");
+   await expect(workspace.getByRole("button",{name:"上一页",exact:true})).toBeDisabled();
    await afterRow.getByRole("button",{name:"去处理"}).click();
    const panel=workspace.getByRole("region",{name:"供货售后处理"});
    await panel.getByLabel("处理说明").fill("已发生50元演示办理费用");
+   await expect(panel.getByLabel("处理凭证（选填）")).toBeVisible();
    await panel.getByRole("button",{name:"同意售后"}).click();
+   await expect(afterRow.getByRole("button",{name:"查看进度"})).toBeVisible();
    await admin.goto("/shuomi/admin/#finance/aftercare");
    const fr=admin.locator("#tablearea tbody tr");
    await fr.getByRole("button",{name:"去审核"}).click();
+   await expect(admin.getByRole("dialog")).toContainText("取消服务");
    await admin.locator("#afterSupplier").fill("300");
    await admin.locator("#afterNote").fill("供应商保留50元已发生服务成本");
    await admin.getByRole("button",{name:"确认退款方案"}).click();
@@ -437,6 +447,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
    await fr.getByRole("button",{name:"去退款"}).click();
    await admin.getByRole("button",{name:"确认模拟退款成功"}).click();
    await expect(modal).toContainText("已全额退款");
+   await expect(afterRow).toContainText("¥300.00");await expect(afterRow.getByRole("button",{name:"查看详情"})).toBeVisible();
    await admin.goto("/shuomi/admin/#finance/settlement");
    await admin.locator("#settleDays").fill("0");
    await admin.locator("#settleNote").fill("验收专用：0天保障期");
