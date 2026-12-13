@@ -359,12 +359,16 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await supplier.goto(base+"/my-supply/ecology");
   const workspace=supplier.locator("[data-my-supply]");
   await workspace.getByRole("button",{name:"订单管理",exact:true}).click();
-  await expect(workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button")).toHaveCount(5);
+  await expect(workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button")).toHaveCount(6);
   await expect(workspace.getByRole("columnheader",{name:"下单时间",exact:true})).toBeVisible();
   await expect(workspace.getByRole("button",{name:"上一页",exact:true})).toBeDisabled();
   const row=workspace.getByRole("row").filter({hasText:"中国公司注册"});
   await expect(row).toHaveCount(0);
   await modal.getByRole("button",{name:"模拟支付成功",exact:true}).click();
+  await expect(row).toHaveCount(0);
+  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+  await admin.getByRole("button",{name:"核验办理资料"}).click();
+  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
   await expect(row).toHaveCount(1);
   const qualKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
   const orderKey="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
@@ -494,12 +498,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
    await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"{}").books?.ecology?.statements?.at(-1)?.payableCents,ledgerKey)).toBe(5000);
    return;
   }
-  await row.getByRole("button",{name:"提交交付",exact:true}).click();
+  await row.getByRole("button",{name:"去处理",exact:true}).click();
   await expect(detail.getByRole("button",{name:"提交交付（演示）"})).toBeDisabled();
-  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
-  await admin.getByRole("button",{name:"核验办理资料"}).click();
-  await admin.locator("#ecoMaterialChecked").check();
-  await admin.getByRole("button",{name:"确认中转"}).click();
+  await detail.getByRole("button",{name:"成果交付",exact:true}).click();
   await detail.getByLabel("交付成果说明").fill("第一次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待硕米审核");
@@ -516,7 +517,8 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await admin.locator("#ecoDeliveryNote").fill("补充演示成果说明");
   await admin.getByRole("button",{name:"退回重做"}).click();
   await expect(row).toContainText("待重新交付");
-  await row.getByRole("button",{name:"重新交付",exact:true}).click();
+  await row.getByRole("button",{name:"去处理",exact:true}).click();
+  await detail.getByRole("button",{name:"成果交付",exact:true}).click();
   await expect(detail).toContainText("补充演示成果说明");
   await detail.getByLabel("交付成果说明").fill("第二次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
@@ -710,7 +712,7 @@ test("platform can publish an offline-arranged service without online provider e
  expect(stored.procurement).toMatchObject({saleId:stored.id,supplierCents:20000,serviceId:stored.serviceId});expect(stored.procurement.assignee).toBeUndefined();expect(stored.customerMaterials.status).toBe("待审核");expect(stored.customerMaterials.form.version).toBe(1);
  expect(stored.customerMaterials.form.fields.map((f:{label:string,type:string})=>[f.label,f.type])).toEqual([["企业名称","text"],["办理类型","select"]]);const material=buyer.locator("dialog[open]").getByRole("region",{name:"客户办理资料",exact:true});await expect(material).toHaveCount(1);await expect(material).toContainText("V1");const companyField=material.locator(`[data-material-field-id="${stored.customerMaterials.form.fields[0].id}"]`).getByRole("textbox");expect(stored.customerMaterials.answers[stored.customerMaterials.form.fields[0].id]).toBe("演示甲公司");await expect(material).toContainText("待审核");
  await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByRole("tab",{name:"客户资料配置",exact:true}).click();await dialog.locator("[data-material-field=label]").first().fill("新版企业名称");await dialog.getByRole("button",{name:"保存配置"}).click();
- await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");const purchase=page.locator("#tablearea tbody tr").filter({hasText:stored.id});await expect(purchase).toContainText("资料待审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toHaveCount(0);await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示甲公司");await dialog.locator("[data-eco-correction-field]").first().check();await dialog.getByLabel("审核意见").fill("请补充企业名称");await dialog.getByRole("button",{name:"退回补充"}).click();await expect(material).toContainText("待补充");await expect(companyField).toHaveValue("演示甲公司");await expect(material.getByRole("combobox")).toHaveCount(0);await companyField.fill("演示乙公司");await material.getByRole("button",{name:"提交办理资料"}).click();await expect(purchase).toContainText("资料待审核");await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示乙公司");await dialog.getByRole("button",{name:"审核通过",exact:true}).click();await expect(material).toContainText("已审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toBeVisible();
+ await expect(dialog).not.toBeVisible();await page.locator('#nav [data-sub="serviceProcurements"]').click();await expect(page).toHaveURL(/#ecosystem\/serviceProcurements$/);const purchase=page.locator("#tablearea tbody tr").filter({hasText:stored.id});await expect(purchase).toContainText("资料待审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toHaveCount(0);await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示甲公司");await dialog.locator("[data-eco-correction-field]").first().check();await dialog.getByLabel("审核意见").fill("请补充企业名称");await dialog.getByRole("button",{name:"退回补充"}).click();await expect(material).toContainText("待补充");await expect(companyField).toHaveValue("演示甲公司");await expect(material.getByRole("combobox")).toHaveCount(0);await companyField.fill("演示乙公司");await material.getByRole("button",{name:"提交办理资料"}).click();await expect(purchase).toContainText("资料待审核");await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示乙公司");await dialog.getByRole("button",{name:"审核通过",exact:true}).click();await expect(material).toContainText("已审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toBeVisible();
  }finally{await buyer.close()}
 });
 
