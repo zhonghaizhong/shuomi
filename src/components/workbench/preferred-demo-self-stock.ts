@@ -6,6 +6,7 @@ import {preferredApprovedSkuId,type PreferredProductSnapshot,type PreferredSuppl
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {isPaidProviderPurchase,purchaseStatusOf,validateProviderCheckout,type PurchaseFields} from "./showcase-procurement-model";
 import {readAftercare,readAftercareOrder,sameSource} from "./provider-demo-aftercare";
+import {verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {orderAmounts} from "@/lib/workbench/provider-commerce";
 import type {InventoryPosition} from "./provider-demo-inventory";
 
@@ -41,12 +42,25 @@ export function preferredWarehouseInventory(org:string,member:string,source:Sour
    for(const o of rows){
     if(o.supplyProductId!==productId||o.supplySkuId!==skuId||!o.purchaseId)continue;
     const p=o.providerPurchase;
-    if(o.fulfillmentSource!=="硕米优选"||!p||!o.purchaseCost||p.applicationId!==source.applicationId||p.warehouse?.kind!==warehouse.kind||p.warehouse.id!==warehouse.id||p.warehouse.revision!==warehouse.revision||p.price.itemId!==offerKey||p.officialAgreement)throw Error("采购仓库来源异常");
+    if(o.fulfillmentSource!=="硕米优选"||!p||!o.purchaseCost||p.applicationId!==source.applicationId||p.price.itemId!==offerKey)throw Error("采购仓库来源异常");
+    const partner=p.warehouse?.kind==="partner";
+    if(partner){
+     if(!p.officialAgreement)throw Error("合作仓原成交协议缺失");
+     verifyPinnedOfficialAgreement(p,p.price.quantity);
+    }else if(p.warehouse?.kind!==warehouse.kind||p.warehouse.id!==warehouse.id||p.warehouse.revision!==warehouse.revision||p.officialAgreement)throw Error("采购仓库来源异常");
     validateProviderCheckout(p,o.purchaseCost,{organizationId:org,memberId:member,productId,skuId,country:o.purchaseCost.country,quantity:o.purchaseCost.quantity});
     if(Math.round((o.purchaseAmountCny??-1)*100)!==p.totalCents)throw Error("采购金额异常");
     const id=JSON.stringify([store.id,o.id,o.purchaseId]);if(seen.has(id))throw Error("采购凭证重复");seen.add(id);
     const paid=isPaidProviderPurchase(o,org,member),status=purchaseStatusOf(o),quantity=p.price.quantity;
     if(o.purchasePayment&&!paid)throw Error("付款凭证异常");
+    // Verified partner purchases belong exclusively to the partner ledger.
+    // They must neither reserve original stock nor invalidate its balance.
+    if(partner){
+     const shipped=!!o.shippedAt||status==="运输中"||status==="已完成"||o.stage>=3;
+     if(shipped&&(!paid||!o.shippedAt||!Number.isFinite(Date.parse(o.shippedAt))))throw Error("合作仓发货凭证异常");
+     if(!paid&&status!=="待支付"&&status!=="已关闭")throw Error("合作仓采购状态异常");
+     continue;
+    }
     const ref={kind:"preferred" as const,id:o.purchaseId,storeId:store.id,originalId:o.id};
     const related=cases.filter(c=>sameSource(c.source,ref));
     const shipped=!!o.shippedAt||status==="运输中"||status==="已完成"||o.stage>=3;
