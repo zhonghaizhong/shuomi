@@ -38,6 +38,7 @@ export type PreferredApplicationRecord={
  reviewNote:string;reviewOrigin:"未审核"|"仅演示";
  products:PreferredProductSnapshot[];supply:PreferredSupply;
  secondaryOptimization?: "待二次优化"|"已完成";
+ imageOptimizationRequired?:boolean; originalProducts?:PreferredProductSnapshot[]; imageOptimizationStatus?:ImageOptimizationTask["status"];
 };
 export type PreferredCandidate={
  product:OwnProductRecord;optimized?:OptimizedDataset;
@@ -46,16 +47,27 @@ export type PreferredCandidate={
  lastRejected?:string;
 };
 const key=(org:string,member:string)=>"shuomi:preferred-applications-demo-v2:"+encodeURIComponent(org)+":"+encodeURIComponent(member);
-// Explicit administrator-demo workspace only. Share a bounded product summary, never supplier contacts, phone, street address, prices or documents.
+// Explicit administrator-demo workspace only. Share bounded submitted product and supply materials for this demo only; never contacts, phone, street address or private documents.
 export const preferredReviewBridgePrefix="shuomi:admin-review-demo-v1:selection:";
 const bridgeScope=(org:string,member:string)=>org==="SM-ENT-000001"&&member==="admin";
 const bridgeKey=(id:string)=>preferredReviewBridgePrefix+encodeURIComponent(id);
-type PreferredReviewSummary={products:{name:string;skuCodes:string[];versionName:string}[];supplyKind:string;warehouseMode:string;origin:string;dispatch:string;agreement:boolean};
+type ReviewSku={id:number;code:string;name:string;images:string[];imageCount:number;price?:string;quantity?:string;moq?:string;weight?:string;size?:string};
+type PreferredReviewSummary={products:{name:string;skuCodes:string[];versionName:string;sourceProductId?:string;category?:string;description?:string;image?:string;skus?:ReviewSku[]}[];supplyKind:string;warehouseMode:string;origin:string;dispatch:string;agreement:boolean;returns?:string;moq?:string;currency?:string;stock?:string;productionCapacity?:string;supplierName?:string;warehouseName?:string;tierPrices?:string};
 function preferredReviewSummary(row:PreferredApplicationRecord):PreferredReviewSummary|undefined{
  if(row.products.length>100||row.products.some(p=>p.skuCount>256))return undefined;
- return {products:row.products.map(p=>({name:p.name.slice(0,200),skuCodes:(p.skuSnapshots?.map(s=>s.skuCode)??[]).slice(0,256).map(s=>s.slice(0,128)),versionName:p.versionName.slice(0,200)})),supplyKind:row.supply.supplyKind??"",warehouseMode:row.supply.warehouseMode??"",origin:row.supply.origin.slice(0,200),dispatch:row.supply.dispatch.slice(0,200),agreement:row.supply.supplierAgreement===true};
+ // Only the designated demo workspace. Keep the immutable submission snapshot
+ // bounded; unsupported images are explicitly unavailable, not substituted.
+ let imageBudget=384000;
+ const safeImage=(src:string):string=>{
+  if(typeof src!=="string"||src.length>imageBudget||!(/^(?:\/shuomi\/assets\/|\/assets\/)[a-zA-Z0-9_./%-]+$/.test(src)&&!src.includes("..")||/^https:\/\/[^\s<>"']+$/i.test(src)||/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(src)))return "";
+  imageBudget-=src.length;return src;
+ };
+ const bounded=(v:unknown,max=200)=>typeof v==="string"?v.slice(0,max):"";
+ return {products:row.products.map(p=>({name:bounded(p.name),skuCodes:(p.skuSnapshots?.map(s=>s.skuCode)??[]).slice(0,256).map(s=>bounded(s,128)),versionName:bounded(p.versionName),sourceProductId:bounded(p.sourceProductId,128),category:bounded(p.category),description:bounded(p.description,2000),image:safeImage(p.image),skus:(p.skuSnapshots??[]).slice(0,256).map(s=>{const offer=row.supply.skuPrices?.[p.sourceProductId+":"+s.id];return {id:s.id,code:bounded(s.skuCode,128),name:bounded(s.name),images:[...new Set(s.images)].slice(0,8).map(safeImage).filter(Boolean),imageCount:s.images.length,price:bounded(offer?.price,40),quantity:bounded(offer?.quantity,40),moq:bounded(offer?.moq,40),weight:bounded(offer?.weight,40),size:bounded(offer?.size,100)}})})),supplyKind:row.supply.supplyKind??"",warehouseMode:row.supply.warehouseMode??"",origin:bounded(row.supply.origin),dispatch:bounded(row.supply.dispatch),agreement:row.supply.supplierAgreement===true,returns:bounded(row.supply.returns,1000),moq:bounded(row.supply.moq,40),currency:bounded(row.supply.currency,16),stock:bounded(row.supply.stock,40),productionCapacity:bounded(row.supply.productionCapacity,200),supplierName:bounded(row.supply.supplierName,200),warehouseName:bounded(row.supply.warehouseName,200),tierPrices:bounded(row.supply.tierPrices,1000)};
 }
-type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[];preferredSummary?:PreferredReviewSummary};
+type ImageOptimizationResult={productId:string;skuId:number;images:string[]};
+type ImageOptimizationTask={id:string;agentId:string;status:"待执行"|"待提交结果"|"待确认优化结果"|"已确认";results?:ImageOptimizationResult[];confirmedAt?:string;source?:string};
+type BridgeReview={imageOptimizationRequired?:boolean;imageOptimization?:ImageOptimizationTask;schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[];preferredSummary?:PreferredReviewSummary};
 function readBridge(org:string,member:string,id:string):BridgeReview|null{
  if(!bridgeScope(org,member))return null;
  try{const x=JSON.parse(localStorage.getItem(bridgeKey(id))||"null");return x?.schema===1&&x.section==="selectionReview"&&x.id===id&&x.organizationId===org&&x.memberId===member&&["待审核","已通过","未通过"].includes(x.status)?x:null}catch{return null}
@@ -63,12 +75,19 @@ function readBridge(org:string,member:string,id:string):BridgeReview|null{
 function shareBridge(org:string,member:string,row:PreferredApplicationRecord,productKeys?:string[]){
  if(!bridgeScope(org,member))return;
  try{const old=readBridge(org,member,row.id);if(old&&old.status!=="待审核")return;
- const record:BridgeReview={schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),...((productKeys||old?.productKeys)?{productKeys:productKeys||old?.productKeys}:{}),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(old?.preferredSummary?{preferredSummary:old.preferredSummary}:row.status==="待审核"?{preferredSummary:preferredReviewSummary(row)}:{}),...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
+ const record:BridgeReview={...(row.imageOptimizationRequired?{imageOptimizationRequired:true}:{}),...(old?.imageOptimization?{imageOptimization:old.imageOptimization}:{}),schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),...((productKeys||old?.productKeys)?{productKeys:productKeys||old?.productKeys}:{}),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(old?.preferredSummary?{preferredSummary:old.preferredSummary}:row.status==="待审核"?{preferredSummary:preferredReviewSummary(row)}:{}),...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
  localStorage.setItem(bridgeKey(row.id),JSON.stringify(record));}catch{throw Error("演示审核队列保存失败，请检查浏览器存储权限")}
+}
+function confirmedOptimizedProducts(row:PreferredApplicationRecord,review:BridgeReview|null):PreferredProductSnapshot[]|null{
+ const t=review?.imageOptimization,original=row.originalProducts??row.products;
+ if(!review?.imageOptimizationRequired||review.status!=="已通过"||!t||t.id!=="IMG-OPT-"+row.id||t.agentId!==SHUOMI_ADAPTATION_TEMPLATE_ID||t.status!=="已确认"||!t.confirmedAt||!Number.isFinite(Date.parse(t.confirmedAt))||t.source!==JSON.stringify(review.preferredSummary)||!Array.isArray(t.results))return null;
+ const expected=original.flatMap(p=>(p.skuSnapshots??[]).map(s=>({p,s})));
+ if(!expected.length||expected.length!==original.reduce((n,p)=>n+p.skuCount,0)||t.results.length!==expected.length||expected.some(({p,s})=>{const matches=t.results!.filter(x=>x.productId===p.sourceProductId&&x.skuId===s.id);return matches.length!==1||!Array.isArray(matches[0].images)||!matches[0].images.length||matches[0].images.length>8||matches[0].images.some(src=>typeof src!=="string"||src.length>384000||!(/^(?:\/shuomi\/assets\/|\/assets\/)[a-zA-Z0-9_./%-]+$/.test(src)&&!src.includes("..")||/^https:\/\/[^\s<>"']+$/i.test(src)||/^data:image\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(src))||preferredApprovedImages(p).includes(src))}))return null;
+ return original.map(p=>{const skuSnapshots=p.skuSnapshots!.map(s=>({...s,images:[...t.results!.find(x=>x.productId===p.sourceProductId&&x.skuId===s.id)!.images]}));return {...p,skuSnapshots,image:skuSnapshots[0].images[0],versionId:t.id+":"+p.sourceProductId,versionName:SHUOMI_ADAPTATION_TEMPLATE_NAME+" · 已确认图片优化"}})
 }
 export const preferredPublicationSourcePrefix="shuomi:preferred-publication-source-demo-v1:";
 export const preferredPublicationDecisionPrefix="shuomi:preferred-publication-decision-demo-v1:";
-export type PreferredDemoPublicationSource={schema:1;organizationId:string;memberId:string;applicationId:string;productId:string;versionId:string;name:string;skuCount:number;quoteIds:string[];optimizationComplete:boolean;hasProductMaterials:boolean;platformSkuIds?:string[]};
+export type PreferredDemoPublicationSource={schema:1;organizationId:string;memberId:string;applicationId:string;productId:string;versionId:string;name:string;skuCount:number;quoteIds:string[];optimizationComplete:boolean;imageOptimizationTaskId?:string;hasProductMaterials:boolean;platformSkuIds?:string[]};
 export function projectPreferredPublicationSources(org:string,member:string,rows:readonly PreferredApplicationRecord[]){
  if(!bridgeScope(org,member))return;
  const quotes=preferredDemoQuotes(org,member,rows);
@@ -77,11 +96,12 @@ export function projectPreferredPublicationSources(org:string,member:string,rows
  for(const row of [...rows].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))){
   const review=readBridge(org,member,row.id);
   if(row.status!=="已通过"||review?.status!=="已通过")continue;
+  const required=row.imageOptimizationRequired||review.imageOptimizationRequired,confirmed=required?confirmedOptimizedProducts(row,review):null;
   for(const p of row.products){
    const productId="OWN-DEMO-"+p.sourceProductId;
    if(seen.has(productId))continue;seen.add(productId);
    const q=quotes.filter(q=>q.applicationId===row.id&&q.sourceProductId===p.sourceProductId);
-   const source:PreferredDemoPublicationSource={schema:1,organizationId:org,memberId:member,applicationId:row.id,productId,versionId:p.versionId,name:p.name,skuCount:p.skuCount,quoteIds:q.map(x=>x.id).sort(),optimizationComplete:row.secondaryOptimization==="已完成",hasProductMaterials:!!p.name.trim()&&!!p.description.trim()&&preferredApprovedImages(p).length>0,...(row.supply.warehouseMode==="硕米仓库"&&p.skuSnapshots?.length===p.skuCount?{platformSkuIds:p.skuSnapshots.map(s=>s.skuCode).sort()}: {})};
+   const source:PreferredDemoPublicationSource={schema:1,organizationId:org,memberId:member,applicationId:row.id,productId,versionId:p.versionId,name:p.name,skuCount:p.skuCount,quoteIds:q.map(x=>x.id).sort(),optimizationComplete:row.secondaryOptimization==="已完成"&&(!required||!!confirmed&&confirmed.some(x=>JSON.stringify(x)===JSON.stringify(p))),...(required&&confirmed?{imageOptimizationTaskId:review.imageOptimization!.id}:{}),hasProductMaterials:!!p.name.trim()&&!!p.description.trim()&&preferredApprovedImages(p).length>0,...(row.supply.warehouseMode==="硕米仓库"&&p.skuSnapshots?.length===p.skuCount?{platformSkuIds:p.skuSnapshots.map(s=>s.skuCode).sort()}: {})};
    const k=preferredPublicationSourcePrefix+encodeURIComponent(productId),v=JSON.stringify(source);
    try{const raw=localStorage.getItem(k);const prior=JSON.parse(raw||"null");if(prior?.applicationId===row.id&&prior.optimizationComplete&&!source.optimizationComplete)continue;if(raw!==v)localStorage.setItem(k,v)}catch{/* unavailable source cannot authorize publication */}
   }
@@ -90,12 +110,14 @@ export function projectPreferredPublicationSources(org:string,member:string,rows
 /** Only explicitly released new products enter the showcase marketplace.
  * Legacy fixed catalog fixtures have a separate, existing publication path. */
 export function isPreferredDemoReleased(org:string,member:string,applicationId:string,product:PreferredProductSnapshot){
- if(!bridgeScope(org,member)||readBridge(org,member,applicationId)?.status!=="已通过")return false;
+ const review=readBridge(org,member,applicationId);
+ if(!bridgeScope(org,member)||review?.status!=="已通过")return false;
+ if(review.imageOptimizationRequired&&(!review.imageOptimization||review.imageOptimization.status!=="已确认"||product.versionId!==review.imageOptimization.id+":"+product.sourceProductId))return false;
  try{
   const id="OWN-DEMO-"+product.sourceProductId;
   const source=JSON.parse(localStorage.getItem(preferredPublicationSourcePrefix+encodeURIComponent(id))||"null") as PreferredDemoPublicationSource|null;
   const decision=JSON.parse(localStorage.getItem(preferredPublicationDecisionPrefix+encodeURIComponent(id))||"null");
-  return !!selectedCategoryForProduct(readSelectedCategoryDemo(localStorage),id)&&!!source&&source.schema===1&&source.organizationId===org&&source.memberId===member&&source.applicationId===applicationId&&source.productId===id&&source.versionId===product.versionId&&source.optimizationComplete&&source.hasProductMaterials&&source.skuCount===product.skuCount&&decision?.schema===1&&decision.productId===id&&decision.active===true&&decision.source===JSON.stringify(source)&&Array.isArray(decision.prices)&&decision.prices.length===source.quoteIds.length&&source.quoteIds.length===source.skuCount&&source.quoteIds.every((q,i)=>{const quote=JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:quote:"+q)||"null") as DemoProviderQuote|null;return quote?.id===q&&quote.applicationId===applicationId&&quote.sourceProductId===product.sourceProductId&&typeof decision.prices[i]==="string"&&decision.prices[i]===localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+q)&&!!readDemoProviderPrice(quote)&&!!readDemoDeliveryTerms(quote)});
+  return !!selectedCategoryForProduct(readSelectedCategoryDemo(localStorage),id)&&!!source&&source.schema===1&&source.organizationId===org&&source.memberId===member&&source.applicationId===applicationId&&source.productId===id&&source.versionId===product.versionId&&source.optimizationComplete&&(!review.imageOptimizationRequired||source.imageOptimizationTaskId===review.imageOptimization?.id)&&source.hasProductMaterials&&source.skuCount===product.skuCount&&decision?.schema===1&&decision.productId===id&&decision.active===true&&decision.source===JSON.stringify(source)&&Array.isArray(decision.prices)&&decision.prices.length===source.quoteIds.length&&source.quoteIds.length===source.skuCount&&source.quoteIds.every((q,i)=>{const quote=JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:quote:"+q)||"null") as DemoProviderQuote|null;return quote?.id===q&&quote.applicationId===applicationId&&quote.sourceProductId===product.sourceProductId&&typeof decision.prices[i]==="string"&&decision.prices[i]===localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+q)&&!!readDemoProviderPrice(quote)&&!!readDemoDeliveryTerms(quote)});
  }catch{return false}
 }
 export const preferredApplicationChanged="shuomi:preferred-applications-changed";
@@ -108,7 +130,17 @@ export function readPreferredApplications(org:string,member:string):PreferredApp
    Boolean(row&&typeof row==="object"&&typeof row.id==="string"&&["待审核","已通过","未通过"].includes(row.status)&&Array.isArray(row.products)&&row.supply&&typeof row.createdAt==="string")
   ):[];
   let changed=false;
-  const next=rows.map(row=>{const review=readBridge(org,member,row.id);if(row.status!=="待审核"||!review||review.status==="待审核")return row;changed=true;const approved=review.status==="已通过";return {...row,status:review.status,updatedAt:review.updatedAt,reviewOrigin:"仅演示" as const,secondaryOptimization:approved?"待二次优化" as const:undefined,reviewNote:approved?"后台演示审核通过，待官方模板二次优化；尚未进入优选展示。"+(review.reviewNote?" 审核意见："+review.reviewNote:""):review.reviewNote||"后台演示审核未通过，请补充后重新申请。"}});
+  const next=rows.map(row=>{
+   const review=readBridge(org,member,row.id);if(!review||review.status==="待审核")return row;
+   let result=row;
+   if(row.status==="待审核"){const approved=review.status==="已通过";result={...row,status:review.status,updatedAt:review.updatedAt,reviewOrigin:"仅演示",secondaryOptimization:approved?"待二次优化":undefined,reviewNote:approved?"后台演示审核通过，待官方模板二次优化；尚未进入优选展示。"+(review.reviewNote?" 审核意见："+review.reviewNote:""):review.reviewNote||"后台演示审核未通过，请补充后重新申请。"}}
+   if(result.status==="已通过"&&(result.imageOptimizationRequired||review.imageOptimizationRequired)){
+    const products=confirmedOptimizedProducts(result,review);
+    result={...result,imageOptimizationRequired:true,imageOptimizationStatus:review.imageOptimization?.status,secondaryOptimization:products?"已完成":"待二次优化",...(products?{originalProducts:result.originalProducts??result.products,products}:{})};
+   }
+   if(JSON.stringify(result)!==JSON.stringify(row))changed=true;
+   return result;
+  });
   if(changed)sessionStorage.setItem(key(org,member),JSON.stringify(next));
   projectPreferredPublicationSources(org,member,next);
   return next;
@@ -189,7 +221,7 @@ export function submitPreferredDemoApplication(org:string,member:string,productI
  const now=new Date().toISOString();
  const row:PreferredApplicationRecord={
   id:"SQ-DEMO-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase(),
-  createdAt:now,updatedAt:now,status:"待审核",
+  createdAt:now,updatedAt:now,status:"待审核",imageOptimizationRequired:bridgeScope(org,member),
   reviewNote:"演示申请已记录，等待审核。正式业务需要服务端审核与通知。",
   reviewOrigin:"未审核",
   products:eligible.map(c=>({...c!.snapshot!})),supply:{...supply}
@@ -239,6 +271,7 @@ export function simulatePreferredReview(org:string,member:string,id:string,decis
  if(typeof window==="undefined")throw Error("当前无法执行演示审核");
  const rows=readPreferredApplications(org,member),row=rows.find(item=>item.id===id);
  if(!row||row.status!=="待审核")throw Error("仅允许审核当前账号下的待审核演示申请");
+ if(row.imageOptimizationRequired)throw Error("请由管理后台审核客户端提交的申请");
  const next={...row,status:decision,secondaryOptimization:decision==="已通过"?"待二次优化" as const:undefined,updatedAt:new Date().toISOString(),reviewOrigin:"仅演示" as const,
   reviewNote:decision==="已通过"?"演示申请审核通过，待使用官方「硕米适配」模板完成二次优化；尚未进入优选展示。":reason?.trim()||"演示审核未通过：请补充资料后重新发起申请。"};
  shareBridge(org,member,next);
@@ -256,6 +289,7 @@ export function completePreferredSecondaryOptimizationDemo(org:string,member:str
  const rows=readPreferredApplications(org,member);
  const row=rows.find(item=>item.id===id);
  if(!row||row.status!=="已通过")throw Error("优选申请审核通过后才可执行二次优化");
+ if(row.imageOptimizationRequired||readBridge(org,member,id)?.imageOptimizationRequired)throw Error("图片优化由平台指定智能体任务处理，必须确认优化结果后才可上架");
  if(row.secondaryOptimization==="已完成")return row;
  const own=readOwnProducts(org,member);
  if(row.products.some(p=>!own.some(source=>source.id===p.sourceProductId&&source.status==="已入库")))
