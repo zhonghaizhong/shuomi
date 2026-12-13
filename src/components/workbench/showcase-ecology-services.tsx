@@ -2,7 +2,7 @@
 import {submitDemoReview,useDemoReview,simulateDemoReviewDecision,readDemoReview,readDemoReviewHistory,withDemoReviewLock,type DemoReview} from "./admin-demo-review";
 import {makeDemoProviderQuote,readDemoProviderPrice,providerPricingChanged,providerQuotePrefix} from "./provider-demo-pricing";
 import {quoteProviderOrder,type CommerceOrder} from "@/lib/workbench/provider-commerce";
-import {evaluateEcologyDispatchWindow} from "@/lib/workbench/ecology-dispatch-region";
+import {evaluateEcologyDispatchWindow,ecologyCoverageAllows,ecologyQualifiedCandidates,ecologyCanViewAssignedOrder} from "@/lib/workbench/ecology-dispatch-region";
 import {parseDemoCny} from "./provider-demo-pricing";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {readAftercare,readAftercareOrder,caseOpen,aftercareChanged,aftercareKey} from "./provider-demo-aftercare";
@@ -31,7 +31,7 @@ const services: Service[] = [
   { id: "shuomi-cn-trademark", name: "中国商标注册", category: "商标注册", description: "中国商标申请准备及注册办理支持。", points: ["注册前查询", "申请材料整理", "注册进度跟进"], color: "#ad8aff", providerNote: "适用于中国商标注册；申请类别、数量及包含费用由硕米确认。", Icon: BadgeCheck, finalCents:60000 },
 ];
 
-type PlatformServiceProcurement={id:string;saleId:string;serviceId:string;supplierCents:number;createdAt:string;status:"待接单"|"服务中"|"待硕米审核"|"待用户验收"|"已完成";assignee?:{organizationId:string;memberId:string;offerId:string};dispatchHistory?:{id:string;mode:"reserved"|"paused"|"pool";at:string;note:string;fingerprint:string;target?:{organizationId:string;memberId:string;providerId:string;qualificationId:string}}[];claimedAt?:string;submittedAt?:string;reviewedAt?:string;completedAt?:string;workflowVersion?:1;refundReconfirmations?:{fingerprint:string;at:string;note:string}[];costClosures?:{fingerprint:string;at:string;note:string;netSupplierCents:number}[];materials?:{at:string;scope:string};deliveries?:{id:string;summary:string;at:string;status:"待审核"|"已退回"|"已通过";reviewNote?:string;reviewedAt?:string}[]};
+type PlatformServiceProcurement={id:string;saleId:string;serviceId:string;supplierCents:number;createdAt:string;status:"待接单"|"服务中"|"待硕米审核"|"待用户验收"|"已完成";assignee?:{organizationId:string;memberId:string;offerId:string;providerId?:string};dispatchHistory?:{id:string;mode:"reserved"|"paused"|"pool";at:string;note:string;fingerprint:string;target?:{organizationId:string;memberId:string;providerId:string;qualificationId:string}}[];claimedAt?:string;submittedAt?:string;reviewedAt?:string;completedAt?:string;workflowVersion?:1;refundReconfirmations?:{fingerprint:string;at:string;note:string}[];costClosures?:{fingerprint:string;at:string;note:string;netSupplierCents:number}[];materials?:{at:string;scope:string};deliveries?:{id:string;summary:string;at:string;status:"待审核"|"已退回"|"已通过";reviewNote?:string;reviewedAt?:string}[]};
 type ServiceRecord = {
   id: string; service: string; status: "服务中" | "待确认" | "待验收" | "已完成" | "待支付";
   progress: string; updated: string; action: string; next: string; detail?: string; contact?: string; region?: string; serviceId?:string;serviceRegionCode?:string;serviceTargetRegion?:string;customerRegistrationRegion?:string;customerRegionVerification?:{region:string;note:string;at:string};dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
@@ -203,7 +203,7 @@ const platformTermsKey="shuomi:ecology-platform-service-terms-demo-v2";
 const validRegionCode=(v:unknown):v is string=>typeof v==="string"&&/^(ANY|[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,2})$/.test(v);
 function regionForOrder(r:ServiceRecord){const current=catalogService(r.serviceId)?.regionCode;return r.serviceRegionCode===undefined?(current&&current!=="ANY"?"UNVERIFIED":undefined):r.serviceRegionCode;}
 function validCoverage(v:unknown):v is string{if(typeof v!=="string")return false;const codes=v.split(",");return codes.length<=50&&new Set(codes).size===codes.length&&codes.every(validRegionCode)&&(!codes.includes("ANY")||codes.length===1)}
-function regionAuthorized(required:string|undefined,approved:string|undefined){return required===undefined||required==="ANY"||validCoverage(required)&&validCoverage(approved)&&required.split(",").every(region=>approved.split(",").some(code=>code==="ANY"||region===code||region.startsWith(code+"-")));}
+function regionAuthorized(required:string|undefined,approved:string|undefined){return ecologyCoverageAllows(required,approved);}
 type CatalogTerm={id:string;saleCents:number;supplierCents:number;active:boolean;draft:boolean;service:Service};
 function readCatalogTerms():CatalogTerm[]{
  const defaults:CatalogTerm[]=services.map(s=>({id:s.id,saleCents:s.finalCents!,supplierCents:35000,active:true,draft:false,service:s}));
@@ -263,7 +263,7 @@ export async function confirmEcologyQualification(org:string,member:string,id:st
 function matchingCatalogQualification(org:string,member:string,serviceId:string,cents:number,requiredRegion?:string){
  const provider=readApprovedEcologyProvider(org,member);if(!provider||!expansionScoped(org,member))return undefined;
  let rows:EcologyQualification[];try{rows=qualificationRows().filter(r=>r.providerId===provider.id&&r.serviceId===serviceId)}catch{return undefined}
- if(rows.length)return rows.find(r=>r.status==="可接单"&&r.supplierCents===cents&&!!r.confirmedAt&&regionAuthorized(requiredRegion,r.approvedRegionCode));
+ if(rows.length){const identity={organizationId:org,memberId:member,providerId:provider.id};const candidates=ecologyQualifiedCandidates({serviceId,supplierCents:cents,requiredRegion},[identity],rows.map(q=>({...q,...identity,qualificationId:q.id,verifiedLocation:q.verifiedProviderLocation})));return rows.find(r=>candidates.some(q=>q.qualificationId===r.id));}
  // Retain exact previously-approved catalog offers as migrated cooperation; new
  // qualification applications supersede them, including paused/rejected records.
  if(requiredRegion!==undefined&&requiredRegion!=="ANY")return undefined; // legacy offers carry no reviewed region authorization
@@ -332,7 +332,7 @@ function dispatchAllowsClaim(r:ServiceRecord,org:string,member:string,qualificat
 function supplierCanHandle(r:ServiceRecord,org:string,member:string){
  const offers=readApprovedEcologyOffers(org,member);
  const product=catalogService(r.serviceId);
- if(product){if(!expansionScoped(org,member)||!validDemoPayment(r)||!r.commerce)return false;const p=r.procurement;if(p&&(p.id!=="PO-"+r.id||p.saleId!==r.id||p.serviceId!==product.id||p.supplierCents!==r.commerce.price.supplierCents))return false;const a=p?.assignee;if(a)return a.organizationId===org&&a.memberId===member;if(p&&p.status!=="待接单")return false;if(ecologyProcurementHold(org,member,r.id,false))return false;const qualification=matchingCatalogQualification(org,member,product.id,r.commerce.price.supplierCents,regionForOrder(r));return !!qualification&&dispatchAllowsClaim(r,org,member,qualification.id);}
+ if(product){if(!expansionScoped(org,member)||!validDemoPayment(r)||!r.commerce)return false;const p=r.procurement;if(p&&(p.id!=="PO-"+r.id||p.saleId!==r.id||p.serviceId!==product.id||p.supplierCents!==r.commerce.price.supplierCents))return false;const a=p?.assignee;if(a){const provider=readApprovedEcologyProvider(org,member);if(!provider)return false;const identity={organizationId:org,memberId:member,providerId:provider.id};if(a.providerId)return ecologyCanViewAssignedOrder({serviceId:product.id,supplierCents:p!.supplierCents,assignee:{...a,providerId:a.providerId,qualificationId:a.offerId}},identity);return a.organizationId===org&&a.memberId===member&&(qualificationRows().some(q=>q.id===a.offerId&&q.providerId===provider.id&&q.serviceId===product.id)||offers.some(o=>o.id===a.offerId));}if(p&&p.status!=="待接单")return false;if(ecologyProcurementHold(org,member,r.id,false))return false;const qualification=matchingCatalogQualification(org,member,product.id,r.commerce.price.supplierCents,regionForOrder(r));return !!qualification&&dispatchAllowsClaim(r,org,member,qualification.id);}
  return offers.some(o=>o.id===r.serviceId)&&(!r.commerce||validDemoPayment(r));
 }
 export function readProviderDemoRequests(org:string,member:string){
@@ -349,7 +349,7 @@ export async function advanceProviderDemoRequest(org:string,member:string,id:str
    const hold=ecologyProcurementHold(org,member,r.id,!!p.assignee);if(hold)throw Error(hold+"，暂不可继续履约");
    if(p.saleId!==r.id||p.id!=="PO-"+r.id||p.serviceId!==r.serviceId||p.supplierCents!==r.commerce?.price.supplierCents)throw Error("采购单凭证不一致");
    let next:ServiceRecord;
-   if(r.status==="待确认"&&p.status==="待接单"&&!p.assignee){const offer=matchingCatalogQualification(org,member,p.serviceId,p.supplierCents,regionForOrder(r));if(!offer||!dispatchAllowsClaim(r,org,member,offer.id))throw Error("承接资格或平台派单已变化");next={...r,status:"服务中",progress:"硕米已安排服务办理",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"由硕米统一协调办理资料及进度。",procurement:{...p,status:"服务中",assignee:{organizationId:org,memberId:member,offerId:offer.id},claimedAt:now}};}
+   if(r.status==="待确认"&&p.status==="待接单"&&!p.assignee){const offer=matchingCatalogQualification(org,member,p.serviceId,p.supplierCents,regionForOrder(r));if(!offer||!dispatchAllowsClaim(r,org,member,offer.id))throw Error("承接资格或平台派单已变化");next={...r,status:"服务中",progress:"硕米已安排服务办理",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"由硕米统一协调办理资料及进度。",procurement:{...p,status:"服务中",assignee:{organizationId:org,memberId:member,offerId:offer.id,providerId:readApprovedEcologyProvider(org,member)!.id},claimedAt:now}};}
    else if(r.status==="服务中"&&p.status==="服务中"&&p.assignee?.organizationId===org&&p.assignee.memberId===member){const summary=deliverySummary?.trim();if(p.workflowVersion===1&&(!p.materials||!summary||summary.length>1000))throw Error("请等待硕米确认办理资料，并填写演示交付成果说明");if(p.deliveries?.some(d=>d.status==="待审核"))throw Error("已有待审核成果");const deliveries=summary?[...(p.deliveries??[]),{id:"DELIVERY-"+crypto.randomUUID(),summary,at:now,status:"待审核" as const}]:p.deliveries;next={...r,progress:"服务成果待硕米审核",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"服务成果已提交硕米，审核后由硕米交付。",procurement:{...p,status:"待硕米审核",submittedAt:now,deliveries}};}
    else throw Error("采购状态已变化，不能重复接单或提交");
    writeEcoRows(org,member,rows.map(x=>x.id===id?next:x));return next;
