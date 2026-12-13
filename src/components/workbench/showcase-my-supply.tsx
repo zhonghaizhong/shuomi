@@ -121,7 +121,12 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  const aftercare=cases.filter(c=>sources.some(s=>sameSource(s,c.source)));
  const [aftercareDetail,setAftercareDetail]=useState<string|null>(null);
  const activeCase=aftercare.find(c=>c.id===aftercareDetail);
- const needsAftercare=(c:typeof aftercare[number])=>c.status==="supplier_pending"||c.status==="receipt_pending"&&demoReturnWarehouse({organizationId,memberId},c.source)?.kind!=="platform";
+ const needsAftercare=(c:typeof aftercare[number])=>{
+  if(c.status==="supplier_pending")return true;
+  if(c.status!=="receipt_pending")return false;
+  const kind=demoReturnWarehouse({organizationId,memberId},c.source)?.kind??c.receiptWarehouse?.kind;
+  return kind!=="platform"&&kind!=="partner";
+ };
  const netSupplier=(source:SourceRef,original:number)=>{const o=readAftercareOrder({organizationId,memberId},source);return o?orderAmounts(o).supplierCents:original};
  const ledger=useDemoSettlement({organizationId,memberId});
  const book=ledger.books[role],positions=ledger.positions[role]||[],settlementSummary=demoSettlementSummary(ledger,role),pendingCents=settlementSummary.pending;
