@@ -1,5 +1,6 @@
 "use client";
 import {withDemoReviewLock} from "./admin-demo-review";
+import {preferredWarehouseKey,readPreferredWarehouseRegister,findVerifiedPreferredWarehouse,type PreferredWarehouseRow} from "./preferred-warehouse-register";
 import {preferredDemoQuotes,projectDemoProviderQuotes,readDemoProviderPrice,readDemoDeliveryTerms,type DemoProviderQuote} from "./provider-demo-pricing";
 import {readSelectedCategoryDemo} from "./selected-category-demo";
 import {selectedCategoryForProduct} from "@/lib/workbench/selected-category-contract";
@@ -194,8 +195,29 @@ export function submitPreferredDemoApplication(org:string,member:string,productI
   products:eligible.map(c=>({...c!.snapshot!})),supply:{...supply}
  };
  const records=readPreferredApplications(org,member);
+ const warehouseKey=preferredWarehouseKey(org);
+ let previousWarehouseRaw:string|null=null,newWarehouse:PreferredWarehouseRow|undefined,warehouseRows:PreferredWarehouseRow[]=[];
+ if(supply.supplyKind==="现货"&&supply.warehouseMode==="已验证自有仓"){
+  if(!findVerifiedPreferredWarehouse(org,supply))throw Error("仓库验证状态已变化，请重新选择");
+ }
+ if(supply.supplyKind==="现货"&&supply.warehouseMode==="新增自有仓"){
+  previousWarehouseRaw=localStorage.getItem(warehouseKey);
+  warehouseRows=readPreferredWarehouseRegister(org);
+  const name=supply.warehouseName!.trim(),address=supply.warehouseAddress!.trim();
+  if(name.length>200||address.length>500)throw Error("仓库名称或地址过长");
+  if(warehouseRows.some(w=>w.name===name&&w.address===address&&w.status!=="验证失效"))throw Error("相同仓库已有申请，请等待验证或选择已验证仓库");
+  newWarehouse={id:"WH-DEMO-"+crypto.randomUUID(),name,address,status:"待验证",revision:1,applicationId:row.id,createdAt:now};
+  row.supply={...row.supply,warehouseId:newWarehouse.id,warehouseName:name,warehouseAddress:address};
+ }
  sessionStorage.setItem(key(org,member),JSON.stringify([row,...records]));
- try{shareBridge(org,member,row,productKeys)}catch(e){sessionStorage.setItem(key(org,member),JSON.stringify(records));throw e}
+ try{
+  if(newWarehouse)localStorage.setItem(warehouseKey,JSON.stringify([...warehouseRows,newWarehouse]));
+  shareBridge(org,member,row,productKeys);
+ }catch(e){
+  sessionStorage.setItem(key(org,member),JSON.stringify(records));
+  if(newWarehouse){if(previousWarehouseRaw===null)localStorage.removeItem(warehouseKey);else localStorage.setItem(warehouseKey,previousWarehouseRaw)}
+  throw e
+ }
  signal(org,member);
  return row;
 }
