@@ -13,7 +13,7 @@ import { BadgeCheck, Building2, CheckCircle2, ClipboardCheck, Clock3, Search, X 
 import styles from "./showcase-ecology-services.module.css";
 
 type Service = {
-  id: string; name: string; category: "公司注册" | "商标注册" | "其他服务"; description: string;
+  id: string; name: string; category: string; categoryId?:string; description: string;
   points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;scope?:string;
 };
 type ServiceDisplay={icon:string;color:string;points:string[];detail:string;duration:string;materials:string;delivery:string;aftercare:string};
@@ -183,31 +183,43 @@ export async function submitEcologyOffer(org:string,member:string,category:Ecolo
 // Platform catalog qualifications are independent of historical supplier offers.
 export const ecologyQualificationKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
 export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string};
+const marketCategoryKey="shuomi:ecology-market-categories-demo-v1";
+type MarketCategory={id:string;name:string;sort:number;enabled:boolean};
+const defaultMarketCategories=():MarketCategory[]=>["公司注册","商标注册","其他服务"].map((name,i)=>({id:name,name,sort:(i+1)*10,enabled:true}));
+const validCategoryId=(id:unknown)=>typeof id==="string"&&(["公司注册","商标注册","其他服务"].includes(id)||/^eco-cat-[0-9a-f-]{36}$/.test(id));
+function readMarketCategories():MarketCategory[]{
+ if(typeof window==="undefined")return defaultMarketCategories();
+ const raw=localStorage.getItem(marketCategoryKey);if(raw===null)return defaultMarketCategories();
+ const v=JSON.parse(raw),rows=v?.items as MarketCategory[];
+ if(v?.schema!==1||!Array.isArray(rows)||rows.length>500||!rows.every(x=>x&&validCategoryId(x.id)&&typeof x.name==="string"&&x.name.trim()===x.name&&x.name.length>0&&x.name.length<=30&&x.name.normalize("NFKC")!=="全部服务"&&typeof x.enabled==="boolean"&&Number.isInteger(x.sort)&&x.sort>=0&&x.sort<=99999)||new Set(rows.map(x=>x.id)).size!==rows.length||new Set(rows.map(x=>x.name.normalize("NFKC").toLowerCase())).size!==rows.length)throw Error("服务分类配置异常");
+ return rows.sort((a,b)=>a.sort-b.sort||a.id.localeCompare(b.id));
+}
+function visibleMarketCategories(){try{return readMarketCategories().filter(c=>c.enabled)}catch{return []}}
 const platformTermsKey="shuomi:ecology-platform-service-terms-demo-v2";
 type CatalogTerm={id:string;saleCents:number;supplierCents:number;active:boolean;draft:boolean;service:Service};
 function readCatalogTerms():CatalogTerm[]{
  const defaults:CatalogTerm[]=services.map(s=>({id:s.id,saleCents:s.finalCents!,supplierCents:35000,active:true,draft:false,service:s}));
  if(typeof window==="undefined")return defaults;
  try{
-  const raw=localStorage.getItem(platformTermsKey);if(raw===null)return defaults;
+  const categories=readMarketCategories();const resolve=(service:Service,id:string):Service=>({...service,categoryId:id,category:categories.find(c=>c.id===id)?.name??"待核实分类"});for(const d of defaults)d.service=resolve(d.service,d.service.category);const raw=localStorage.getItem(platformTermsKey);if(raw===null)return defaults;
   const v=JSON.parse(raw);if(v?.schema!==1||!v.items||typeof v.items!=="object"||Array.isArray(v.items))return [];
   const byId=new Map(defaults.map(d=>[d.id,d]));
   for(const id of Object.keys(v.items)){const t=v.items[id],d=byId.get(id),p=t?.product;
    let service=d?.service;
-   if(!service){if(!/^shuomi-custom-[0-9a-f-]{36}$/.test(id)||!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["公司注册","商标注册","其他服务"].includes(p.category)||typeof p.description!=="string"||!p.description.trim()||p.description.length>500||typeof t.draft!=="boolean")throw Error("服务配置异常");
+   if(!service){if(!/^shuomi-custom-[0-9a-f-]{36}$/.test(id)||!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!validCategoryId(p.category)||typeof p.description!=="string"||!p.description.trim()||p.description.length>500||typeof t.draft!=="boolean")throw Error("服务配置异常");
     if(p.display!==undefined&&!validServiceDisplay(p.display))throw Error("服务展示配置异常");
     const display:ServiceDisplay|undefined=validServiceDisplay(p.display)?p.display:undefined;
     service={id,name:p.name,category:p.category,description:p.description,points:display?.points??[],color:display?.color??"#7367F0",providerNote:display?.detail??"由硕米统一确认办理范围及交付约定。",Icon:display?serviceIcons[display.icon as keyof typeof serviceIcons]:Building2,display};
    }
    const saleCents=t?.saleCents??d?.saleCents,supplierCents=t?.supplierCents,active=t?.active??true,draft=t?.draft??false;
    if(!Number.isSafeInteger(saleCents)||saleCents<=0||saleCents>100000000||!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>saleCents||typeof active!=="boolean"||typeof draft!=="boolean"||active&&draft||typeof t.scope!=="string"||t.scope.length>1000||!Number.isFinite(Date.parse(t.updatedAt)))throw Error("服务配置异常");
-   byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...service,finalCents:saleCents,scope:t.scope}});
+   const categoryId=t.categoryId??p?.category??d?.service.categoryId;if(!validCategoryId(categoryId))throw Error("服务分类异常");byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...resolve(service,categoryId),finalCents:saleCents,scope:t.scope}});
   }
   const result=[...byId.values()];return new Set(result.map(t=>t.service.name)).size===result.length?result:[];
  }catch{return []}
 }
 function catalogService(id:string|undefined){return readCatalogTerms().find(t=>t.id===id)?.service??services.find(s=>s.id===id)}
-function currentMarketServices():Service[]{return readCatalogTerms().filter(t=>t.active).map(t=>({...t.service,finalCents:t.saleCents}))}
+function currentMarketServices():Service[]{const enabled=new Set(visibleMarketCategories().map(c=>c.id));return readCatalogTerms().filter(t=>t.active&&enabled.has(t.service.categoryId??t.service.category)).map(t=>({...t.service,finalCents:t.saleCents}))}
 export function readEcologySupplyCatalog(){
  return readCatalogTerms().map(t=>({id:t.id,name:t.service.name,category:t.service.category,supplierCents:t.supplierCents,customerCents:t.saleCents,active:t.active,draft:t.draft,description:t.service.description}));
 }
@@ -415,8 +427,8 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
   const [documents,setDocuments]=useState<string[]>([]);
   const [agreement,setAgreement]=useState(false);
   
-  const [marketServices,setMarketServices]=useState(currentMarketServices);
-  useEffect(()=>{const refresh=()=>setMarketServices(currentMarketServices());const onStorage=(e:StorageEvent)=>{if(e.key===platformTermsKey||e.key===null)refresh()};refresh();window.addEventListener("storage",onStorage);window.addEventListener(ecologyProviderChanged,refresh);return()=>{window.removeEventListener("storage",onStorage);window.removeEventListener(ecologyProviderChanged,refresh)}},[]);
+  const [marketServices,setMarketServices]=useState(currentMarketServices);const [marketCategories,setMarketCategories]=useState(visibleMarketCategories);
+  useEffect(()=>{const refresh=()=>{setMarketServices(currentMarketServices());const next=visibleMarketCategories();setMarketCategories(next);setCategory(old=>old==="全部服务"||next.some(c=>c.id===old)?old:"全部服务")};const onStorage=(e:StorageEvent)=>{if(e.key===platformTermsKey||e.key===marketCategoryKey||e.key===null)refresh()};refresh();window.addEventListener("storage",onStorage);window.addEventListener(ecologyProviderChanged,refresh);return()=>{window.removeEventListener("storage",onStorage);window.removeEventListener(ecologyProviderChanged,refresh)}},[]);
   const [paymentMethod,setPaymentMethod]=useState<"wallet"|"alipay"|"wechat">("alipay");
   const {purchases}=useDemoPurchases(organizationId);
   const wallet=reconcileDemoPurchases(purchases,organizationId);
@@ -434,7 +446,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       const product=currentMarketServices().find(v=>v.id===selected.id);
       if(!product||product.finalCents!==selected.finalCents)throw Error("服务或价格已变化，请返回市场重新确认");
       if(!product.finalCents||organizationId!=="SM-ENT-000001"||memberId!=="admin")throw Error("当前仅管理员演示账号可模拟购买");
-      const supplierCents=readCatalogTerms().find(t=>t.id===product.id&&t.active)?.supplierCents??0;
+      const supplierCents=readCatalogTerms().find(t=>t.id===product.id&&t.active&&visibleMarketCategories().some(c=>c.id===(t.service.categoryId??t.service.category)))?.supplierCents??0;
       if(!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>product.finalCents)throw Error("供货价配置异常");
       const price=quoteProviderOrder({kind:"ecology",providerId:organizationId,itemId:product.id,currency:"CNY",quantity:1,supplierUnitCents:supplierCents,rules:{item:{id:"SHUOMI-ECO-"+product.id,version:"V2",mode:"fixed",basisPoints:0,fixedCents:product.finalCents-supplierCents,fixedBasis:"unit"}}});
       const status:ServiceRecord["status"]="待支付";
@@ -466,7 +478,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
     setDraftSearch(""); setSearch(""); setServiceType("全部类型"); setOrder("更新时间");
   };
   const filteredServices = useMemo(() => marketServices.filter(s =>
-    (category === "全部服务" || category === s.category) &&
+    (category === "全部服务" || category === (s.categoryId??s.category)) &&
     [s.name, s.description, s.category, ...s.points].join(" ").toLowerCase().includes(search.trim().toLowerCase())), [category, search, marketServices]);
   const filteredRecords = useMemo(() => allRecords.filter(r =>
     (status === "全部服务" || r.status === status) &&
@@ -507,7 +519,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       <Header section="服务市场" title="服务市场" description="硕米统一定价、统一服务，提供企业注册与品牌保护服务。" />
       <div className={styles.marketControls}>
         <div className={styles.segmentRow}><div><strong>服务分类</strong><small>按业务类型筛选专业服务</small></div>
-          <div className={styles.segments}>{["全部服务",...new Set(marketServices.map(s=>s.category))].map(v=>[v,v+" "+marketServices.filter(s=>v==="全部服务"||s.category===v).length]).map(([value,label])=><button type="button" key={value} aria-pressed={category===value} onClick={()=>setCategory(value)}>{label}</button>)}</div>
+          <div className={styles.segments}>{[{id:"全部服务",name:"全部服务"},...marketCategories].map(c=>[c.id,c.name+" "+marketServices.filter(s=>c.id==="全部服务"||(s.categoryId??s.category)===c.id).length]).map(([value,label])=><button type="button" key={value} aria-pressed={category===value} onClick={()=>setCategory(value)}>{label}</button>)}</div>
         </div>
         <form className={styles.filterBar} onSubmit={e=>{e.preventDefault();setSearch(draftSearch);}}>
           <label className={styles.searchBox}><Search size={16} aria-hidden="true" /><input aria-label="搜索服务名称或关键词" placeholder="搜索服务名称或关键词" value={draftSearch} onChange={e=>setDraftSearch(e.target.value)}/></label>
