@@ -389,10 +389,10 @@ async function changeBuyerCommercialOrder(org:string,member:string,id:string,ope
   if(operation==="pay"){
    if(r.status!=="待支付"||x.paid||x.payment||r.procurement)throw Error("订单已支付或状态变化");
    if(!expansionScoped(org,member))throw Error("仅指定管理员演示账号可支付");
-   if(r.customerMaterials&&!validMaterialAnswers(r.customerMaterials.form,r.customerMaterials.answers))throw Error("请先完善订单办理资料");
+   const prepared=!!r.customerMaterials&&validMaterialAnswers(r.customerMaterials.form,r.customerMaterials.answers);
     const walletId="ECO-WALLET-"+id;
     if(method==="wallet"||readDemoPurchases(org).some(p=>p.id===walletId)){await commitDemoEcologyWalletPayment(org,r.service,x.price.customerCents,walletId);method="wallet";}
-   next={...r,...(catalogService(r.serviceId)?{procurement:{id:"PO-"+id,saleId:id,serviceId:r.serviceId!,supplierCents:x.price.supplierCents,createdAt:now,status:"待接单" as const,workflowVersion:1 as const}}:{}),status:"待确认",...(r.customerMaterials?{customerMaterials:{...r.customerMaterials,status:"待审核" as const,submittedAt:now}}:{}),progress:r.customerMaterials?"办理资料待硕米审核":stageLabel("待确认"),action:"查看进度",next:r.customerMaterials?"演示付款成功，资料已提交硕米审核。":"演示付款成功，由硕米安排服务办理。",updated:new Date().toLocaleString("sv-SE").slice(0,16),commerce:{...x,paid:true,payment:{id:"PAY-DEMO-"+id,at:now,amountCents:x.price.customerCents,demo:true,method}}};
+   next={...r,...(catalogService(r.serviceId)?{procurement:{id:"PO-"+id,saleId:id,serviceId:r.serviceId!,supplierCents:x.price.supplierCents,createdAt:now,status:"待接单" as const,workflowVersion:1 as const}}:{}),status:"待确认",...(prepared&&r.customerMaterials?{customerMaterials:{...r.customerMaterials,status:"待审核" as const,submittedAt:now}}:{}),progress:r.customerMaterials?(prepared?"办理资料待硕米审核":"待填写办理资料"):stageLabel("待确认"),action:r.customerMaterials&&!prepared?"填写资料":"查看进度",next:r.customerMaterials?(prepared?"演示付款成功，资料已提交硕米审核。":"历史订单付款成功，请填写办理资料并提交。"):"演示付款成功，由硕米安排服务办理。",updated:new Date().toLocaleString("sv-SE").slice(0,16),commerce:{...x,paid:true,payment:{id:"PAY-DEMO-"+id,at:now,amountCents:x.price.customerCents,demo:true,method}}};
   }else{
    if(r.procurement){const hold=ecologyProcurementHold(org,member,r.id,!!r.procurement.assignee);if(hold)throw Error(hold+"，暂不可验收")}
    if(r.status!=="待验收"||!validDemoPayment(r)||!x.deliveredAt||x.acceptedAt||r.procurement&&(r.procurement.status!=="待用户验收"||r.procurement.workflowVersion===1&&r.procurement.deliveries?.at(-1)?.status!=="已通过"))throw Error("尚未完成交付或已验收");
