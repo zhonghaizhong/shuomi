@@ -2080,6 +2080,47 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   const buyerDetail=page.getByRole("dialog",{name:"采购详情"});
   await buyerDetail.getByRole("button",{name:"模拟签收完成",exact:true}).click();
   await expect(buyerDetail).toContainText("已完成");
+  // Settle the actual completed order before refund to test immutable
+  // statements and negative adjustments, not simply pre-settlement netting.
+  const settlementKey="shuomi:provider-settlement-demo-v1:"+org+":admin";
+  const ledger=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),settlementKey);
+  const executorCents=paid.providerPurchase.officialAgreement.fulfillment.serviceSettlementCents;
+  expect(executorCents).toBeGreaterThan(0);
+  await admin.goto("/shuomi/admin/#finance/settlement");
+  await admin.locator("#settleKind").selectOption("preferred");
+  await admin.locator("#settleDays").fill("0");
+  await admin.locator("#settleNote").fill("专项演示结算");
+  await admin.locator("#settleTerms").click();
+  await expect.poll(async()=> (await ledger())?.terms?.preferred?.days).toBe(0);
+  await expect.poll(async()=> (await ledger())?.positions?.preferred?.find((p:{orderId:string})=>p.orderId===paid.purchaseId)?.availableCents).toBe(paid.providerPurchase.price.supplierCents);
+  await admin.locator("#settleClose").click();
+  await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.find((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="settlement")?.amountCents).toBe(paid.providerPurchase.price.supplierCents);
+  const beforeGoods=await ledger();
+  const goodsLine=beforeGoods.books.preferred.lines.find((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="settlement");
+  const goodsStatement=beforeGoods.books.preferred.statements.find((s:{lineIds:string[]})=>s.lineIds.includes(goodsLine.id));
+  expect(goodsStatement).toBeTruthy();
+  await admin.locator("#settleKind").selectOption("executor");
+  await admin.locator("#executorRecipient").selectOption(executorId);
+  await expect.poll(async()=> (await ledger())?.executorLedger?.positions?.find((p:{purchaseId:string;recipientId:string})=>p.purchaseId===paid.purchaseId&&p.recipientId===executorId)?.availableCents).toBe(executorCents);
+  await admin.locator("#executorClose").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.books?.find((b:{recipientId:string})=>b.recipientId===executorId)?.statements?.length??0).toBe(1);
+  const executorBook=(await ledger()).executorLedger.books.find((b:{recipientId:string})=>b.recipientId===executorId);
+  const executorStatement=executorBook.statements[0];
+  expect(executorStatement.payableCents).toBe(executorCents);
+  expect(executorBook.lines).toHaveLength(1);
+  expect(executorBook.lines[0]).toMatchObject({kind:"settlement",sourceKey:JSON.stringify([storeId,orderId,paid.purchaseId]),amountCents:executorCents});
+  await admin.locator("#executorAccount").click();
+  await admin.locator("#exAccountLabel").fill("银行卡 · ****1234");
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.accounts?.some((a:{recipientId:string})=>a.recipientId===executorId)).toBe(true);
+  const exRow=admin.getByRole("row").filter({hasText:executorStatement.id});
+  await exRow.getByRole("button",{name:"申请模拟提现",exact:true}).click();
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.withdrawals?.find((w:{statementId:string})=>w.statementId===executorStatement.id)?.status).toBe("pending");
+  await exRow.getByRole("button",{name:"确认模拟到账",exact:true}).click();
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.withdrawals?.find((w:{statementId:string})=>w.statementId===executorStatement.id)?.status).toBe("paid");
+  await expect(exRow.getByRole("button",{name:"申请模拟提现",exact:true})).toHaveCount(0);
   await buyerDetail.getByRole("button",{name:"申请退款",exact:true}).click();
   const form=page.getByRole("dialog",{name:"申请退款",exact:true});
   await form.getByLabel("售后类型").selectOption("return_refund");
@@ -2131,6 +2172,15 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
    const result=await page.evaluate(({org,id})=>JSON.parse(localStorage.getItem("shuomi:provider-aftercare-demo-v1:"+org+":admin")||"[]").find((c:{source:{id:string};status:string})=>c.source.id===id&&c.status==="completed"),{org,id:paid.purchaseId});
    expect(result).toMatchObject({refundMethod:"wallet",approvedCents:paid.providerPurchase.price.customerCents,supplierCents:paid.providerPurchase.price.supplierCents,inventoryReceipt:{warehouseId,productId,skuId,received:quantity,sellable:quantity}});
    expect(result.walletRefundId).toBeTruthy();
+   // A shipped return refunds merchandise only. The completed services
+   // remain payable to the independent executor; the goods bill is adjusted.
+   await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.filter((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="refund_adjustment").map((l:{amountCents:number})=>l.amountCents)).toEqual([-paid.providerPurchase.price.supplierCents]);
+   const after=await ledger();
+   expect(after.books.preferred.statements.find((s:{id:string})=>s.id===goodsStatement.id)).toEqual(goodsStatement);
+   expect(after.executorLedger.books.find((b:{recipientId:string})=>b.recipientId===executorId)).toEqual(executorBook);
+   expect(after.executorLedger.payout.withdrawals.find((w:{statementId:string})=>w.statementId===executorStatement.id)).toMatchObject({status:"paid",amountCents:executorCents});
+   await supplier.reload();
+   await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.filter((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="refund_adjustment").length).toBe(1);
   }finally{await supplier.close()}
  }finally{await admin.close()}
 });
