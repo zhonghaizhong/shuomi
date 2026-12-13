@@ -2115,10 +2115,16 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   expect(executorCents).toBeGreaterThan(0);
   await admin.goto("/shuomi/admin/#finance/settlement");
   await admin.locator("#settleKind").selectOption("preferred");
+  await expect(admin.locator("#settleKind")).toHaveValue("preferred");
   await admin.locator("#settleDays").fill("0");
   await admin.locator("#settleNote").fill("专项演示结算");
-  await admin.locator("#settleTerms").click();
-  await expect.poll(async()=> (await ledger())?.terms?.preferred?.days).toBe(0);
+  await expect(admin.locator("#settleDays")).toHaveValue("0");
+  await expect(admin.locator("#settleNote")).toHaveValue("专项演示结算");
+  await admin.getByRole("button",{name:"确认演示协议",exact:true}).click();
+  // Settlement commands are reconciled asynchronously by the original
+  // client. Assert the acknowledged command, not merely an input value.
+  await expect.poll(async()=>admin.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k)||"null");return {days:v?.terms?.preferred?.days,note:v?.terms?.preferred?.note,error:v?.error??null,pending:v?.command??null}},settlementKey),{timeout:15000}).toEqual({days:0,note:"专项演示结算",error:null,pending:null});
+  await expect(admin.getByText(/已确认演示协议：专项演示结算/)).toBeVisible();
   await expect.poll(async()=> (await ledger())?.positions?.preferred?.find((p:{orderId:string})=>p.orderId===paid.purchaseId)?.availableCents).toBe(paid.providerPurchase.price.supplierCents);
   await admin.locator("#settleClose").click();
   await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.find((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="settlement")?.amountCents).toBe(paid.providerPurchase.price.supplierCents);
