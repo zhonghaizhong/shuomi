@@ -55,9 +55,12 @@ function readStrict():DemoReplenishment[]{
  if(!Array.isArray(rows)||!rows.every(validRecord)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("补货记录异常，未覆盖原数据");
  return rows;
 }
-export function readDemoReplenishments(org:string,member:string):DemoReplenishment[]{
+export function readDemoReplenishmentsStrict(org:string,member:string):DemoReplenishment[]{
  if(org!=="SM-ENT-000001"||member!=="admin")return [];
- try{return readStrict()}catch{return []}
+ return readStrict();
+}
+export function readDemoReplenishments(org:string,member:string):DemoReplenishment[]{
+ try{return readDemoReplenishmentsStrict(org,member)}catch{return []}
 }
 export function demoInboundAccepted(org:string,member:string,productId:string,sku:string){
  return readDemoReplenishments(org,member).filter(r=>r.productId===productId&&r.status==="已入库").reduce((sum,r)=>sum+(r.accepted?.find(l=>l.sku===sku)?.quantity??0),0);
