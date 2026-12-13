@@ -14,9 +14,9 @@ import {useDemoPurchases,reconcileDemoPurchases,commitDemoProcurementWalletPayme
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
 import {partnerPurchaseInventory} from "./provider-demo-partner-stock";
-import {preferredSelfWarehouseInventory} from "./preferred-demo-self-stock";
+import {preferredWarehouseInventory} from "./preferred-demo-self-stock";
 import {approvedPartnerRoute,officialCheckoutAgreement,verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
-import {approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
+import {apparelWarehouse,approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
 import {activeApparelVersion,apparelSkuQuote,versionedApparelProduct,apparelVersionChanged} from "./provider-demo-apparel-versions";
 import {skuPurchaseStopped} from "./provider-demo-sku-operations";
 import {apparelInventory,inventoryCatalogProduct,demoInventoryLock,inventoryChanged,demoSupplyPaused} from "./provider-demo-inventory";
@@ -157,7 +157,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
     const sku=preferredApprovedSku(row.product,key);
     const q=makeDemoProviderQuote(organizationId,memberId,"preferred",row.applicationId,key,offer.price,row.supply.currency);
     const sale=readDemoProviderSale(q),delivery=readDemoDeliveryTerms(q);
-    const position=preferredSelfWarehouseInventory(organizationId,memberId,row,preferredApprovedSkuId(row.product,key));
+    const position=preferredWarehouseInventory(organizationId,memberId,row,preferredApprovedSkuId(row.product,key));
     const stock=position?.valid?position.available:0,moq=Number(offer.moq||row.supply.moq);
     return {id:preferredApprovedSkuId(row.product,key),label:sku?.skuCode||sku?.name||key,color:"待完善",size:"待完善",stock:Number.isSafeInteger(stock)&&stock>=0?stock:0,moq:Number.isSafeInteger(moq)&&moq>0?moq:undefined,price:sale?sale.totalCents/100:0,images:sku?.images??[],...(delivery?{warehouseCountry:delivery.warehouseCountry,serviceFees:{inspection:delivery.inspectionCents/100,packing:delivery.packingCents/100,labeling:delivery.labelingCents/100,currency:"CNY",demo:true},shippingQuotes:[{country:delivery.country,freight:delivery.freightCents/100,currency:"CNY",method:delivery.method,transitDays:delivery.transitDays,demo:true}]}:{})};
    });
@@ -217,7 +217,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
    return warehouseId?{warehouseId,available:partnerPurchaseInventory(organizationId,memberId,warehouseId,current.id,baseSelectedSku.id,exclude)?.available??0}:null;
   }catch{return {warehouseId:"",available:0}}
  })();
- const pendingOwnPosition=(()=>{if(!purchase?.pendingPurchaseId||!current?.id.startsWith("OWN-DEMO-")||!baseSelectedSku)return null;const source=owned.find(r=>"OWN-DEMO-"+r.product.sourceProductId===current.id);return source?preferredSelfWarehouseInventory(organizationId,memberId,source,baseSelectedSku.id,{storeId:purchase.storeId,orderId:purchase.orderId,purchaseId:purchase.pendingPurchaseId}):null})();
+ const pendingOwnPosition=(()=>{if(!purchase?.pendingPurchaseId||!current?.id.startsWith("OWN-DEMO-")||!baseSelectedSku)return null;const source=owned.find(r=>"OWN-DEMO-"+r.product.sourceProductId===current.id);return source?preferredWarehouseInventory(organizationId,memberId,source,baseSelectedSku.id,{storeId:purchase.storeId,orderId:purchase.orderId,purchaseId:purchase.pendingPurchaseId}):null})();
  const selectedSku=baseSelectedSku&&partnerSelection?{...baseSelectedSku,stock:partnerSelection.available}:baseSelectedSku&&pendingOwnPosition?.valid?{...baseSelectedSku,stock:pendingOwnPosition.available}:baseSelectedSku;
  const skuPhotos=selectedSku?.images?.length?selectedSku.images:(current?.images??[]);
  const activePhoto=skuPhotos.length?skuPhotos[Math.min(photoIndex,skuPhotos.length-1)]:null;
@@ -272,16 +272,16 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
    if(!source||!offer)throw Error("原供货报价不存在，请重新核对");
    const q=makeDemoProviderQuote(organizationId,memberId,"preferred",source.applicationId,offer[0],offer[1].price,source.supply.currency);
    const unit=readDemoProviderPrice(q),delivery=readDemoDeliveryTerms(q);
-   if(!unit||!delivery||delivery.country!==targetCountry||Number(offer[1].quantity)<purchase.quantity)throw Error("供货或配送报价已失效，请重新确认");
+   if(!unit||!delivery||delivery.country!==targetCountry)throw Error("供货或配送报价已失效，请重新确认");
    const price=quoteProviderOrder({kind:"preferred",providerId:organizationId,itemId:offer[0],currency:"CNY",quantity:purchase.quantity,supplierUnitCents:unit.supplierUnitCents,rules:{item:unit.rule}});
    const deliveryCents=(delivery.inspectionCents+delivery.packingCents+delivery.labelingCents+delivery.freightCents)*purchase.quantity;
    const totalCents=price.customerCents+deliveryCents;
    if(!Number.isSafeInteger(totalCents)||totalCents!==Math.round(quote.total*100)||price.customerCents!==Math.round(quote.supplyPrice*quote.quantity*100))throw Error("采购报价已变化，请重新确认");
-   const warehouse=approvedWarehouse(organizationId,source.supply);
+   const warehouse=source.supply.warehouseMode==="硕米仓库"&&source.supply.supplyKind==="现货"?apparelWarehouse("SMYX-DEMO-001"):approvedWarehouse(organizationId,source.supply);
    if(!warehouse)throw Error(source.supply.warehouseMode==="硕米仓库"?"尚未确认硕米仓库入库验收，暂不可采购":"仓库履约资格尚未确认，暂不可采购");
    if(order.purchaseStatus!=="待支付"&&!isPreferredDemoReleased(organizationId,memberId,source.applicationId,source.product))throw Error("商品已下架或发布资料变更，请重新核对");
-   const position=preferredSelfWarehouseInventory(organizationId,memberId,source,selectedSku.id,order.purchaseStatus==="待支付"&&order.purchaseId?{storeId:purchase.storeId,orderId:order.id,purchaseId:order.purchaseId}:undefined);
-   if(!position?.valid||position.available<purchase.quantity)throw Error("可售库存不足或自有仓库存待核实");
+   const position=preferredWarehouseInventory(organizationId,memberId,source,selectedSku.id,order.purchaseStatus==="待支付"&&order.purchaseId?{storeId:purchase.storeId,orderId:order.id,purchaseId:order.purchaseId}:undefined);
+   if(!position?.valid||position.available<purchase.quantity)throw Error("可售库存不足或原仓库存待核实");
    const snapshot:ProviderPurchaseSnapshot={schema:1,applicationId:source.applicationId,productId:current.id,skuId:selectedSku.id,price,delivery,deliveryCents,totalCents,ownerMemberId:memberId,warehouse};
    if(order.purchaseStatus==="待支付"){
     if(!order.providerPurchase||JSON.stringify(order.providerPurchase)!==JSON.stringify(snapshot))throw Error("采购报价版本已变化，请取消原采购单后重新发起");
