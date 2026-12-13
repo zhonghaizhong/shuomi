@@ -227,7 +227,7 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  const restockTotal=restockLines.reduce((n,r)=>n+r.quantity,0);
  const purchaseGroup=(r:typeof purchases[number])=>{const status=displayPurchaseStatus(r);return status==="售后暂停"?purchaseStatusOf(r):status};
  const dispatchOnly=orderSource==="调货代发订单";
- const serviceGroup=(r:typeof orders[number])=>r.procurement&&ecologyProcurementHold(organizationId,memberId,r.id,!!r.procurement.assignee)==="已全额退款"?"已关闭":r.procurement?.supplement&&!["已完成","已驳回"].includes(r.procurement.supplement.status)?"待补充资料":r.procurement?.status==="待用户验收"?"待客户验收":r.procurement?.status??(r.status==="待确认"?"待接单":r.status==="待验收"?"待客户验收":r.status==="服务中"||r.status==="已完成"?r.status:"已关闭");
+ const serviceGroup=(r:typeof orders[number])=>r.procurement&&ecologyProcurementHold(organizationId,memberId,r.id,!!r.procurement.assignee)==="已全额退款"?"已关闭":r.procurement&&ecologyProcurementHold(organizationId,memberId,r.id,!!r.procurement.assignee)==="售后处理中"?"售后处理中":r.procurement?.supplement&&!["已完成","已驳回"].includes(r.procurement.supplement.status)?"待补充资料":r.procurement?.status==="待用户验收"?"待客户验收":r.procurement?.status??(r.status==="待确认"?"待接单":r.status==="待验收"?"待客户验收":r.status==="服务中"||r.status==="已完成"?r.status:"已关闭");
  const caseGroup=(c:typeof aftercare[number])=>needsAftercare(c)?"待我处理":c.status==="completed"?"已完成":c.status==="rejected"?"已关闭":"处理中";
  // Group external order numbers, never count SKU lines as orders. Closed retries remain visible in history.
  const dispatchOrders=Array.from(dispatchRows.reduce((map,r)=>{const key=r.externalOrder||r.id;const rows=map.get(key)||[];map.set(key,[...rows,r]);return map},new Map<string,SkuOperation[]>()),([key,rows])=>{
@@ -327,7 +327,7 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
   return c.status==="completed"&&approved!==undefined?{value:settlementMoney(approved),label:"已退款"}:c.status==="rejected"?{value:settlementMoney(requested),label:"申请金额 · 已驳回"}:approved!==undefined?{value:settlementMoney(approved),label:"核准金额 · 未退款"}:{value:settlementMoney(requested),label:"申请金额"};
  };
  const scopedServices=orders.filter(r=>visible(r.service+" "+(r.procurement?.id??r.id)));
- const serviceCardGroup=(r:typeof orders[number])=>{const state=serviceGroup(r);return state==="待硕米审核"||state==="待客户验收"?"待验收":state};
+ const serviceCardGroup=(r:typeof orders[number])=>{const state=serviceGroup(r);return state==="待硕米审核"||state==="待客户验收"?"待验收":state==="售后处理中"?"服务中":state};
  const serviceReturned=(r:typeof orders[number])=>serviceGroup(r)==="服务中"&&r.procurement?.deliveries?.at(-1)?.status==="已退回";
  const serviceListState=(r:typeof orders[number])=>serviceReturned(r)?"待重新交付":serviceGroup(r);
  const serviceAction=(r:typeof orders[number])=>{if(r.procurement&&ecologyProcurementHold(organizationId,memberId,r.id,!!r.procurement.assignee))return "查看详情";const state=serviceGroup(r);return state==="待接单"?"接单":state==="服务中"?"去处理":"查看详情"};
