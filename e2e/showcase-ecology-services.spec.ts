@@ -559,7 +559,18 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   if(await detail.isVisible())await detail.getByRole("button",{name:"关闭",exact:true}).click();
   await workspace.getByRole("button",{name:"结算管理",exact:true}).click();
   const cards=workspace.getByLabel("当前板块状态",{exact:true});
+  await expect(cards.getByRole("button")).toHaveCount(5);
+  await expect(workspace.getByRole("columnheader",{name:"服务订单编号",exact:true})).toBeVisible();
+  await expect(workspace.getByRole("columnheader",{name:"承接金额",exact:true})).toBeVisible();
+  await expect(workspace.getByRole("button",{name:"上一页",exact:true})).toBeDisabled();
+  await workspace.getByRole("button",{name:"售后扣减",exact:true}).click();
+  await expect(workspace.getByRole("columnheader",{name:"扣减金额",exact:true})).toBeVisible();
+  await workspace.getByLabel("搜索结算记录").fill("不存在的记录");
   await expect(cards.getByRole("button",{name:/可提现/}).locator("strong")).toHaveText("¥350.00");
+  await cards.getByRole("button",{name:/可提现/}).click();
+  await expect(workspace.getByLabel("搜索结算记录")).toHaveValue("");
+  await expect(workspace.getByRole("columnheader",{name:"结算账单",exact:true})).toBeVisible();
+  await expect(workspace.getByRole("button",{name:"查看账单",exact:true})).toBeVisible();
   await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
   const wd=workspace.getByRole("dialog",{name:"申请提现"});
   const walletKey="shuomi-showcase-plans-direct-purchases-v1";
@@ -572,6 +583,8 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   const credits=await walletCredits();expect(credits[0]).toMatchObject({amountCny:350,type:"收益转入钱包",creditSource:{kind:"ecology"}});
   await expect(admin.locator("#tablearea")).toContainText("已模拟到账");
   await expect(cards.getByRole("button",{name:/累计已到账/}).locator("strong")).toHaveText("¥350.00");
+  await expect(workspace.getByRole("columnheader",{name:"提现编号",exact:true})).toBeVisible();
+  await expect(cards.getByRole("button",{name:/可提现/}).locator("strong")).toHaveText("¥0.00");
   await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
   await wd.getByRole("radio",{name:/提现到硕米钱包/}).check();
   await expect(wd.getByRole("button",{name:"确认转入钱包"})).toBeDisabled();
