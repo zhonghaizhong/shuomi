@@ -2,6 +2,7 @@
 import {submitDemoReview,useDemoReview,simulateDemoReviewDecision,readDemoReview,readDemoReviewHistory,withDemoReviewLock,type DemoReview} from "./admin-demo-review";
 import {makeDemoProviderQuote,readDemoProviderPrice,providerPricingChanged,providerQuotePrefix} from "./provider-demo-pricing";
 import {quoteProviderOrder,type CommerceOrder} from "@/lib/workbench/provider-commerce";
+import {evaluateEcologyDispatchWindow,ecologyCoverageAllows,ecologyQualifiedCandidates,ecologyCanViewAssignedOrder} from "@/lib/workbench/ecology-dispatch-region";
 import {parseDemoCny} from "./provider-demo-pricing";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {readAftercare,readAftercareOrder,caseOpen,aftercareChanged,aftercareKey} from "./provider-demo-aftercare";
@@ -14,7 +15,7 @@ import styles from "./showcase-ecology-services.module.css";
 
 type Service = {
   id: string; name: string; category: string; categoryId?:string; description: string;
-  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;scope?:string;
+  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;scope?:string;regionCode?:string;serviceTargetRegion?:string;dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
 };
 type ServiceDisplay={icon:string;color:string;points:string[];detail:string;duration:string;materials:string;delivery:string;aftercare:string};
 const serviceIcons={building:Building2,badge:BadgeCheck,file:ClipboardCheck,check:CheckCircle2};
@@ -22,7 +23,7 @@ const serviceColors=["#4fd1bd","#62a9ff","#ad8aff","#f4bf64","#7367F0"];
 function validServiceDisplay(d:unknown):d is ServiceDisplay{
  if(!d||typeof d!=="object")return false;
  const v=d as ServiceDisplay;
- return typeof v.icon==="string"&&Object.hasOwn(serviceIcons,v.icon)&&serviceColors.includes(v.color)&&Array.isArray(v.points)&&v.points.length===3&&new Set(v.points).size===3&&v.points.every(t=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=36)&&([[v.detail,1000],[v.duration,100],[v.materials,1000],[v.delivery,1000],[v.aftercare,1000]] as const).every(([t,max])=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=max);
+ return typeof v.icon==="string"&&Object.hasOwn(serviceIcons,v.icon)&&serviceColors.includes(v.color)&&Array.isArray(v.points)&&v.points.length>=1&&v.points.length<=5&&new Set(v.points).size===v.points.length&&v.points.every(t=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=36)&&([[v.detail,1000],[v.duration,100],[v.materials,1000],[v.delivery,1000],[v.aftercare,1000]] as const).every(([t,max])=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=max);
 }
 const services: Service[] = [
   { id: "shuomi-cn-company", name: "中国公司注册", category: "公司注册", description: "中国企业设立资料准备及注册申请办理支持。", points: ["注册方案咨询", "申请资料指导", "办理进度跟进"], color: "#4fd1bd", providerNote: "适用于中国公司注册；具体城市、主体条件及包含费用由硕米确认。", Icon: Building2, finalCents:50000 },
@@ -30,10 +31,10 @@ const services: Service[] = [
   { id: "shuomi-cn-trademark", name: "中国商标注册", category: "商标注册", description: "中国商标申请准备及注册办理支持。", points: ["注册前查询", "申请材料整理", "注册进度跟进"], color: "#ad8aff", providerNote: "适用于中国商标注册；申请类别、数量及包含费用由硕米确认。", Icon: BadgeCheck, finalCents:60000 },
 ];
 
-type PlatformServiceProcurement={id:string;saleId:string;serviceId:string;supplierCents:number;createdAt:string;status:"待接单"|"服务中"|"待硕米审核"|"待用户验收"|"已完成";assignee?:{organizationId:string;memberId:string;offerId:string};dispatchHistory?:{id:string;mode:"reserved"|"paused"|"pool";at:string;note:string;fingerprint:string;target?:{organizationId:string;memberId:string;providerId:string;qualificationId:string}}[];claimedAt?:string;submittedAt?:string;reviewedAt?:string;completedAt?:string;workflowVersion?:1;refundReconfirmations?:{fingerprint:string;at:string;note:string}[];costClosures?:{fingerprint:string;at:string;note:string;netSupplierCents:number}[];materials?:{at:string;scope:string};deliveries?:{id:string;summary:string;at:string;status:"待审核"|"已退回"|"已通过";reviewNote?:string;reviewedAt?:string}[]};
+type PlatformServiceProcurement={id:string;saleId:string;serviceId:string;supplierCents:number;createdAt:string;status:"待接单"|"服务中"|"待硕米审核"|"待用户验收"|"已完成";assignee?:{organizationId:string;memberId:string;offerId:string;providerId?:string};dispatchHistory?:{id:string;mode:"reserved"|"paused"|"pool";at:string;note:string;fingerprint:string;target?:{organizationId:string;memberId:string;providerId:string;qualificationId:string}}[];claimedAt?:string;submittedAt?:string;reviewedAt?:string;completedAt?:string;workflowVersion?:1;refundReconfirmations?:{fingerprint:string;at:string;note:string}[];costClosures?:{fingerprint:string;at:string;note:string;netSupplierCents:number}[];materials?:{at:string;scope:string};deliveries?:{id:string;summary:string;at:string;status:"待审核"|"已退回"|"已通过";reviewNote?:string;reviewedAt?:string}[]};
 type ServiceRecord = {
   id: string; service: string; status: "服务中" | "待确认" | "待验收" | "已完成" | "待支付";
-  progress: string; updated: string; action: string; next: string; detail?: string; contact?: string; region?: string; serviceId?:string;
+  progress: string; updated: string; action: string; next: string; detail?: string; contact?: string; region?: string; serviceId?:string;serviceRegionCode?:string;serviceTargetRegion?:string;customerRegistrationRegion?:string;customerRegionVerification?:{region:string;note:string;at:string};dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
   procurement?:PlatformServiceProcurement;
   commerce?:CommerceOrder & {payment?:{id:string;at:string;amountCents:number;demo:true;method?:"wallet"|"alipay"|"wechat"};deliveredAt?:string;acceptedAt?:string};
 };
@@ -61,7 +62,10 @@ export const ecologyRequestChanged=ecologyOrdersChanged;
 const stages:ServiceRecord["status"][]=["待确认","服务中","待验收","已完成","待支付"];
 const stageLabel=(status:ServiceRecord["status"])=>status==="待支付"?"等待模拟支付":status==="待确认"?"等待确认需求":status==="服务中"?"正在办理服务":status==="待验收"?"交付成果待验收":"服务已完成";
 function readDemo<T>(key:string,fallback:T):T{if(typeof window==="undefined")return fallback;try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw) as T:fallback}catch{return fallback}}
-type RequestDraft={region:string;details:string;contactName:string;contactWay:string};
+const ecologyRegionDirectory=[["CN","中国"],["CN-ZJ","浙江省"],["CN-ZJ-YIW","义乌市"],["CN-ZJ-HGH","杭州市"],["CN-ZJ-NGB","宁波市"],["CN-ZJ-WNZ","温州市"],["CN-GD","广东省"],["CN-GD-SZX","深圳市"],["CN-GD-CAN","广州市"],["CN-JS","江苏省"],["CN-JS-NKG","南京市"],["CN-FJ","福建省"],["CN-FJ-XMN","厦门市"],["CN-SH","上海市"],["CN-BJ","北京市"],["US","美国"],["US-CA","加利福尼亚州"],["US-CA-LAX","洛杉矶"],["US-NY","纽约州"],["US-NY-NYC","纽约市"],["US-DE","特拉华州"],["GB","英国"],["DE","德国"],["JP","日本"]] as const;
+function ecologyRegionName(code:string){return ecologyRegionDirectory.find(r=>r[0]===code)?.[1]??(code==="ANY"?"不限地区":code)}
+function EcologyRegistrationPicker({value,onChange}:{value:string;onChange:(v:string)=>void}){const [search,setSearch]=useState("");const [country,setCountry]=useState("");const [province,setProvince]=useState("");const [city,setCity]=useState("");const matches=ecologyRegionDirectory.filter(([code,name])=>!search.trim()||code.toLowerCase().includes(search.trim().toLowerCase())||name.includes(search.trim()));return <div className={styles.ecoFormRow} style={{flexWrap:"wrap"}}><label>搜索常用地区<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索名称或编码"/></label>{search.trim()&&<label>搜索结果<select value="" onChange={e=>{if(e.target.value)onChange(e.target.value)}}><option value="">请选择</option>{matches.map(([code,name])=><option key={code} value={code}>{name} · {code}</option>)}</select></label>}<label>国家<select value={country} onChange={e=>{setCountry(e.target.value);setProvince("");setCity("");onChange(e.target.value)}}><option value="">请选择</option>{ecologyRegionDirectory.filter(([code])=>!code.includes("-")).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label><label>省 / 州<select value={province} disabled={!country} onChange={e=>{setProvince(e.target.value);setCity("");onChange(e.target.value||country)}}><option value="">不限省州</option>{ecologyRegionDirectory.filter(([code])=>code.startsWith(country+"-")&&code.split("-").length===2).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label><label>城市<select value={city} disabled={!province} onChange={e=>{setCity(e.target.value);onChange(e.target.value||province)}}><option value="">不限城市</option>{ecologyRegionDirectory.filter(([code])=>code.startsWith(province+"-")&&code.split("-").length===3).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label><small>当前选择：{value?ecologyRegionName(value):"未填写"}。常用地区目录，未收录地区可补充编码，须由硕米核验。</small></div>}
+type RequestDraft={region:string;selectedTargetRegion?:string;customerRegistrationRegion:string;details:string;contactName:string;contactWay:string};
 type JoinDraft={company:string;contact:string;category:string;region:string;description:string};
 type JoinStatus="待审核"|"待补充资料"|"审核通过"|"已签署"|"服务待审核"|"已入驻";
 type JoinRecord=JoinDraft&{id:string;bridgeReviewId?:string;status:JoinStatus;subjectType?:string;subjectVerified?:boolean;documents?:string[];reviewNote?:string;agreementAt?:string;offerRevision?:string;offer?:{name:string;price:string;duration:string;description:string}};
@@ -182,7 +186,7 @@ export async function submitEcologyOffer(org:string,member:string,category:Ecolo
 
 // Platform catalog qualifications are independent of historical supplier offers.
 export const ecologyQualificationKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
-export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string};
+export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string;approvedRegionCode?:string;verifiedProviderLocation?:string};
 const marketCategoryKey="shuomi:ecology-market-categories-demo-v1";
 type MarketCategory={id:string;name:string;sort:number;enabled:boolean};
 const defaultMarketCategories=():MarketCategory[]=>["公司注册","商标注册","其他服务"].map((name,i)=>({id:name,name,sort:(i+1)*10,enabled:true}));
@@ -196,6 +200,10 @@ function readMarketCategories():MarketCategory[]{
 }
 function visibleMarketCategories(){try{return readMarketCategories().filter(c=>c.enabled)}catch{return []}}
 const platformTermsKey="shuomi:ecology-platform-service-terms-demo-v2";
+const validRegionCode=(v:unknown):v is string=>typeof v==="string"&&/^(ANY|[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,2})$/.test(v);
+function regionForOrder(r:ServiceRecord){const current=catalogService(r.serviceId)?.regionCode;return r.serviceRegionCode===undefined?(current&&current!=="ANY"?"UNVERIFIED":undefined):r.serviceRegionCode;}
+function validCoverage(v:unknown):v is string{if(typeof v!=="string")return false;const codes=v.split(",");return codes.length<=50&&new Set(codes).size===codes.length&&codes.every(validRegionCode)&&(!codes.includes("ANY")||codes.length===1)}
+function regionAuthorized(required:string|undefined,approved:string|undefined){return ecologyCoverageAllows(required,approved);}
 type CatalogTerm={id:string;saleCents:number;supplierCents:number;active:boolean;draft:boolean;service:Service};
 function readCatalogTerms():CatalogTerm[]{
  const defaults:CatalogTerm[]=services.map(s=>({id:s.id,saleCents:s.finalCents!,supplierCents:35000,active:true,draft:false,service:s}));
@@ -213,7 +221,8 @@ function readCatalogTerms():CatalogTerm[]{
    }
    const saleCents=t?.saleCents??d?.saleCents,supplierCents=t?.supplierCents,active=t?.active??true,draft=t?.draft??false;
    if(!Number.isSafeInteger(saleCents)||saleCents<=0||saleCents>100000000||!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>saleCents||typeof active!=="boolean"||typeof draft!=="boolean"||active&&draft||typeof t.scope!=="string"||t.scope.length>1000||!Number.isFinite(Date.parse(t.updatedAt)))throw Error("服务配置异常");
-   const categoryId=t.categoryId??p?.category??d?.service.categoryId;if(!validCategoryId(categoryId))throw Error("服务分类异常");byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...resolve(service,categoryId),finalCents:saleCents,scope:t.scope}});
+   if(t.regionCode!==undefined&&!validCoverage(t.regionCode)||t.serviceTargetRegion!==undefined&&!validCoverage(t.serviceTargetRegion)||t.dispatchPriority!==undefined&&!["customer","service","pool"].includes(t.dispatchPriority)||t.dispatchWaitMinutes!==undefined&&(!Number.isSafeInteger(t.dispatchWaitMinutes)||t.dispatchWaitMinutes<1||t.dispatchWaitMinutes>10080)||t.dispatchExpand!==undefined&&typeof t.dispatchExpand!=="boolean")throw Error("服务地区配置异常");
+   const categoryId=t.categoryId??p?.category??d?.service.categoryId;if(!validCategoryId(categoryId))throw Error("服务分类异常");byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...resolve(service,categoryId),finalCents:saleCents,scope:t.scope,regionCode:t.regionCode,serviceTargetRegion:t.serviceTargetRegion,dispatchPriority:t.dispatchPriority,dispatchWaitMinutes:t.dispatchWaitMinutes,dispatchExpand:t.dispatchExpand}});
   }
   const result=[...byId.values()];return new Set(result.map(t=>t.service.name)).size===result.length?result:[];
  }catch{return []}
@@ -221,11 +230,11 @@ function readCatalogTerms():CatalogTerm[]{
 function catalogService(id:string|undefined){return readCatalogTerms().find(t=>t.id===id)?.service??services.find(s=>s.id===id)}
 function currentMarketServices():Service[]{const enabled=new Set(visibleMarketCategories().map(c=>c.id));return readCatalogTerms().filter(t=>t.active&&enabled.has(t.service.categoryId??t.service.category)).map(t=>({...t.service,finalCents:t.saleCents}))}
 export function readEcologySupplyCatalog(){
- return readCatalogTerms().map(t=>({id:t.id,name:t.service.name,category:t.service.category,supplierCents:t.supplierCents,customerCents:t.saleCents,active:t.active,draft:t.draft,description:t.service.description}));
+ return readCatalogTerms().map(t=>({id:t.id,name:t.service.name,category:t.service.category,supplierCents:t.supplierCents,customerCents:t.saleCents,active:t.active,draft:t.draft,description:t.service.description,regionCode:t.service.regionCode,serviceTargetRegion:t.service.serviceTargetRegion,dispatchPriority:t.service.dispatchPriority,dispatchWaitMinutes:t.service.dispatchWaitMinutes,dispatchExpand:t.service.dispatchExpand}));
 }
 function qualificationRows():EcologyQualification[]{
  const rows=JSON.parse(localStorage.getItem(ecologyQualificationKey)||"[]");
- if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&typeof r.providerId==="string"&&!!catalogService(r.serviceId)&&Number.isSafeInteger(r.supplierCents)&&r.supplierCents>0&&typeof r.capability==="string"&&r.capability.trim()&&r.capability.length<=1000&&typeof r.createdAt==="string"&&["待审核","待确认结算价","可接单","已暂停","已驳回"].includes(r.status)&&(r.status!=="可接单"||typeof r.confirmedAt==="string")))throw Error("承接资格记录异常");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&typeof r.providerId==="string"&&!!catalogService(r.serviceId)&&Number.isSafeInteger(r.supplierCents)&&r.supplierCents>0&&typeof r.capability==="string"&&r.capability.trim()&&r.capability.length<=1000&&typeof r.createdAt==="string"&&(r.approvedRegionCode===undefined||validCoverage(r.approvedRegionCode))&&["待审核","待确认结算价","可接单","已暂停","已驳回"].includes(r.status)&&(r.status!=="可接单"||typeof r.confirmedAt==="string")))throw Error("承接资格记录异常");
  return rows;
 }
 export function readEcologyQualifications(org:string,member:string){
@@ -247,16 +256,17 @@ export async function confirmEcologyQualification(org:string,member:string,id:st
  if(!expansionScoped(org,member))throw Error("当前账号不可操作");
  return ecoLocked(org,member,()=>{
   const p=readApprovedEcologyProvider(org,member),rows=qualificationRows(),r=rows.find(x=>x.id===id&&x.providerId===p?.id),current=readEcologySupplyCatalog().find(s=>s.id===r?.serviceId);
-  if(!r||r.status!=="待确认结算价"||r.supplierCents!==expectedCents||current?.supplierCents!==expectedCents)throw Error("资格或结算价已变化，请由硕米重新审核");
+  if(!r||r.status!=="待确认结算价"||r.supplierCents!==expectedCents||current?.supplierCents!==expectedCents||!regionAuthorized(current?.regionCode,r.approvedRegionCode))throw Error("资格或结算价已变化，请由硕米重新审核");
   localStorage.setItem(ecologyQualificationKey,JSON.stringify(rows.map(x=>x.id===id?{...x,status:"可接单",confirmedAt:new Date().toISOString()}:x)));window.dispatchEvent(new Event(ecologyProviderChanged));
  });
 }
-function matchingCatalogQualification(org:string,member:string,serviceId:string,cents:number){
+function matchingCatalogQualification(org:string,member:string,serviceId:string,cents:number,requiredRegion?:string){
  const provider=readApprovedEcologyProvider(org,member);if(!provider||!expansionScoped(org,member))return undefined;
  let rows:EcologyQualification[];try{rows=qualificationRows().filter(r=>r.providerId===provider.id&&r.serviceId===serviceId)}catch{return undefined}
- if(rows.length)return rows.find(r=>r.status==="可接单"&&r.supplierCents===cents&&!!r.confirmedAt);
+ if(rows.length){const identity={organizationId:org,memberId:member,providerId:provider.id};const candidates=ecologyQualifiedCandidates({serviceId,supplierCents:cents,requiredRegion},[identity],rows.map(q=>({...q,...identity,qualificationId:q.id,verifiedLocation:q.verifiedProviderLocation})));return rows.find(r=>candidates.some(q=>q.qualificationId===r.id));}
  // Retain exact previously-approved catalog offers as migrated cooperation; new
  // qualification applications supersede them, including paused/rejected records.
+ if(requiredRegion!==undefined&&requiredRegion!=="ANY")return undefined; // legacy offers carry no reviewed region authorization
  const product=catalogService(serviceId);
  return readApprovedEcologyOffers(org,member).find(o=>o.category==="企业服务"&&o.name===product?.name&&parseDemoCny(o.price)===cents);
 }
@@ -297,15 +307,24 @@ export function ecologyProcurementHold(org:string,member:string,id:string,assign
   return "";
  }catch{return "售后记录待核验"}
 }
+function regionWindowAllowsClaim(r:ServiceRecord,org:string,member:string,qualificationId:string){
+ // Legacy orders without a policy snapshot retain their existing pool behavior.
+ if(r.dispatchWaitMinutes===undefined&&r.dispatchExpand===undefined)return true;
+ const provider=readApprovedEcologyProvider(org,member);if(!provider||!r.procurement)return false;
+ let location:string|undefined;try{location=qualificationRows().find(q=>q.id===qualificationId&&q.providerId===provider.id&&q.serviceId===r.serviceId)?.verifiedProviderLocation}catch{return false}
+ const v=r.customerRegionVerification,verified=v&&v.region===r.customerRegistrationRegion&&validRegionCode(v.region)&&v.region!=="ANY"&&typeof v.note==="string"&&!!v.note.trim()&&Number.isFinite(Date.parse(v.at))?v.region:undefined;
+ const result=evaluateEcologyDispatchWindow([{providerId:provider.id,qualificationId,eligible:true,verifiedLocation:location}],{priority:r.dispatchPriority??"customer",waitMinutes:r.dispatchWaitMinutes??30,expand:r.dispatchExpand??true},r.procurement.createdAt,Date.now(),verified,r.serviceTargetRegion);
+ return result.candidates.some(q=>q.qualificationId===qualificationId);
+}
 function dispatchAllowsClaim(r:ServiceRecord,org:string,member:string,qualificationId:string){
  const history=r.procurement?.dispatchHistory;
- if(history===undefined)return true; // legacy orders retain their original pool behavior
+ if(history===undefined)return regionWindowAllowsClaim(r,org,member,qualificationId);
  if(!Array.isArray(history)||!history.length)return false;
  const d=history.at(-1);
  if(!d||typeof d.id!=="string"||typeof d.note!=="string"||!d.note.trim()||d.note.length>500||typeof d.at!=="string"||!Number.isFinite(Date.parse(d.at)))return false;
  const order=readAftercareOrder({organizationId:org,memberId:member},{kind:"ecology",id:r.id});
  if(!order||d.fingerprint!==ecologyRefundFingerprint(order))return false;
- if(d.mode==="pool")return !d.target;
+ if(d.mode==="pool")return !d.target&&regionWindowAllowsClaim(r,org,member,qualificationId);
  if(d.mode!=="reserved")return false;
  const p=readApprovedEcologyProvider(org,member);
  return !!p&&d.target?.organizationId===org&&d.target.memberId===member&&d.target.providerId===p.id&&d.target.qualificationId===qualificationId;
@@ -313,11 +332,11 @@ function dispatchAllowsClaim(r:ServiceRecord,org:string,member:string,qualificat
 function supplierCanHandle(r:ServiceRecord,org:string,member:string){
  const offers=readApprovedEcologyOffers(org,member);
  const product=catalogService(r.serviceId);
- if(product){if(!expansionScoped(org,member)||!validDemoPayment(r)||!r.commerce)return false;const p=r.procurement;if(p&&(p.id!=="PO-"+r.id||p.saleId!==r.id||p.serviceId!==product.id||p.supplierCents!==r.commerce.price.supplierCents))return false;const a=p?.assignee;if(a)return a.organizationId===org&&a.memberId===member;if(p&&p.status!=="待接单")return false;if(ecologyProcurementHold(org,member,r.id,false))return false;const qualification=matchingCatalogQualification(org,member,product.id,r.commerce.price.supplierCents);return !!qualification&&dispatchAllowsClaim(r,org,member,qualification.id);}
+ if(product){if(!expansionScoped(org,member)||!validDemoPayment(r)||!r.commerce)return false;const p=r.procurement;if(p&&(p.id!=="PO-"+r.id||p.saleId!==r.id||p.serviceId!==product.id||p.supplierCents!==r.commerce.price.supplierCents))return false;const a=p?.assignee;if(a){const provider=readApprovedEcologyProvider(org,member);if(!provider)return false;const identity={organizationId:org,memberId:member,providerId:provider.id};if(a.providerId)return ecologyCanViewAssignedOrder({serviceId:product.id,supplierCents:p!.supplierCents,assignee:{...a,providerId:a.providerId,qualificationId:a.offerId}},identity);return a.organizationId===org&&a.memberId===member&&(qualificationRows().some(q=>q.id===a.offerId&&q.providerId===provider.id&&q.serviceId===product.id)||offers.some(o=>o.id===a.offerId));}if(p&&p.status!=="待接单")return false;if(ecologyProcurementHold(org,member,r.id,false))return false;const qualification=matchingCatalogQualification(org,member,product.id,r.commerce.price.supplierCents,regionForOrder(r));return !!qualification&&dispatchAllowsClaim(r,org,member,qualification.id);}
  return offers.some(o=>o.id===r.serviceId)&&(!r.commerce||validDemoPayment(r));
 }
 export function readProviderDemoRequests(org:string,member:string){
- return readScopedEcoOrders(org,member).filter(r=>supplierCanHandle(r,org,member)).map(r=>({...r,contact:undefined,...(catalogService(r.serviceId)?{detail:"由硕米统一核验及中转服务资料；不得直接联系客户。",region:r.serviceId==="shuomi-us-company"?"美国":r.serviceId?.startsWith("shuomi-custom-")?"由硕米核验":"中国"}:{})}));
+ return readScopedEcoOrders(org,member).filter(r=>supplierCanHandle(r,org,member)).map(r=>({...r,contact:undefined,customerRegistrationRegion:undefined,customerRegionVerification:undefined,...(catalogService(r.serviceId)?{detail:"由硕米统一核验及中转服务资料；不得直接联系客户。",region:r.serviceTargetRegion&&r.serviceTargetRegion!=="ANY"?ecologyRegionName(r.serviceTargetRegion):(r.serviceId==="shuomi-us-company"?"美国":r.serviceId?.startsWith("shuomi-custom-")?"由硕米核验":"中国")}:{})}));
 }
 export async function advanceProviderDemoRequest(org:string,member:string,id:string,expected?:ServiceRecord["status"],deliverySummary?:string){
  return navigator.locks.request(aftercareKey+":write",()=>ecoLocked(org,member,()=>{
@@ -330,7 +349,7 @@ export async function advanceProviderDemoRequest(org:string,member:string,id:str
    const hold=ecologyProcurementHold(org,member,r.id,!!p.assignee);if(hold)throw Error(hold+"，暂不可继续履约");
    if(p.saleId!==r.id||p.id!=="PO-"+r.id||p.serviceId!==r.serviceId||p.supplierCents!==r.commerce?.price.supplierCents)throw Error("采购单凭证不一致");
    let next:ServiceRecord;
-   if(r.status==="待确认"&&p.status==="待接单"&&!p.assignee){const offer=matchingCatalogQualification(org,member,p.serviceId,p.supplierCents);if(!offer||!dispatchAllowsClaim(r,org,member,offer.id))throw Error("承接资格或平台派单已变化");next={...r,status:"服务中",progress:"硕米已安排服务办理",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"由硕米统一协调办理资料及进度。",procurement:{...p,status:"服务中",assignee:{organizationId:org,memberId:member,offerId:offer.id},claimedAt:now}};}
+   if(r.status==="待确认"&&p.status==="待接单"&&!p.assignee){const offer=matchingCatalogQualification(org,member,p.serviceId,p.supplierCents,regionForOrder(r));if(!offer||!dispatchAllowsClaim(r,org,member,offer.id))throw Error("承接资格或平台派单已变化");next={...r,status:"服务中",progress:"硕米已安排服务办理",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"由硕米统一协调办理资料及进度。",procurement:{...p,status:"服务中",assignee:{organizationId:org,memberId:member,offerId:offer.id,providerId:readApprovedEcologyProvider(org,member)!.id},claimedAt:now}};}
    else if(r.status==="服务中"&&p.status==="服务中"&&p.assignee?.organizationId===org&&p.assignee.memberId===member){const summary=deliverySummary?.trim();if(p.workflowVersion===1&&(!p.materials||!summary||summary.length>1000))throw Error("请等待硕米确认办理资料，并填写演示交付成果说明");if(p.deliveries?.some(d=>d.status==="待审核"))throw Error("已有待审核成果");const deliveries=summary?[...(p.deliveries??[]),{id:"DELIVERY-"+crypto.randomUUID(),summary,at:now,status:"待审核" as const}]:p.deliveries;next={...r,progress:"服务成果待硕米审核",updated:new Date().toLocaleString("sv-SE").slice(0,16),next:"服务成果已提交硕米，审核后由硕米交付。",procurement:{...p,status:"待硕米审核",submittedAt:now,deliveries}};}
    else throw Error("采购状态已变化，不能重复接单或提交");
    writeEcoRows(org,member,rows.map(x=>x.id===id?next:x));return next;
@@ -393,6 +412,58 @@ function AccessibleDialog({ title, children, onClose, side = false }: {
   </dialog>;
 }
 
+// Shared public rendering: the editor preview and the storefront use the same components.
+function EcologyServiceCard({service:s,onDetails}:{service:Service;onDetails:()=>void}){
+ return <article className={styles.serviceCard} style={{ "--accent": s.color } as CSSProperties}>
+          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2 title={s.name}>{s.name}</h2></div><p title={s.description}>{s.description}</p></div></div>
+          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.slice(0,3).map(point=><li key={point}><span title={point}>{point}</span></li>)}</ul></div>
+           <div className={styles.platformPrice}><small>硕米服务价</small><strong>¥{s.finalCents===undefined?"—":(s.finalCents/100).toFixed(2)}</strong></div>
+          <button type="button" onClick={onDetails}>查看详情</button>
+        </article>;
+}
+function EcologyServiceDetail({service}:{service:Service}){
+ return <>      <div className={styles.serviceDetailLead}>
+        <span className={styles.serviceDetailIcon} style={{"--service-accent":service.color} as CSSProperties}><service.Icon size={27} aria-hidden="true"/></span>
+        <div><span className={styles.serviceCategory}>{service.category}</span><h3>{service.name}</h3><p>{service.description}</p></div>
+      </div>
+      <div className={styles.serviceDetailTags}><span>专业服务</span><span>方案评估</span><span>按需交付</span></div>
+      <div className={styles.serviceDetailGrid}>
+        <section className={styles.serviceDetailPanel}><h3>服务要点</h3><ul className={styles.dialogList}>{service.points.map(t=><li key={t}><CheckCircle2 size={16}/>{t}</li>)}</ul></section>
+        <div className={styles.serviceDetailAside}>
+          <section className={styles.serviceDetailPanel}><h3>服务范围</h3><p>{service.providerNote}</p></section>
+          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3>{service.display&&<p>{service.display.duration}</p>}<p>{service.finalCents!==undefined?"平台服务价：¥"+(service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
+        </div>
+      </div>
+      {service.display&&<div className={styles.serviceDetailGrid}>{[["所需办理资料",service.display.materials],["费用包含范围",service.scope],["交付标准",service.display.delivery],["售后规则",service.display.aftercare]].map(([label,value])=><section key={label} className={styles.serviceDetailPanel}><h3>{label}</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{value}</p></section>)}</div>}
+      <p className={styles.disclaimer}>服务信息为本地演示，具体服务范围、费用包含项、办理条件及交付周期由硕米确认。</p>
+</>;
+}
+type EcologyPreviewPayload={id?:string;name:string;category:string;description:string;saleCents?:number;scope:string;display?:ServiceDisplay;light:boolean};
+export function EcologyServiceEditorPreview(){
+ const [draft,setDraft]=useState<EcologyPreviewPayload|null>(null);
+ const [mode,setMode]=useState<"card"|"detail">("card");
+ useEffect(()=>{
+  if(window.parent===window)return;
+  const receive=(event:MessageEvent)=>{
+   if(event.origin!==window.location.origin||event.source!==window.parent||event.data?.type!=="shuomi:ecology-editor-preview")return;
+   const v=event.data.payload;
+   if(!v||typeof v.name!=="string"||typeof v.category!=="string"||typeof v.description!=="string"||typeof v.scope!=="string")return;
+   const d=v.display,clip=(x:unknown,max:number)=>typeof x==="string"?x.slice(0,max):"";
+   const display=d&&typeof d==="object"?{icon:typeof d.icon==="string"&&Object.hasOwn(serviceIcons,d.icon)?d.icon:"building",color:serviceColors.includes(d.color)?d.color:"#7367F0",points:Array.isArray(d.points)?d.points.slice(0,5).map((p:unknown)=>clip(p,36)):[],detail:clip(d.detail,1000),duration:clip(d.duration,100),materials:clip(d.materials,1000),delivery:clip(d.delivery,1000),aftercare:clip(d.aftercare,1000)}:undefined;
+   setDraft({id:clip(v.id,100),name:clip(v.name,100),category:clip(v.category,30),description:clip(v.description,500),scope:clip(v.scope,1000),saleCents:Number.isSafeInteger(v.saleCents)&&v.saleCents>0&&v.saleCents<=100000000?v.saleCents:undefined,display,light:v.light===true});
+  };
+  window.addEventListener("message",receive);window.parent.postMessage({type:"shuomi:ecology-editor-preview-ready"},window.location.origin);
+  return()=>window.removeEventListener("message",receive);
+ },[]);
+ if(!draft)return <p style={{padding:16}}>等待编辑内容…</p>;
+ const base=services.find(s=>s.id===draft.id),d=draft.display;
+ const service:Service={id:draft.id||"editor-preview",name:draft.name||"服务名称",category:draft.category||"服务分类",description:draft.description||(!d?base?.description:undefined)||"填写服务简介后显示",points:d?d.points.filter(Boolean):base?.points??[],color:d?.color??base?.color??"#7367F0",Icon:d?serviceIcons[d.icon as keyof typeof serviceIcons]:base?.Icon??Building2,providerNote:d?.detail||base?.providerNote||"填写服务详细介绍后显示",display:d,scope:draft.scope,finalCents:draft.saleCents};
+ return <div className={draft.light?"light":""}><main className={styles.page+" "+styles.editorPreview} data-eco-page="market" data-ecology-editor-preview>
+  <div className={styles.editorPreviewTabs}><button type="button" aria-pressed={mode==="card"} onClick={()=>setMode("card")}>商城卡片</button><button type="button" aria-pressed={mode==="detail"} onClick={()=>setMode("detail")}>服务详情</button></div>
+  {mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>立即购买</button></footer></div></section>}
+ </main></div>;
+}
+
 export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memberId }: {
   pathname: string; navigate: (path: string) => void;organizationId:string;memberId:string;
 }) {
@@ -410,7 +481,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
   const [commerceError,setCommerceError]=useState("");const [commerceBusy,setCommerceBusy]=useState(false);
   const requestKey=ecoOrdersKey(organizationId,memberId),joinKey=scopeKey(ECO_JOIN_KEY,organizationId,memberId);
   const [extraRecords,setExtraRecords]=useState<ServiceRecord[]>(()=>readScopedEcoOrders(organizationId,memberId));
-  const [requestDraft,setRequestDraft]=useState<RequestDraft>({region:"",details:"",contactName:"",contactWay:""});
+  const [requestDraft,setRequestDraft]=useState<RequestDraft>({region:"",customerRegistrationRegion:"",details:"",contactName:"",contactWay:""});
   const [joinDraft,setJoinDraft]=useState<JoinDraft>({company:"",contact:"",category:"企业服务",region:"",description:""});
   const [joinRecord,setJoinRecord]=useState<JoinRecord|null>(()=>readScopedJoin(organizationId,memberId));
   useEffect(()=>{setJoinRecord(readScopedJoin(organizationId,memberId));const refresh=()=>{const rows=readScopedEcoOrders(organizationId,memberId);setExtraRecords(rows);setDialog(d=>d?.kind==="record"&&rows.some(r=>r.id===d.record.id)?{kind:"record",record:rows.find(r=>r.id===d.record.id)!}:d)};const onStorage=(e:StorageEvent)=>{if(e.key===requestKey||e.key===aftercareKey||e.key===null)refresh()};refresh();window.addEventListener(ecologyRequestChanged,refresh);window.addEventListener(aftercareChanged,refresh);window.addEventListener("storage",onStorage);return()=>{window.removeEventListener(ecologyRequestChanged,refresh);window.removeEventListener(aftercareChanged,refresh);window.removeEventListener("storage",onStorage)}},[organizationId,memberId,requestKey]);
@@ -449,11 +520,14 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       const supplierCents=readCatalogTerms().find(t=>t.id===product.id&&t.active&&visibleMarketCategories().some(c=>c.id===(t.service.categoryId??t.service.category)))?.supplierCents??0;
       if(!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>product.finalCents)throw Error("供货价配置异常");
       const price=quoteProviderOrder({kind:"ecology",providerId:organizationId,itemId:product.id,currency:"CNY",quantity:1,supplierUnitCents:supplierCents,rules:{item:{id:"SHUOMI-ECO-"+product.id,version:"V2",mode:"fixed",basisPoints:0,fixedCents:product.finalCents-supplierCents,fixedBasis:"unit"}}});
+      const targetOptions=(product.serviceTargetRegion??"ANY").split(",");const selectedTargetRegion=targetOptions.length===1?targetOptions[0]:draft.selectedTargetRegion;if(!selectedTargetRegion||!targetOptions.includes(selectedTargetRegion))throw Error("请选择服务办理地区");
+      const customerRegistrationRegion=draft.customerRegistrationRegion.trim().toUpperCase();
+      if(customerRegistrationRegion&&(!validRegionCode(customerRegistrationRegion)||customerRegistrationRegion==="ANY"))throw Error("请输入有效客户注册地代码");
       const status:ServiceRecord["status"]="待支付";
-      const row:ServiceRecord={id,service:product.name,serviceId:product.id,status,progress:stageLabel(status),updated:now.toLocaleString("sv-SE").slice(0,16),action:"去支付",next:"等待模拟支付；付款后生成采购待办。",detail:draft.details,contact:draft.contactName+" · "+draft.contactWay,region:draft.region,commerce:{id,price,paid:false,fulfillment:"pending",eligibleAt:null,openDispute:false,refunds:[]}};
+      const row:ServiceRecord={id,service:product.name,serviceId:product.id,status,progress:stageLabel(status),updated:now.toLocaleString("sv-SE").slice(0,16),action:"去支付",next:"等待模拟支付；付款后生成采购待办。",detail:draft.details,contact:draft.contactName+" · "+draft.contactWay,region:draft.region,serviceRegionCode:product.regionCode??"ANY",serviceTargetRegion:selectedTargetRegion,customerRegistrationRegion:customerRegistrationRegion||undefined,dispatchPriority:product.dispatchPriority??"customer",dispatchWaitMinutes:product.dispatchWaitMinutes??30,dispatchExpand:product.dispatchExpand??true,commerce:{id,price,paid:false,fulfillment:"pending",eligibleAt:null,openDispute:false,refunds:[]}};
       writeEcoRows(organizationId,memberId,[row,...readScopedEcoOrders(organizationId,memberId)]);return row;
      });
-     setRequestDraft({region:"",details:"",contactName:"",contactWay:""});setPaymentMethod("alipay");setDialog({kind:"record",record});go("/mine");
+     setRequestDraft({region:"",customerRegistrationRegion:"",details:"",contactName:"",contactWay:""});setPaymentMethod("alipay");setDialog({kind:"record",record});go("/mine");
     }catch(e){setCommerceError(e instanceof Error?e.message:"保存失败")}finally{setCommerceBusy(false)}
   };
   const advanceRecord=async(record:ServiceRecord)=>{
@@ -527,12 +601,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         </form>
       </div>
       {filteredServices.length ? <section className={styles.serviceGrid} aria-label="服务列表">
-        {filteredServices.map(s => <article key={s.id} className={styles.serviceCard} style={{ "--accent": s.color } as CSSProperties}>
-          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2 title={s.name}>{s.name}</h2></div><p title={s.description}>{s.description}</p></div></div>
-          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.map(point=><li key={point}><span title={point}>{point}</span></li>)}</ul></div>
-           <div className={styles.platformPrice}><small>硕米服务价</small><strong>¥{(s.finalCents!/100).toFixed(2)}</strong></div>
-          <button type="button" onClick={()=>{setCommerceError("");setDialog({kind:"service",service:s})}}>查看详情</button>
-        </article>)}
+        {filteredServices.map(s=><EcologyServiceCard key={s.id} service={s} onDetails={()=>{setCommerceError("");setDialog({kind:"service",service:s})}}/>)}
       </section> : <p className={styles.empty}>没有找到匹配的服务，请调整分类或搜索条件。</p>}
       <section className={styles.marketNotes}>
         <article><h2>服务流程</h2><div><span>了解方案</span><span>确认需求</span><span>服务交付</span></div><p>办理与交付进展，可在「我的服务」中查看。</p></article>
@@ -591,20 +660,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
     </>}
 
     {dialog?.kind==="service" && <AccessibleDialog key={"service:"+dialog.service.id} title={dialog.service.name+" · 服务详情"} onClose={()=>setDialog(null)}>
-      <div className={styles.serviceDetailLead}>
-        <span className={styles.serviceDetailIcon} style={{"--service-accent":dialog.service.color} as CSSProperties}><dialog.service.Icon size={27} aria-hidden="true"/></span>
-        <div><span className={styles.serviceCategory}>{dialog.service.category}</span><h3>{dialog.service.name}</h3><p>{dialog.service.description}</p></div>
-      </div>
-      <div className={styles.serviceDetailTags}><span>专业服务</span><span>方案评估</span><span>按需交付</span></div>
-      <div className={styles.serviceDetailGrid}>
-        <section className={styles.serviceDetailPanel}><h3>服务要点</h3><ul className={styles.dialogList}>{dialog.service.points.map(t=><li key={t}><CheckCircle2 size={16}/>{t}</li>)}</ul></section>
-        <div className={styles.serviceDetailAside}>
-          <section className={styles.serviceDetailPanel}><h3>服务范围</h3><p>{dialog.service.providerNote}</p></section>
-          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3>{dialog.service.display&&<p>{dialog.service.display.duration}</p>}<p>{dialog.service.finalCents!==undefined?"平台服务价：¥"+(dialog.service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
-        </div>
-      </div>
-      {dialog.service.display&&<div className={styles.serviceDetailGrid}>{[["所需办理资料",dialog.service.display.materials],["费用包含范围",dialog.service.scope],["交付标准",dialog.service.display.delivery],["售后规则",dialog.service.display.aftercare]].map(([label,value])=><section key={label} className={styles.serviceDetailPanel}><h3>{label}</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{value}</p></section>)}</div>}
-      <p className={styles.disclaimer}>服务信息为本地演示，具体服务范围、费用包含项、办理条件及交付周期由硕米确认。</p>
+      <EcologyServiceDetail service={dialog.service}/>
       <footer className={styles.dialogActions}><button type="button" onClick={()=>setDialog(null)}>关闭</button><button type="button" className={styles.primary} disabled={!services.some(s=>s.id===dialog.service.id)&&dialog.service.finalCents===undefined} onClick={()=>{setPaymentMethod("alipay");setDialog({kind:"request",service:dialog.service})}}>立即购买</button></footer>
     </AccessibleDialog>}
     {dialog?.kind==="request" && <AccessibleDialog key={"request:"+dialog.service.id} title="购买服务 · 填写需求" onClose={()=>setDialog(null)}>
@@ -612,7 +668,10 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       {dialog.service.finalCents!==undefined&&<div className={styles.requestIntro}><strong>硕米服务价：¥{(dialog.service.finalCents/100).toFixed(2)}</strong><p>确认需求后进入统一模拟收银台，不发生真实付款。</p></div>}
       {commerceError&&<p role="alert">{commerceError}</p>}
       <form className={styles.ecoForm} onSubmit={e=>{e.preventDefault();void createRequest()}}>
-        <label>服务地区 *<input required value={requestDraft.region} onChange={e=>setRequestDraft(p=>({...p,region:e.target.value}))} placeholder="例如：美国 / 加利福尼亚"/></label>
+        <EcologyRegistrationPicker value={requestDraft.customerRegistrationRegion} onChange={v=>setRequestDraft(p=>({...p,customerRegistrationRegion:v}))}/>
+        <label>客户注册地（个人填写所在地）<input value={requestDraft.customerRegistrationRegion} onChange={e=>setRequestDraft(p=>({...p,customerRegistrationRegion:e.target.value}))} placeholder="例如 CN-ZJ-YIW（待硕米核验）" maxLength={20}/></label>
+        {dialog.service.serviceTargetRegion?.includes(",")&&<label>办理地区选项 *<select required value={requestDraft.selectedTargetRegion??""} onChange={e=>setRequestDraft(p=>({...p,selectedTargetRegion:e.target.value}))}><option value="">请选择</option>{dialog.service.serviceTargetRegion.split(",").map(code=><option key={code} value={code}>{ecologyRegionName(code)}</option>)}</select></label>}
+        <label>{dialog.service.serviceTargetRegion&&dialog.service.serviceTargetRegion!=="ANY"?"服务办理地区（"+dialog.service.serviceTargetRegion+"） *":"服务办理地区 *"}<input required value={requestDraft.region} onChange={e=>setRequestDraft(p=>({...p,region:e.target.value}))} placeholder="例如：美国 / 加利福尼亚"/></label>
         <label>需求说明 *<textarea required rows={4} value={requestDraft.details} onChange={e=>setRequestDraft(p=>({...p,details:e.target.value}))} placeholder="说明业务目标、当前情况及希望交付的成果"/></label>
         <div className={styles.ecoFormRow}><label>联系人 *<input required value={requestDraft.contactName} onChange={e=>setRequestDraft(p=>({...p,contactName:e.target.value}))} placeholder="联系人姓名"/></label><label>联系方式 *<input required value={requestDraft.contactWay} onChange={e=>setRequestDraft(p=>({...p,contactWay:e.target.value}))} placeholder="仅供硕米联系，不向供应商公开"/></label></div>
         <p className={styles.demoHint}>演示申请保存在当前浏览器，不会向实际服务商发送信息或产生费用。</p>
