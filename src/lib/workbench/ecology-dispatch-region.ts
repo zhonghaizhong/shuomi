@@ -117,3 +117,30 @@ export function ecologyQualifiedCandidates(order:EcologyProcurementScope,identit
 export function ecologyCanViewAssignedOrder(order:EcologyProcurementScope,identity:EcologyProviderIdentity){
   return !!order.assignee&&!!order.assignee.qualificationId&&sameEcologyIdentity(order.assignee,identity);
 }
+
+/** Shared procurement projection: buyer scope remains the canonical order owner.
+ * The supplier receives only its own procurement fields, not buyer payment or contact data.
+ * The persistence adapter must lock the canonical order and re-evaluate on every claim.
+ */
+export type EcologyPoolOrder = EcologyProcurementScope & {
+  id:string; buyerOrganizationId:string; buyerMemberId:string;
+  paid:boolean; held:boolean; status:string; startedAt:string;
+  policy:EcologyDispatchPolicy; verifiedCustomerRegion?:string; serviceTargetRegion?:string;
+  reservation?:EcologyProviderIdentity & {qualificationId:string};
+};
+export function ecologyPoolCandidates(order:EcologyPoolOrder,identities:readonly EcologyProviderIdentity[],qualifications:readonly EcologyProviderQualification[],nowMs:number){
+  if(!order.id||!order.buyerOrganizationId||!order.buyerMemberId||order.paid!==true||order.held!==false||order.status!=="待接单"||order.assignee)return [];
+  const qualified=ecologyQualifiedCandidates(order,identities,qualifications);
+  const reservation=order.reservation;
+  if(reservation)return qualified.filter(q=>sameEcologyIdentity(q,reservation)&&q.qualificationId===reservation.qualificationId);
+  const window=evaluateEcologyDispatchWindow(qualified,order.policy,order.startedAt,nowMs,order.verifiedCustomerRegion,order.serviceTargetRegion);
+  return qualified.filter(q=>window.candidates.some(c=>c.providerId===q.providerId&&c.qualificationId===q.qualificationId));
+}
+export function ecologySupplierPoolProjection(orders:readonly EcologyPoolOrder[],identity:EcologyProviderIdentity,identities:readonly EcologyProviderIdentity[],qualifications:readonly EcologyProviderQualification[],nowMs:number){
+  if(!completeIdentity(identity)||identities.filter(p=>p.providerId===identity.providerId).length!==1||!identities.some(p=>sameEcologyIdentity(p,identity)))return [];
+  return orders.filter(o=>orders.filter(other=>other.id===o.id).length===1).flatMap(o=>{
+    const assigned=ecologyCanViewAssignedOrder(o,identity);
+    const candidate=assigned?undefined:ecologyPoolCandidates(o,identities,qualifications,nowMs).find(q=>sameEcologyIdentity(q,identity));
+    return assigned||candidate?[{id:o.id,serviceId:o.serviceId,supplierCents:o.supplierCents,status:o.status,held:o.held,serviceTargetRegion:o.serviceTargetRegion,qualificationId:assigned?o.assignee!.qualificationId:candidate!.qualificationId,canClaim:!!candidate}]:[];
+  });
+}
