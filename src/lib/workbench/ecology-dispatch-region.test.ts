@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ecologyLocalityRank, rankEcologyDispatchCandidates, evaluateEcologyDispatchWindow, ecologyQualifiedCandidates, ecologyCanViewAssignedOrder, ecologyCoverageAllows } from "./ecology-dispatch-region";
+import { ecologyLocalityRank, rankEcologyDispatchCandidates, evaluateEcologyDispatchWindow, ecologyQualifiedCandidates, ecologyCanViewAssignedOrder, ecologyCoverageAllows, ecologyPoolCandidates, ecologySupplierPoolProjection, type EcologyPoolOrder } from "./ecology-dispatch-region";
 
 const candidate = (providerId: string, verifiedLocation: string, eligible = true) =>
   ({ providerId, qualificationId: "q-" + providerId, verifiedLocation, eligible });
@@ -100,5 +100,39 @@ describe("multi-provider identity and authorization boundaries",()=>{
   expect(ecologyCoverageAllows("US-CA,US-NY","US-CA")).toBe(false);
   expect(ecologyCoverageAllows("US-CA","ANY,US")).toBe(false);
   expect(ecologyCoverageAllows("UNVERIFIED","ANY")).toBe(false);
+ });
+});
+
+describe("shared procurement pool",()=>{
+ const a={organizationId:"org-a",memberId:"member-a",providerId:"a"},b={organizationId:"org-b",memberId:"member-b",providerId:"b"};
+ const identities=[a,b],startedAt="2026-01-01T00:00:00Z",now=Date.parse(startedAt);
+ const qa={...a,qualificationId:"qa",serviceId:"us-company",supplierCents:35000,status:"可接单",confirmedAt:startedAt,approvedRegionCode:"US",verifiedLocation:"CN-ZJ-YIW"};
+ const qb={...qa,...b,qualificationId:"qb",verifiedLocation:"US-CA"};
+ const qualifications=[qa,qb];
+ const order:EcologyPoolOrder={id:"PO-1",buyerOrganizationId:"buyer-org",buyerMemberId:"buyer-member",serviceId:"us-company",supplierCents:35000,requiredRegion:"US",paid:true,held:false,status:"待接单",startedAt,policy:{priority:"customer",waitMinutes:30,expand:true},verifiedCustomerRegion:"CN-ZJ-YIW",serviceTargetRegion:"US"};
+ it("shows the order to the nearest eligible provider, then expands the pool",()=>{
+  expect(ecologyPoolCandidates(order,identities,qualifications,now).map(q=>q.providerId)).toEqual(["a"]);
+  expect(ecologyPoolCandidates(order,identities,qualifications,now+90*60000).map(q=>q.providerId)).toEqual(["a","b"]);
+ });
+ it("excludes unpaid, held, assigned and unavailable orders",()=>{
+  for(const o of [{...order,paid:false},{...order,held:true},{...order,status:"已完成"},{...order,assignee:{...a,qualificationId:"qa"}}])expect(ecologyPoolCandidates(o,identities,qualifications,now)).toEqual([]);
+ });
+ it("reserves only the exact qualified identity without relaxing eligibility",()=>{
+  const reserved={...order,reservation:{...b,qualificationId:"qb"}};
+  expect(ecologyPoolCandidates(reserved,identities,qualifications,now).map(q=>q.providerId)).toEqual(["b"]);
+  expect(ecologyPoolCandidates(reserved,identities,[qa,{...qb,status:"已暂停"}],now)).toEqual([]);
+  expect(ecologyPoolCandidates({...reserved,reservation:{...b,memberId:a.memberId,qualificationId:"qb"}},identities,qualifications,now)).toEqual([]);
+ });
+ it("projects only supplier fields and never leaks buyer identity, contact or payment",()=>{
+  const rows=ecologySupplierPoolProjection([{...order}],a,identities,qualifications,now);
+  expect(rows).toEqual([{id:"PO-1",serviceId:"us-company",supplierCents:35000,status:"待接单",held:false,serviceTargetRegion:"US",qualificationId:"qa",canClaim:true}]);
+  expect(ecologySupplierPoolProjection([order],b,identities,qualifications,now)).toEqual([]);
+  expect(ecologySupplierPoolProjection([order],{...a,memberId:"forged"},identities,qualifications,now)).toEqual([]);
+  expect(ecologySupplierPoolProjection([order,order],a,identities,qualifications,now)).toEqual([]);
+ });
+ it("keeps a claimed order visible only to its owner and disables another claim",()=>{
+  const assigned={...order,status:"服务中",assignee:{...a,qualificationId:"qa"}};
+  expect(ecologySupplierPoolProjection([assigned],a,identities,qualifications,now)[0]?.canClaim).toBe(false);
+  expect(ecologySupplierPoolProjection([assigned],b,identities,qualifications,now+90*60000)).toEqual([]);
  });
 });
