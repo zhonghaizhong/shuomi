@@ -3,7 +3,7 @@ import {quoteProviderOrder,buyerPrice,type MarkupRule,type ProviderKind} from "@
 export const providerPricingChanged="shuomi:provider-pricing-demo-changed";
 export const providerQuotePrefix="shuomi:provider-pricing-demo-v1:quote:";
 const rulePrefix="shuomi:provider-pricing-demo-v1:decision:";
-export type DemoProviderQuote={schema:1;organizationId:"SM-ENT-000001";memberId:"admin";kind:ProviderKind;applicationId:string;itemId:string;currency:"CNY";supplierUnitCents:number;id:string};
+export type DemoProviderQuote={schema:1;organizationId:"SM-ENT-000001";memberId:"admin";kind:ProviderKind;applicationId:string;itemId:string;currency:"CNY";supplierUnitCents:number;id:string;sourceProductId?:string};
 export function demoQuoteId(kind:ProviderKind,applicationId:string,itemId:string,cents:number){
  return [kind,applicationId,itemId,String(cents)].map(encodeURIComponent).join(":");
 }
@@ -47,7 +47,12 @@ export function readDemoProviderSale(q:DemoProviderQuote|null){
  const price=readDemoProviderPrice(q);return price?buyerPrice(price):null;
 }
 export function preferredDemoQuotes(org:string,member:string,rows:readonly {id:string;status:string;supply:{currency?:string;skuPrices?:Record<string,{price:string}>};products:readonly {sourceProductId:string}[]}[]){
- return rows.filter(r=>r.status==="已通过").flatMap(r=>Object.entries(r.supply.skuPrices??{}).filter(([key])=>r.products.some(p=>key.startsWith(p.sourceProductId+":"))).map(([key,v])=>makeDemoProviderQuote(org,member,"preferred",r.id,key,v.price,r.supply.currency)).filter((x):x is DemoProviderQuote=>!!x));
+ return rows.filter(r=>r.status==="已通过").flatMap(r=>Object.entries(r.supply.skuPrices??{}).flatMap(([key,v])=>{
+  const matches=r.products.filter(p=>p.sourceProductId&&key.startsWith(p.sourceProductId+":"));
+  if(matches.length!==1)return [];
+  const quote=makeDemoProviderQuote(org,member,"preferred",r.id,key,v.price,r.supply.currency);
+  return quote?[{...quote,sourceProductId:matches[0].sourceProductId}]:[];
+ }));
 }
 
 export type DemoDeliveryTerms={warehouseCountry:string;country:string;inspectionCents:number;packingCents:number;labelingCents:number;freightCents:number;method:string;transitDays:string};
