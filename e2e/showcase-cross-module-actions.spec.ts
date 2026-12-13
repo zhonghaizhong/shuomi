@@ -338,7 +338,7 @@ test("V7 monitor shows unavailable source before merchant session and replaces p
    await admin.goto("/shuomi/admin/#"+module+"/"+section);
    const sourceRows=snapshot.rows.filter((r:{section:string;fields:string[]})=>r.section===section);
    const expectedRows=section==="calls"?sourceRows.filter((r:{fields:string[]})=>/^\d+$/.test(r.fields[2])&&Number.isSafeInteger(Number(r.fields[2]))&&Number(r.fields[2])>0).length:sourceRows.length;
-   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(["projects","tasks","scheduledTasks","reports","chatRuns","calls"].includes(section)?Math.min(10,expectedRows):expectedRows);
+   await expect(admin.locator("#tablearea tbody tr")).toHaveCount(["projects","tasks","scheduledTasks","reports","chatRuns","calls","serviceOrders"].includes(section)?Math.min(10,expectedRows):expectedRows);
    await expect(admin.locator("#tablearea [data-edit]")).toHaveCount(0);
    await expect(admin.locator("#tablearea [data-toggle]")).toHaveCount(0);
   }
@@ -399,6 +399,8 @@ test("V7 scoped ecology order progress reaches admin and private or foreign reco
   await expect(row).toContainText("待确认");
   await expect(row).toContainText("供货 ¥350.00");
   await expect(row).toContainText("销售 ¥800.00");
+  await row.getByRole("button",{name:"查看",exact:true}).click();const saleDetail=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(saleDetail).toContainText(id);await expect(saleDetail).toContainText("PO-"+id);await saleDetail.getByRole("button",{name:"查看关联采购"}).click();await expect(admin.getByRole("dialog",{name:"服务采购详情"})).toContainText("PAY-DEMO-"+id);await admin.getByRole("button",{name:"返回销售订单"}).click();await saleDetail.getByRole("button",{name:"关闭",exact:true}).click();
+
   await page.evaluate(()=>{
    const foreign={id:"FOREIGN-V7-ORDER",service:"foreign",status:"待确认",updated:"2026-12-05"};
    localStorage.setItem("shuomi:eco-demo-requests-v2:OTHER:admin",JSON.stringify([foreign]));
