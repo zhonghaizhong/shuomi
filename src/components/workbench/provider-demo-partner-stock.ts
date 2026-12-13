@@ -26,7 +26,7 @@ export function readPartnerStockProjection(org:string,member:string,exclude?:{st
  if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return null;
  const raw:unknown=JSON.parse(localStorage.getItem(partnerInboundKey)||"[]");
  if(!Array.isArray(raw))throw Error("合作仓入库记录异常");
- const receipts=raw as PartnerReceipt[];
+ const receipts=raw as (PartnerReceipt&{applicationId?:string})[];
  const registry:unknown=JSON.parse(localStorage.getItem("shuomi:admin-warehouse-registry-demo-v1")||"null");
  if(receipts.length&&(!Array.isArray(registry)||receipts.some(r=>!r||!registry.some(w=>w&&w.kind==="partner"&&w.id===r.warehouseId))))throw Error("合作仓登记来源缺失");
  const scopes=new Map<string,PartnerStockScope>();
@@ -53,7 +53,7 @@ export function readPartnerStockProjection(org:string,member:string,exclude?:{st
     !Number.isSafeInteger(p.price.quantity)||p.price.quantity<1||o.purchaseCost?.quantity!==p.price.quantity||Math.round(o.purchaseAmountCny*100)!==p.totalCents)throw Error("合作仓原采购凭证待核实");
    verifyPinnedOfficialAgreement(p,p.price.quantity);
    const scope={warehouseId:w.id,supplierId:pinned.supplierId,productId:p.productId,skuId:p.skuId};
-   if(!scopes.has(JSON.stringify(scope)))throw Error("合作仓采购缺少入库来源");
+   if(!scopes.has(JSON.stringify(scope))||p.productId.startsWith("OWN-DEMO-")&&!receipts.some(r=>r.warehouseId===w.id&&r.supplierId===pinned.supplierId&&r.productId===p.productId&&r.skuId===p.skuId&&r.applicationId===p.applicationId))throw Error("合作仓采购缺少入库来源");
    const source={kind:"preferred" as const,id:o.purchaseId,storeId:store.id,originalId:o.id};
    const paid=isPaidProviderPurchase(o,org,member),status=purchaseStatusOf(o);
    if(o.purchasePayment&&!paid)throw Error("合作仓付款凭证异常");
@@ -94,8 +94,17 @@ export function syncPartnerStockProjection(org:string,member:string){
 }
 
 /** Call under existing inventory lock before creating or paying a purchase. */
-export function partnerPurchaseInventory(org:string,member:string,warehouseId:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string;purchaseId:string}){
- return readPartnerStockProjection(org,member,exclude)?.rows.find(r=>r.warehouseId===warehouseId&&r.supplierId==="DEMO-SUP-A"&&r.productId===productId&&r.skuId===skuId)?.position??null;
+export function partnerPurchaseInventory(org:string,member:string,warehouseId:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string;purchaseId:string},applicationId?:string){
+ const projection=readPartnerStockProjection(org,member,exclude);
+ if(!projection)return null;
+ const own=productId.startsWith("OWN-DEMO-"),supplierId=own?org:"DEMO-SUP-A";
+ if(own){
+  if(!applicationId)return null;
+  const receipts=JSON.parse(projection.source) as (PartnerReceipt&{applicationId?:string})[];
+  const matches=receipts.filter(r=>r.warehouseId===warehouseId&&r.supplierId===supplierId&&r.productId===productId&&r.skuId===skuId);
+  if(!matches.length||matches.some(r=>r.applicationId!==applicationId))return null;
+ }else if(applicationId!==undefined&&applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A")return null;
+ return projection.rows.find(r=>r.warehouseId===warehouseId&&r.supplierId===supplierId&&r.productId===productId&&r.skuId===skuId)?.position??null;
 }
 
 /** Buyer-facing stock must follow the same approved warehouse as checkout.
