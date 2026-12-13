@@ -1,9 +1,9 @@
 name: Verify admin V6 commercial linkage
 on:
   push:
-    branches: [admin-v6-commercial-linkage]
+    branches: [admin-v6-commercial-linkage, integration/full-admin-commerce-20261213]
   pull_request:
-    branches: [main]
+    branches: [main, integration/full-admin-commerce-20261213]
     paths:
       - 'src/components/workbench/admin-commercial-projection.ts'
       - 'showcase/public/admin/index.html'

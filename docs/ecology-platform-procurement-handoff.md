@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 身份与资格 | 后端 internal/ecoservices/types.go、service.go、onboarding.go；现有 authidentity / workbenchcontext / authz | 复用组织角色授权；入驻与服务承接资格分离；资格绑定标准服务及供货价版本。暂停资格不影响已承接合法订单；不得用浏览器提交的组织 ID 授权。 |
 | 标准销售/采购 | internal/ecoservices/request.go 的 TransitionRequest、types.go 的 Request/Quote/FinancialCommand/Repository；commercial/billing 与 ledger/money 现有 owner | 新采购合同与原佣金合同显式分离；仅核实原付款成功后创建唯一采购，成交快照固定销售价/采购价/合同版本。原支付回执幂等重放，不生成第二订单或第二资金事实源。 |
-| 派单与履约 | internal/ecoservices/fulfillment.go 的 BuildFulfillmentAdmission / FulfillmentProof；request.go；后端领域 repository | 合格服务商邀请、指定、暂停/恢复、接单原子 CAS；一次承接；平台审核材料和交付后向客户发布。服务商不可凭采购 ID 查看其他采购、客户账户或销售价。 |
+| 派单与履约 | internal/ecoservices/fulfillment.go 的 BuildFulfillmentAdmission / FulfillmentProof；request.go；后端领域 repository | 合格服务商邀请、指定、暂停/恢复、接单原子 CAS；一次承接；平台审核材料和交付后向客户发布。服务商不可凭采购 ID 查看其他采购、客户账户或其他采购的内部财务信息。服务商同时是普通用户，可查看公开客户销售价；不得据此获得他人销售订单详情。 |
 | 文件 | internal/ecoservices/files.go 的 FileService、FileRepository、PrivateObjectStore；现有 S3 私有对象/容量接口 | 使用唯一领域 owner 的私有文件凭证、不可变版本及真实关系授权；从申请/订单/交付版本核验读取权限。仅向承接方授权办理必要材料，平台审核后开放成果；撤权与审计，禁止公共 URL。#74 仅强化前端 BFF 下载响应，不能替代后端授权。 |
 | 资金 | 原 ecosystem-services.md 及 billing/money owner | 先评审自营销售的收款商户、支付方式、退款责任、供应商应付及结算渠道合同；现有二级商户收款并按10%分账不能直接用于固定差价。真实支付、退款、提现、商户配置须另行核实授权。 |
 | 履约考核 | 原采购邀请、接受/拒绝、交付及售后事件 | 分母来自真实邀请或已约定期限；按首次提交时间及约定标准计量；退款不等同供应商责任。首次审核通过率、首次提交耗时只取可核验样本；缺邀请事件或约定期限时，不计算接单率或按时交付率。 |
@@ -47,3 +47,7 @@
 ## 5. 待确认事项
 
 需取得上述领域后端的授权开发分支或由其负责人实施；提供隔离的测试环境和已批准的新资金合同。无需在聊天中提供密钥、真实证件或生产凭据。正式上线前须由领域负责人确认新合同、验收记录和发布范围。
+
+## 6. 2026-12-13 固定价格模式补充
+
+服务商与客户共用账号及组织体系，公开销售价不作角色隐藏，承接价仅向具备供应入口权限的服务商提供。禁止同组织自买自接。`src/lib/workbench/ecology-procurement-admission.ts` 提供可执行的参考规则和测试：资格与原订单采购价格匹配、暂停及指定派单、配置期限、幂等回执、版本比较。它不是生产授权或并发事务；后端必须从可信会话解析组织、权限和资格，并在同一数据库事务中比较版本、写入唯一承接记录与幂等回执。历史演示单账号自买自接仅供旧流程验收，不得迁移为正式交易。无约定接单期限时不推断超时。当前 Go 后端仍为只读连接，需其负责人接入并执行真实多组织并发测试。
