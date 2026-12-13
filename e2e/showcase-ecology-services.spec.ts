@@ -309,7 +309,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await qualificationAdmin.getByLabel("费用包含范围及交付约定").fill("中国公司注册演示办理");
   await qualificationAdmin.getByRole("button",{name:"保存配置"}).click();
   await expect(productRow).toContainText("中国");
-  await qualificationAdmin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+  await expect(qualificationAdmin.getByRole("dialog")).not.toBeVisible();
+  await qualificationAdmin.locator('#nav [data-sub="ecologyQualifications"]').click();
+  await expect(qualificationAdmin).toHaveURL(/#ecosystem\/ecologyQualifications$/);
   const review=qualificationAdmin.getByRole("row").filter({hasText:"中国公司注册"});
   await qualificationAdmin.getByLabel("承接资格状态").selectOption("已驳回");await expect(review).toHaveCount(0);
   await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
