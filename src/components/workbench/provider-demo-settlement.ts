@@ -110,6 +110,7 @@ function executorSources(scope:Scope,terms?:Terms):ExecutorSource[]{
  if(new Set(purchases.map(r=>r.purchaseId)).size!==purchases.length)throw Error("采购结算编号重复，原交易待核实");
  return purchases.flatMap(r=>{
   const s=r.providerPurchase!,p=s.officialAgreement;
+  if(!p&&s.warehouse?.kind==="partner")throw Error("合作仓履约结算缺少原成交协议");
   if(!p||p.mode!=="delegated")return [];
   // The immutable checkout contract remains the authority.
   verifyPinnedOfficialAgreement(s,s.price.quantity);
