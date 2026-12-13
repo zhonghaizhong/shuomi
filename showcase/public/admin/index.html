@@ -1623,7 +1623,37 @@ function showReviewedCategoryAssignment(r){
  close();modal("已审核商品归类",'<p class="muted">选择已审核来源商品，按硕米自主品类归类。申请审核不等于商品发布。</p>'+groups.map((g,i)=>'<label><input type="checkbox" data-reviewed-cat-product="'+i+'" checked> '+esc(g.productId)+'</label>').join(""),cancel+'<button type="button" class="primary" id="reviewedCategoryNext">选择品类</button>');
  $("cancel").onclick=()=>{close();showPricingSource(r)};$("reviewedCategoryNext").onclick=()=>{const chosen=Array.from(document.querySelectorAll("[data-reviewed-cat-product]:checked")).map(b=>groups[Number(b.dataset.reviewedCatProduct)]);if(!chosen.length){notify("请先选择商品");return}close();showSelectedCategoryAssignment(chosen)};
 }
-function showPricingSource(r){if(!supplierQuotes(r).length){notify("无可核验报价");return}modal("来源报价核价",reviewFields("已审核申请",[["申请编号",readReviewBridge(r.bridgeKey)?.id],["供应主体",customerDirectory().organizations?.find(o=>o.id===readReviewBridge(r.bridgeKey)?.organizationId)?.name]])+supplierPricingDetails(r)+(r.section==="selectionReview"&&selectedReviewedProducts(r).length?'<div class="actions"><button type="button" id="reviewedCategoryOpen">商品归类</button></div>':""),cancel);$("cancel").onclick=close;attachSupplierPricing(r);if($("reviewedCategoryOpen"))$("reviewedCategoryOpen").onclick=()=>showReviewedCategoryAssignment(r)}
+const preferredPubSourcePrefix="shuomi:preferred-publication-source-demo-v1:",preferredPubDecisionPrefix="shuomi:preferred-publication-decision-demo-v1:";
+function preferredDemoReleaseCheck(productId,applicationId){
+ const issues=[],source=JSON.parse(localStorage.getItem(preferredPubSourcePrefix+encodeURIComponent(productId))||"null");
+ const category=selectedCategoryLabel(selectedCategoryRead(),productId);
+ if(!category)issues.push("请先配置启用品类");
+ if(!source||source.schema!==1||source.organizationId!=="SM-ENT-000001"||source.memberId!=="admin"||source.applicationId!==applicationId||source.productId!==productId)return {issues:[...issues,"等待原客户端同步审核商品版本"],source:null,prices:[]};
+ if(!source.optimizationComplete||!source.hasProductMaterials||!source.versionId)issues.push("二次优化或商品资料待完善");
+ const review=readReviewBridge(reviewBridgePrefix+"selection:"+encodeURIComponent(applicationId));
+ if(review?.status!=="已通过")issues.push("申请审核状态无效");
+ const r=state.records.find(r=>r.section==="selectionReview"&&readReviewBridge(r.bridgeKey)?.id===applicationId);
+ const quotes=r?supplierQuotes(r).filter(q=>selectedQuoteProductId(q)===productId):[];
+ const ids=Array.isArray(source.quoteIds)?source.quoteIds:[];
+ if(!Number.isSafeInteger(source.skuCount)||source.skuCount<1||ids.length!==source.skuCount||new Set(ids).size!==ids.length||quotes.length!==ids.length||!ids.every(id=>quotes.some(q=>q.id===id)))issues.push("审核SKU报价覆盖不足或重复");
+ const prices=ids.map(id=>localStorage.getItem(providerDecisionPrefix+id));
+ for(const q of quotes){const d=pricingDecision(q);if(!d||!Number.isSafeInteger(d.customerCents)||d.customerCents<q.supplierUnitCents||!d.rule?.version||!d.delivery||!["warehouseCountry","country","method","transitDays"].every(k=>typeof d.delivery[k]==="string"&&d.delivery[k].trim())||!["inspectionCents","packingCents","labelingCents","freightCents"].every(k=>Number.isSafeInteger(d.delivery[k])&&d.delivery[k]>=0&&d.delivery[k]<=100000000)){issues.push("待核实SKU价格及配送报价："+q.itemId);}}
+ return {issues,source,prices};
+}
+function showPreferredDemoRelease(r){
+ const applicationId=readReviewBridge(r.bridgeKey)?.id;
+ const groups=selectedReviewedProducts(r);
+ if(!applicationId||!groups.length){notify("缺少审核商品来源");return}
+ const check=g=>preferredDemoReleaseCheck(g.productId,applicationId);
+ let rows;
+ try{rows=groups.map(g=>{const c=check(g),decision=JSON.parse(localStorage.getItem(preferredPubDecisionPrefix+encodeURIComponent(g.productId))||"null");return {...g,c,active:decision?.active===true&&decision.source===JSON.stringify(c.source)&&JSON.stringify(decision.prices)===JSON.stringify(c.prices)&&!c.issues.length}})}catch(e){notify(e.message);return}
+ close();modal("优选商品发布管理（演示）",'<p class="muted">仅控制商城展示。实际采购仍须核实库存及仓库履约；不改变原订单或库存。</p><div class="tablewrap"><table><thead><tr><th>商品</th><th>状态</th><th>待处理事项</th><th>操作</th></tr></thead><tbody>'+rows.map((g,i)=>'<tr><td>'+esc(g.c.source?.name||g.productId)+'</td><td>'+esc(g.active?"已上架":g.c.issues.length?"待完善":"待上架")+'</td><td>'+esc(g.c.issues.join("；")||"商品资料及核价已核对")+'</td><td><button data-preferred-release="'+i+'" '+(g.c.issues.length?"disabled":"")+'>'+(g.active?"重新确认上架":"确认上架")+'</button> <button data-preferred-withdraw="'+i+'">下架</button></td></tr>').join("")+'</tbody></table></div>',cancel);
+ $("cancel").onclick=close;
+ const change=async(i,active)=>{const g=rows[i];if(!navigator.locks?.request){notify("浏览器不支持安全并发操作");return}try{await navigator.locks.request("shuomi:preferred-publication-demo-v1:write",()=>{syncReviewBridge();const c=check(g);if(active&&(c.issues.length||JSON.stringify(c.source)!==JSON.stringify(g.c.source)||JSON.stringify(c.prices)!==JSON.stringify(g.c.prices)))throw Error("商品资料或报价已变化，请重新核对");const key=preferredPubDecisionPrefix+encodeURIComponent(g.productId);localStorage.setItem(key,JSON.stringify({schema:1,productId:g.productId,active,source:JSON.stringify(c.source),prices:c.prices,updatedAt:new Date().toISOString()}))});showPreferredDemoRelease(r)}catch(e){notify(e.message)}};
+ document.querySelectorAll("[data-preferred-release]").forEach(b=>b.onclick=()=>change(Number(b.dataset.preferredRelease),true));
+ document.querySelectorAll("[data-preferred-withdraw]").forEach(b=>b.onclick=()=>change(Number(b.dataset.preferredWithdraw),false));
+}
+function showPricingSource(r){if(!supplierQuotes(r).length){notify("无可核验报价");return}modal("来源报价核价",reviewFields("已审核申请",[["申请编号",readReviewBridge(r.bridgeKey)?.id],["供应主体",customerDirectory().organizations?.find(o=>o.id===readReviewBridge(r.bridgeKey)?.organizationId)?.name]])+supplierPricingDetails(r)+(r.section==="selectionReview"&&selectedReviewedProducts(r).length?'<div class="actions"><button type="button" id="reviewedCategoryOpen">商品归类</button><button type="button" id="reviewedPublicationOpen">上架管理</button></div>':""),cancel);$("cancel").onclick=close;attachSupplierPricing(r);if($("reviewedCategoryOpen"))$("reviewedCategoryOpen").onclick=()=>showReviewedCategoryAssignment(r);if($("reviewedPublicationOpen"))$("reviewedPublicationOpen").onclick=()=>showPreferredDemoRelease(r)}
 function appendPricingSources(kind){const root=$("main"),rows=state.records.filter(r=>r.section===kind&&supplierQuotes(r).length);if(!rows.length)return;const section=document.createElement("section");section.className="panel";section.innerHTML='<div class="heading"><h2>来源报价核价</h2><span class="muted">仅已审核的有效报价</span></div><div class="tablewrap"><table><thead><tr><th>申请编号</th><th>报价数量</th><th>操作</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+esc(readReviewBridge(r.bridgeKey)?.id||r.id)+'</td><td>'+supplierQuotes(r).length+'</td><td><button type="button" data-pricing-source="'+i+'">去核价</button></td></tr>').join("")+'</tbody></table></div>';root.append(section);section.querySelectorAll("[data-pricing-source]").forEach(b=>b.onclick=()=>showPricingSource(rows[Number(b.dataset.pricingSource)]))}
 function appendRelatedServiceAction(label,section){const heading=$("main").querySelector(".panel .heading");if(!heading)return;const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>goSection(section);heading.append(b)}
 function attachSupplierPricing(r){
