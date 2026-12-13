@@ -2071,5 +2071,66 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   await expect.poll(async()=> (await readOrder()).trackingNumber).toBe("PARTNER-E2E-OUT");
   await expect.poll(async()=> (await position())?.onHand).toBe(7-quantity);
   expect((await position()).reserved).toBe(0);
+  // The same order is completed through the buyer UI; no seeded refund or
+  // settlement result. Retain the original reviewed product in both tabs.
+  await page.goto(base+"/store-purchases");
+  await page.getByLabel("搜索采购记录").fill(paid.purchaseId);
+  await page.getByRole("button",{name:"确认",exact:true}).click();
+  await page.getByRole("row").filter({hasText:paid.purchaseId}).getByRole("button",{name:"查看详情",exact:true}).click();
+  const buyerDetail=page.getByRole("dialog",{name:"采购详情"});
+  await buyerDetail.getByRole("button",{name:"模拟签收完成",exact:true}).click();
+  await expect(buyerDetail).toContainText("已完成");
+  await buyerDetail.getByRole("button",{name:"申请退款",exact:true}).click();
+  const form=page.getByRole("dialog",{name:"申请退款",exact:true});
+  await form.getByLabel("售后类型").selectOption("return_refund");
+  await form.getByLabel(/退货数量/).fill(String(quantity));
+  await form.getByLabel("退款原因",{exact:true}).selectOption("商品质量问题");
+  await form.getByLabel("售后原因").fill("合作仓退货专项验收");
+  await form.getByRole("button",{name:"提交申请",exact:true}).click();
+  await expect(form).not.toBeVisible();
+  await buyerDetail.getByRole("button",{name:"查看售后",exact:true}).click();
+  const buyer=page.getByRole("dialog",{name:"售后详情",exact:true}).getByRole("region",{name:"订单售后"});
+  await expect(buyer).toContainText("待供货商处理");
+  const applicationKey="shuomi:preferred-applications-demo-v2:"+org+":admin";
+  const application=await page.evaluate(k=>sessionStorage.getItem(k),applicationKey);
+  const supplier=await context.newPage();
+  try{
+   await supplier.addInitScript(({k,v})=>{if(v)sessionStorage.setItem(k,v)},{k:applicationKey,v:application});
+   await supplier.goto(base+"/my-supply/preferred");
+   const supply=supplier.locator("[data-my-supply]");
+   await supply.getByRole("button",{name:"售后管理",exact:true}).click();
+   await supply.getByRole("row").filter({hasText:paid.purchaseId}).getByRole("button",{name:"去处理"}).click();
+   const seller=supply.getByRole("region",{name:"供货售后处理"});
+   await seller.getByLabel("处理说明").fill("同意退回原合作仓");
+   await seller.getByLabel("收件人").fill("合作仓验收人员");
+   await seller.getByLabel("联系电话").fill("DEMO-PARTNER");
+   await seller.getByLabel("退货地址",{exact:true}).fill("演示地址");
+   await seller.getByRole("button",{name:"同意退货"}).click();
+   await buyer.getByLabel("退货物流商").fill("演示退货物流");
+   await buyer.getByLabel("退货运单号").fill("PARTNER-E2E-RETURN");
+   await buyer.getByRole("button",{name:"提交退货物流"}).click();
+   await expect(seller).toContainText("等待第三方合作仓收货并验收");
+   await expect(seller.getByRole("button",{name:"确认收货",exact:true})).toHaveCount(0);
+   await admin.goto("/shuomi/admin/#finance/aftercare");
+   const ar=admin.getByRole("row").filter({hasText:paid.purchaseId});
+   await ar.getByRole("button",{name:"去验收",exact:true}).click();
+   await admin.locator("#afterReceived").fill(String(quantity));
+   await admin.locator("#afterSellable").fill(String(quantity));
+   await admin.locator("#afterInspectNote").fill("原仓合格退货");
+   await admin.getByRole("button",{name:"确认退货验收",exact:true}).click();
+   await expect(buyer).toContainText("待平台审核");
+   await expect.poll(async()=> (await position())?.onHand).toBe(7);
+   await ar.getByRole("button",{name:"去审核",exact:true}).click();
+   await admin.locator("#afterSupplier").fill((paid.providerPurchase.price.supplierCents/100).toFixed(2));
+   await admin.locator("#afterNote").fill("已发货仅退商品款");
+   await admin.getByRole("button",{name:"确认退款方案",exact:true}).click();
+   await expect(buyer).toContainText("待退款");
+   await ar.getByRole("button",{name:"去退款",exact:true}).click();
+   await admin.getByRole("button",{name:"确认模拟退款成功",exact:true}).click();
+   await expect(buyer).toContainText("模拟退款凭证：REFUND-DEMO-");
+   const result=await page.evaluate(({org,id})=>JSON.parse(localStorage.getItem("shuomi:provider-aftercare-demo-v1:"+org+":admin")||"[]").find((c:{source:{id:string};status:string})=>c.source.id===id&&c.status==="completed"),{org,id:paid.purchaseId});
+   expect(result).toMatchObject({refundMethod:"wallet",approvedCents:paid.providerPurchase.price.customerCents,supplierCents:paid.providerPurchase.price.supplierCents,inventoryReceipt:{warehouseId,productId,skuId,received:quantity,sellable:quantity}});
+   expect(result.walletRefundId).toBeTruthy();
+  }finally{await supplier.close()}
  }finally{await admin.close()}
 });
