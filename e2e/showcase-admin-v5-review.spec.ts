@@ -1264,4 +1264,13 @@ test("approved quote batch preview saves an idempotent candidate without changin
  await page.locator("#pricePlanPreview").click();await page.locator("#pricePlanSave").click();await expect(page.locator("#pricePlanResult")).toContainText("候选方案已保存");
  const result=await page.evaluate(()=>({plans:JSON.parse(localStorage.getItem("shuomi:product-pricing-candidate-v1:SM-ENT-000001:admin")!).plans,decisions:Object.keys(localStorage).filter(k=>k.startsWith("shuomi:provider-pricing-demo-v1:decision:"))}));
  expect(result.plans).toHaveLength(1);expect(result.plans[0].lines[0]).toMatchObject({supplierCents:1000,customerCents:1400,deltaCents:400});expect(result.decisions).toHaveLength(0);
+
+ await page.locator("#pricePlanHistory").click();await page.locator("[data-price-candidate-review]").first().click();await page.locator("[data-price-candidate-line]").first().click();
+ await page.locator("#priceCandidateNote").fill("验收确认");await page.locator("#priceCandidateApply").click();
+ await expect(page.locator("#dialog")).toContainText("已生效");
+ const applied=await page.evaluate(()=>{const p=JSON.parse(localStorage.getItem("shuomi:product-pricing-candidate-v1:SM-ENT-000001:admin")!).plans[0];const d=JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+p.lines[0].quoteId)!);return {p,d}});
+ expect(applied.d).toMatchObject({supplierUnitCents:1000,customerCents:1400,delivery:null,rule:{mode:"mixed",basisPoints:2000,fixedCents:200,fixedBasis:"unit"}});
+ expect(applied.p.outcomes[0]).toMatchObject({status:"已生效",note:"验收确认"});
+ await page.locator("[data-price-candidate-line]").first().click();await expect(page.locator("#priceCandidateApply")).toHaveCount(0);
 });
+
