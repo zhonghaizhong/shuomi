@@ -1,6 +1,8 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 import {preferredSelfWarehouseInventory,preferredWarehouseInventory} from "./preferred-demo-self-stock";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
+import {newPreferredPartnerAgreementId,validateOfficialCompatibility} from "./provider-demo-official-agreement";
+import type {ProviderPurchaseSnapshot} from "./showcase-procurement-model";
 import type {PreferredProductSnapshot,PreferredSupply} from "./preferred-application-store";
 const {aftercare,warehouse,replenishments}=vi.hoisted(()=>({aftercare:vi.fn(),warehouse:vi.fn(),replenishments:vi.fn()}));
 vi.mock("./provider-demo-warehouse",()=>({approvedWarehouse:warehouse,apparelWarehouse:()=>({kind:"platform",id:"DEMO-SHUOMI-WH-YIWU",name:"硕米义乌演示仓",revision:"DEMO-WH-V1"}),readDemoReplenishmentsStrict:replenishments,replenishmentActive:(r:{status:string})=>["待硕米确认","待供应商发货","运输中","待入库验收"].includes(r.status),validWarehouse:(w:unknown)=>!!w}));
@@ -34,6 +36,25 @@ describe("preferred self warehouse stock from actual procurement evidence",()=>{
   put("A",[{...a,purchaseStatus:"运输中",stage:3,shippedAt:at,purchasePayment:payment}]);expect(position()).toMatchObject({reserved:0,outbound:2,onHand:3,available:3});
   aftercare.mockReturnValue([{id:"RET",kind:"return_refund",source:{kind:"preferred",id:a.purchaseId,storeId:"A",originalId:a.id},received:true,returnQuantity:2,inventoryReceipt:{warehouseId:w.id,productId,skuId,received:2,sellable:1,at}}]);
   expect(position()).toMatchObject({returned:1,onHand:4,available:4});
+ });
+ it("keeps original warehouse stock valid and untouched by an independently pinned partner order",()=>{
+  const original=order("A","1",2),partnerOrder=order("B","2",3);
+  const partnerWarehouse={kind:"partner",id:"P-WH",name:"合作仓",revision:"DEMO-PARTNER:LINK"} as const;
+  const snapshot:ProviderPurchaseSnapshot={...partnerOrder.providerPurchase,schema:1,warehouse:partnerWarehouse};
+  const officialAgreement=validateOfficialCompatibility({id:newPreferredPartnerAgreementId("LINK","APP",productId,skuId),version:1,status:"approved",providerAccountId:org,supplierId:org,productId,skuId,warehouseId:partnerWarehouse.id,warehouseKind:"partner",mode:"delegated",executorId:"EXEC-X",supplierCents:1000,customerCents:1200,rates:{labeling:{basis:"unit",sale:0,settlement:0},inspection:{basis:"unit",sale:0,settlement:0},packing:{basis:"unit",sale:0,settlement:0},dispatch:{basis:"unit",sale:0,settlement:0}}},snapshot,3);
+  const p={...snapshot,officialAgreement},payment={id:partnerOrder.purchaseId,method:"微信支付",paidAt:at,amountCny:partnerOrder.purchaseAmountCny,status:"模拟支付成功",demo:true};
+  put("A",[original]);
+  put("B",[{...partnerOrder,providerPurchase:p}]);
+  expect(position()).toMatchObject({valid:true,onHand:5,reserved:2,available:3});
+  put("B",[{...partnerOrder,providerPurchase:p,purchaseStatus:"待发货",stage:2,purchasePayment:payment}]);
+  expect(position()).toMatchObject({valid:true,onHand:5,reserved:2,available:3});
+  put("B",[{...partnerOrder,providerPurchase:p,purchaseStatus:"已完成",stage:4,shippedAt:at,purchasePayment:payment}]);
+  aftercare.mockReturnValue([{id:"R",kind:"return_refund",source:{kind:"preferred",id:partnerOrder.purchaseId,storeId:"B",originalId:"2"},received:true,returnQuantity:3,inventoryReceipt:{warehouseId:partnerWarehouse.id,productId,skuId,received:3,sellable:3,at}}]);
+  expect(position()).toMatchObject({valid:true,onHand:5,returned:0,outbound:0,reserved:2,available:3});
+  put("B",[{...partnerOrder,providerPurchase:{...snapshot,officialAgreement:undefined}}]);
+  expect(position()).toMatchObject({valid:false,available:0});
+  put("B",[{...partnerOrder,providerPurchase:{...p,warehouse:{...partnerWarehouse,id:"OTHER"}}}]);
+  expect(position()).toMatchObject({valid:false,available:0});
  });
  it("rejects unverifiable warehouse, over-reservation and mismatched order snapshots",()=>{
   warehouse.mockReturnValueOnce(undefined);expect(position()).toBeNull();
