@@ -128,3 +128,15 @@
 .ecologyAftercareTable th{position:sticky;top:0;z-index:1;background:var(--eco-card,#2f3349)}
 :global(.light) .ecologyAftercareTable th{background:#fff}
 .ecologyAftercareTable th:nth-child(n+4),.ecologyAftercareTable td:nth-child(n+4){text-align:center}
+
+.metrics[data-ecology-settlement=true]>article:first-child{--metric-accent:#a8a8b3}
+:global(.light) .metrics[data-ecology-settlement=true]>article:first-child{--metric-accent:#64748b}
+.metrics[data-ecology-settlement=true]>article .metric{min-width:0;flex-wrap:wrap;align-content:center}
+.metrics[data-ecology-settlement=true]>article .metric>strong[data-money=true]{flex:0 1 auto;max-width:100%;min-width:0;line-height:1.15;overflow-wrap:anywhere;font-size:clamp(14px,1.15vw,23px)}
+.metrics[data-ecology-settlement=true]>article .metric>span{flex:1 1 86px;min-width:0;overflow-wrap:anywhere}
+.metrics[data-ecology-settlement=true]>article .metric b{white-space:normal}
+.ecologySettlementTable{max-height:560px;overflow:auto}
+.ecologySettlementTable table{min-width:950px}
+.ecologySettlementTable th{position:sticky;top:0;z-index:1;background:var(--eco-card,#2f3349)}
+:global(.light) .ecologySettlementTable th{background:#fff}
+.ecologySettlementTable th:nth-child(n+3),.ecologySettlementTable td:nth-child(n+3){text-align:center}
