@@ -1939,3 +1939,42 @@ test("fulfillment versions isolate repeated SKU codes across product sources",as
  expect(result.duplicate).toContain("SKU来源重复");
  expect(result.duplicateRejected).toBe(true);
 });
+
+
+test("reviewed product partner approval requires matching application and accepted inventory",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ const result=await page.evaluate(()=>{
+  const at="2026-12-13T00:00:00Z",supplierId="SM-ENT-000001",productId="OWN-DEMO-P",skuId="NEW-SKU",applicationId="APP-NEW",warehouseId="DEMO-PARTNER-WH-01",linkId="LINK-NEW";
+  const api=window as unknown as {
+   readWarehouseRegistry:()=>Record<string,unknown>[];
+   officialApprovalReason:(r:unknown,t:unknown)=>string;
+   readOfficialApprovalRows:()=>unknown[];
+  };
+  const registry=api.readWarehouseRegistry().map(w=>w.id===warehouseId?{...w,owner:"合作方",address:"演示地址",contact:"演示联系人"}:w);
+  localStorage.setItem("shuomi:admin-warehouse-registry-demo-v1",JSON.stringify(registry));
+  const rates=Object.fromEntries(["labeling","inspection","packing","dispatch"].map(k=>[k,{basis:"unit",sale:0,settlement:0}]));
+  const checkout={supplierCents:1000,customerCents:1200,labeling:0,inspection:0,packing:0};
+  const r={supplierId,productId,skuId,applicationId,warehouseId:"DEMO-SHUOMI-WH-YIWU",checkout};
+  const t={supplierId,productId,skuId,applicationId,linkId,version:1,at,supplierCents:1000,customerCents:1200,rates};
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[{id:linkId,supplierId,warehouseId,mode:"delegated",executorId:"PARTNER-X",status:"待接入",note:"演示"}],versions:[t]}));
+  const receipt={id:"PI-NEW",supplierId,productId,skuId,applicationId,warehouseId,linkId,executorId:"PARTNER-X",reference:"REF-NEW",note:"独立新增货物",quantity:5,received:5,accepted:4,status:"已验收",at,reviewedAt:at,reviewNote:"验收"};
+  const key="shuomi:admin-partner-inbound-demo-v1:SM-ENT-000001:admin",projectionKey="shuomi:admin-partner-stock-projection-v1:SM-ENT-000001:admin";
+  const position={valid:true,opening:0,accepted:4,returned:0,outbound:0,adjustments:0,onHand:4,reserved:0,available:4,incoming:0};
+  const publish=(receipts:unknown[],available=4)=>{
+   localStorage.setItem(key,JSON.stringify(receipts));
+   localStorage.setItem(projectionKey,JSON.stringify({schema:1,organizationId:supplierId,memberId:"admin",source:JSON.stringify(receipts),rows:[{warehouseId,supplierId,productId,skuId,purchasable:false,position:{...position,reserved:4-available,available}}]}));
+  };
+  publish([receipt]);
+  const valid=api.officialApprovalReason(r,t),wrongApplication=api.officialApprovalReason(r,{...t,applicationId:"OTHER"}),wrongPrice=api.officialApprovalReason(r,{...t,customerCents:1300});
+  publish([{...receipt,applicationId:"OTHER"}]);const wrongReceipt=api.officialApprovalReason(r,t);
+  publish([receipt],0);const noStock=api.officialApprovalReason(r,t);
+  localStorage.setItem("shuomi:admin-official-fulfillment-approval-demo-v1",JSON.stringify([{productId,skuId,applicationId,version:1,approvedAt:at}]));
+  return {valid,wrongApplication,wrongPrice,wrongReceipt,noStock,approvals:api.readOfficialApprovalRows()};
+ });
+ expect(result.valid).toBe("");
+ expect(result.wrongApplication).toContain("来源");
+ expect(result.wrongPrice).toContain("价格");
+ expect(result.wrongReceipt).toContain("来源");
+ expect(result.noStock).toContain("库存");
+ expect(result.approvals).toHaveLength(1);
+});
