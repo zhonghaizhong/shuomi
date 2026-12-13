@@ -4,9 +4,9 @@
 
 ## 当前接入边界
 
-Next.js BFF: POST /api/admin/preferred-supply。部署方必须提供真实的 HTTPS 业务服务完整地址 SHUOMI_PREFERRED_SUPPLY_ADMIN_URL。未配置返回 503。GitHub Pages 演示站不执行 Next.js 服务端路由，现有演示页面不可被视为已接入正式服务。
+Next.js BFF: POST /api/admin/preferred-supply。仅在 LISTINGKIT_SUPPLY_MARKET_ENABLED 与 SHUOMI_PREFERRED_SUPPLY_ADMIN_ENABLED 都为 true 且配置真实 HTTPS 扩展服务地址 SHUOMI_PREFERRED_SUPPLY_ADMIN_URL 时开放。扩展地址必须与 LISTINGKIT_SERVICE_API_BASE 同源，且位于 /api/v1/admin/supply-market/ 下。未配置或不符合条件返回 503。GitHub Pages 演示站不执行 Next.js 服务端路由，现有演示页面不可被视为已接入正式服务。
 
-沿用服务端 Auth.js/ZITADEL session 及认证转发。不信任浏览器提交的用户、组织、权限、商品价格、库存、审核事实或发布凭证内容。BFF 只转发服务端 token 和严格校验的操作参数。业务 owner 必须独立验证 token、平台管理员权限和商品作用域；BFF 不替代领域授权。
+沿用服务端 Auth.js/ZITADEL session 及认证转发。不信任浏览器提交的用户、组织、权限、商品价格、库存、审核事实或发布凭证内容。BFF 只转发服务端 token 和严格校验的操作参数。使用已配置的可信站点来源与 X-Expected-User-ID 比对当前 session；后者仅用于检测身份变化，不能作为权限依据。输入与返回采用限长严格 JSON 校验。业务 owner 必须独立验证 token、平台管理员权限和商品作用域；BFF 不替代领域授权。
 
 ## 已核实的既有正式供应市场接线
 
@@ -21,6 +21,14 @@ Next.js BFF: POST /api/admin/preferred-supply。部署方必须提供真实的 H
 | products | query, page, pageSize, categoryId? | 在已授权范围内服务端查询，不读取跨组织私有信息 |
 | preview | operation, productIds | 读取审核、供应资格、商品版本、价格、库存及履约真实数据；返回逐项问题与不可伪造的服务端 previewId |
 | execute | previewId | 验证预检归属、有效期、操作权限及当前数据版本；事务内保存发布结果、执行记录与审计 |
+
+响应契约（同样为待 owner 确认的协议）：
+
+- categories / category-change: {revision, items:[{id,name,sort,enabled,productCount}]}；变更成功须返回预期版本加一。
+- products: {page,pageSize,total,items:[{id,name,categoryId,status,revision}]}，categoryId 可为 null，status 为 pending/published/withdrawn/blocked。
+- preview: {previewId,operation,lines:[{productId,issues}]}，逐款与所请求编号匹配。
+- execute: {previewId,results:[{productId,status:"success",publicationRevision} 或 {productId,status:"blocked",reason}]}，匹配原预检编号。
+- 上游非预期返回、连接异常或超时若发生在已发出的变更请求中，返回 outcome_unknown。不得直接重发：先核实最新品类版本或原预检执行结果；owner 必须保证同一 previewId 的执行幂等，并提供持久化结果核实。当前尚未接入正式核实入口。
 
 上述为拟接入协议，不代表远程服务已实现。由业务 owner 在事务内调用或等价实现 selected-category-contract、preferred-publication-contract、preferred-publication-batch 的领域约束；预检记录、目录及结果必须持久化。批量失败项保持原状态；重试重新预检。现有历史订单继续使用成交快照。
 
