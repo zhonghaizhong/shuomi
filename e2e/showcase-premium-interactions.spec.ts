@@ -19,7 +19,11 @@ test("Figma support drawer opens, switches online/message and closes on Escape/o
  const admin=await page.context().newPage();
  try{
   await admin.goto("/shuomi/admin/#customers/support");
+  await admin.locator("#ticketSearch").fill("数据额度验收");
+  await admin.locator("#ticketFind").click();
   const row=admin.locator("#tablearea tr").filter({hasText:"数据额度验收"});
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("待处理");
   await row.getByRole("button",{name:"去处理"}).click();
   await expect(admin.locator("#dialog")).toContainText("请帮我检查数据额度");
   await admin.locator("#ticketReply").fill("验收：已核对额度");

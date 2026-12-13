@@ -610,3 +610,12 @@
 .page[data-eco-page="market"] .marketControls .segments{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:4px}
 .page[data-eco-page="market"] .marketControls .segments button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:1250px){.page[data-eco-page="market"] .marketControls .segments{flex:1 1 100%}}
+
+/* Isolated public-component preview: no business shell or purchasing actions. */
+.page.editorPreview{width:100%;max-width:none;margin:0;padding:10px;gap:12px;min-width:0}
+.editorPreviewTabs{display:flex;gap:8px;flex-wrap:wrap}.editorPreviewTabs button{flex:1;min-height:36px}.editorPreviewTabs button[aria-pressed="true"]{border-color:#7367f0;color:var(--eco-text);background:color-mix(in srgb,#7367f0 18%,var(--eco-surface))}
+.editorPreview .serviceCard{width:100%;max-width:440px;margin-inline:auto}
+.editorPreview .editorDetail{position:static;width:100%;max-width:none;max-height:none;margin:0;padding:0;overflow:visible;box-shadow:none}
+.editorPreview .editorDetail .dialogBody{padding:12px;max-height:none;overflow:visible}
+.editorPreview .editorDetail .serviceDetailGrid{grid-template-columns:minmax(0,1fr)}
+.editorPreview .editorDetail .dialogActions button{min-width:0;flex:1}
