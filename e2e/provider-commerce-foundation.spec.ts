@@ -947,7 +947,7 @@ test("order fulfillment reuses the existing store switch dialog, preserves colum
 
 
 
-test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page})=>{
+test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page,context})=>{
  const base="/shuomi/#/workbench";
  const first="/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png",second="/shuomi/assets/selected-market/SMYX-DEMO-001/white-02.png",changed="/shuomi/assets/selected-market/SMYX-DEMO-002/gray-01.png";
  await page.addInitScript(({first,second,changed})=>{
@@ -979,6 +979,32 @@ test("preferred supplier gallery uses immutable reviewed SKU snapshots instead o
  await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
  await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0); // Reviewed images remain in supplier detail; no implicit marketplace release.
  await expect(page.getByText("未经审核的新名称",{exact:true})).toHaveCount(0);
+ // Supply the approved demo application bridge and approved SKU price fixture.
+ // The release itself is executed by the actual admin UI, not seeded.
+ await page.evaluate(()=>{
+  const applicationId="SQ-DEMO-GALLERY",sourceProductId="APPROVED-GALLERY",productId="OWN-DEMO-"+sourceProductId,now=new Date().toISOString();
+  localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:1,createdAt:now,updatedAt:now}));
+  localStorage.setItem("shuomi:selected-category-demo-v1",JSON.stringify({revision:1,categories:[{id:"C-GALLERY",name:"验收品类",sort:1,enabled:true}],assignments:[{productId,categoryId:"C-GALLERY"}]}));
+  const qid=["preferred",applicationId,sourceProductId+":1","2500"].map(encodeURIComponent).join(":");
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:decision:"+qid,JSON.stringify({schema:1,quoteId:qid,supplierUnitCents:2500,currency:"CNY",customerCents:3000,rule:{id:"RULE-GALLERY",version:"V1",mode:"percent",basisPoints:2000,fixedCents:0,fixedBasis:"unit"},delivery:{warehouseCountry:"中国",country:"美国",inspectionCents:50,packingCents:50,labelingCents:50,freightCents:500,method:"快递",transitDays:"3天"}}));
+ });
+ await page.reload();
+ await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0);
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/selected");
+  await admin.locator("tr").filter({hasText:"SQ-DEMO-GALLERY"}).getByRole("button",{name:"去核价",exact:true}).click();
+  await admin.locator("#reviewedPublicationOpen").click();
+  const row=admin.locator("#dialog tr").filter({hasText:"审核锁定测试商品"});
+  await expect(row).toContainText("待上架");
+  await row.getByRole("button",{name:"确认上架",exact:true}).click();
+  await expect(row).toContainText("已上架");
+  await page.getByRole("textbox",{name:"搜索优选商品"}).fill("审核锁定测试商品");
+  await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
+  await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveAttribute("src",first);
+  await row.getByRole("button",{name:"下架",exact:true}).click();
+  await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0);
+ }finally{await admin.close()}
 });
 
 
