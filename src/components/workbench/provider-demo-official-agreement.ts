@@ -21,11 +21,24 @@ export function readOfficialApprovals():OfficialApproval[]{
  if(!Array.isArray(rows)||new Set(rows.map(r=>JSON.stringify([r?.productId,r?.skuId]))).size!==rows.length||rows.some(r=>!r||!supportedSku(r.productId,r.skuId)||!Number.isSafeInteger(r.version)||r.version<1||!Number.isFinite(Date.parse(r.approvedAt))))throw Error("履约批准记录异常");
  return rows;
 }
+/** Stable ID for the new approved-product lane. No draft or approval is created here. */
+export function newPreferredPartnerAgreementId(linkId:string,applicationId:string,productId:string,skuId:string){
+ return "PREFERRED-PARTNER:"+JSON.stringify([linkId,applicationId,productId,skuId]);
+}
 export function validateOfficialCompatibility(a:PurchaseAgreement,s:ProviderPurchaseSnapshot,available:number){
  const base=existingWarehouse(a.productId),w=a.warehouseKind==="partner"&&s.warehouse?.kind==="partner"?s.warehouse:base;
- const executorOK=w?.kind==="partner"?a.mode==="delegated"&&!!a.executorId&&a.executorId!=="platform"&&a.executorId!=="DEMO-SUP-A":a.mode==="platform"&&a.executorId==="platform"||w?.kind==="supplier"&&a.mode==="delegated"&&a.executorId==="DEMO-SUP-A";
- if(!base||!w||!supportedSku(a.productId,a.skuId)||a.supplierId!=="DEMO-SUP-A"||a.warehouseId!==w.id||a.warehouseKind!==w.kind||!executorOK||
- s.warehouse?.id!==a.warehouseId||s.warehouse.kind!==w.kind||s.applicationId!=="APPAREL-DEMO-CATALOG:"+a.supplierId||s.productId!==a.productId||s.skuId!==a.skuId||s.price.providerId!==a.providerAccountId||s.ownerMemberId!=="admin"||
+ const own=a.productId.startsWith("OWN-DEMO-");
+ const sourceId=own?a.productId.slice("OWN-DEMO-".length):"";
+ const linkId=own&&s.warehouse?.revision.startsWith("DEMO-PARTNER:")?s.warehouse.revision.slice("DEMO-PARTNER:".length):"";
+ // A newly reviewed product may use only its own supplier and application
+ // identity. The agreement ID pins the full source, not just a reusable SKU.
+ const sourceOK=own?Boolean(sourceId&&s.applicationId.trim()&&linkId&&a.skuId.trim()&&
+  a.supplierId==="SM-ENT-000001"&&a.providerAccountId===a.supplierId&&a.warehouseKind==="partner"&&
+  s.price.itemId.startsWith(sourceId+":")&&a.id===newPreferredPartnerAgreementId(linkId,s.applicationId,a.productId,a.skuId)):
+  Boolean(base&&supportedSku(a.productId,a.skuId)&&a.supplierId==="DEMO-SUP-A"&&s.applicationId==="APPAREL-DEMO-CATALOG:"+a.supplierId);
+ const executorOK=w?.kind==="partner"?a.mode==="delegated"&&!!a.executorId&&a.executorId!=="platform"&&a.executorId!==a.supplierId&&a.executorId!=="DEMO-SUP-A":a.mode==="platform"&&a.executorId==="platform"||w?.kind==="supplier"&&a.mode==="delegated"&&a.executorId==="DEMO-SUP-A";
+ if(!sourceOK||!w||a.warehouseId!==w.id||a.warehouseKind!==w.kind||!executorOK||
+ s.warehouse?.id!==a.warehouseId||s.warehouse.kind!==w.kind||s.productId!==a.productId||s.skuId!==a.skuId||s.price.providerId!==a.providerAccountId||s.ownerMemberId!=="admin"||
  a.supplierCents!==s.price.supplierUnitCents||a.customerCents*s.price.quantity!==s.price.customerCents)throw Error("履约配置与当前成交来源不一致");
  for(const k of fulfillmentServiceKeys){
   const rate=a.rates[k],expected=k==="dispatch"?0:s.delivery[k==="labeling"?"labelingCents":k==="inspection"?"inspectionCents":"packingCents"];
