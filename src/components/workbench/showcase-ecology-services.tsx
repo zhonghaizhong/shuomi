@@ -22,7 +22,7 @@ const serviceColors=["#4fd1bd","#62a9ff","#ad8aff","#f4bf64","#7367F0"];
 function validServiceDisplay(d:unknown):d is ServiceDisplay{
  if(!d||typeof d!=="object")return false;
  const v=d as ServiceDisplay;
- return typeof v.icon==="string"&&Object.hasOwn(serviceIcons,v.icon)&&serviceColors.includes(v.color)&&Array.isArray(v.points)&&v.points.length===3&&new Set(v.points).size===3&&v.points.every(t=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=36)&&([[v.detail,1000],[v.duration,100],[v.materials,1000],[v.delivery,1000],[v.aftercare,1000]] as const).every(([t,max])=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=max);
+ return typeof v.icon==="string"&&Object.hasOwn(serviceIcons,v.icon)&&serviceColors.includes(v.color)&&Array.isArray(v.points)&&v.points.length>=1&&v.points.length<=5&&new Set(v.points).size===v.points.length&&v.points.every(t=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=36)&&([[v.detail,1000],[v.duration,100],[v.materials,1000],[v.delivery,1000],[v.aftercare,1000]] as const).every(([t,max])=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=max);
 }
 const services: Service[] = [
   { id: "shuomi-cn-company", name: "中国公司注册", category: "公司注册", description: "中国企业设立资料准备及注册申请办理支持。", points: ["注册方案咨询", "申请资料指导", "办理进度跟进"], color: "#4fd1bd", providerNote: "适用于中国公司注册；具体城市、主体条件及包含费用由硕米确认。", Icon: Building2, finalCents:50000 },
@@ -393,6 +393,58 @@ function AccessibleDialog({ title, children, onClose, side = false }: {
   </dialog>;
 }
 
+// Shared public rendering: the editor preview and the storefront use the same components.
+function EcologyServiceCard({service:s,onDetails}:{service:Service;onDetails:()=>void}){
+ return <article className={styles.serviceCard} style={{ "--accent": s.color } as CSSProperties}>
+          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2 title={s.name}>{s.name}</h2></div><p title={s.description}>{s.description}</p></div></div>
+          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.slice(0,3).map(point=><li key={point}><span title={point}>{point}</span></li>)}</ul></div>
+           <div className={styles.platformPrice}><small>硕米服务价</small><strong>¥{s.finalCents===undefined?"—":(s.finalCents/100).toFixed(2)}</strong></div>
+          <button type="button" onClick={onDetails}>查看详情</button>
+        </article>;
+}
+function EcologyServiceDetail({service}:{service:Service}){
+ return <>      <div className={styles.serviceDetailLead}>
+        <span className={styles.serviceDetailIcon} style={{"--service-accent":service.color} as CSSProperties}><service.Icon size={27} aria-hidden="true"/></span>
+        <div><span className={styles.serviceCategory}>{service.category}</span><h3>{service.name}</h3><p>{service.description}</p></div>
+      </div>
+      <div className={styles.serviceDetailTags}><span>专业服务</span><span>方案评估</span><span>按需交付</span></div>
+      <div className={styles.serviceDetailGrid}>
+        <section className={styles.serviceDetailPanel}><h3>服务要点</h3><ul className={styles.dialogList}>{service.points.map(t=><li key={t}><CheckCircle2 size={16}/>{t}</li>)}</ul></section>
+        <div className={styles.serviceDetailAside}>
+          <section className={styles.serviceDetailPanel}><h3>服务范围</h3><p>{service.providerNote}</p></section>
+          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3>{service.display&&<p>{service.display.duration}</p>}<p>{service.finalCents!==undefined?"平台服务价：¥"+(service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
+        </div>
+      </div>
+      {service.display&&<div className={styles.serviceDetailGrid}>{[["所需办理资料",service.display.materials],["费用包含范围",service.scope],["交付标准",service.display.delivery],["售后规则",service.display.aftercare]].map(([label,value])=><section key={label} className={styles.serviceDetailPanel}><h3>{label}</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{value}</p></section>)}</div>}
+      <p className={styles.disclaimer}>服务信息为本地演示，具体服务范围、费用包含项、办理条件及交付周期由硕米确认。</p>
+</>;
+}
+type EcologyPreviewPayload={id?:string;name:string;category:string;description:string;saleCents?:number;scope:string;display?:ServiceDisplay;light:boolean};
+export function EcologyServiceEditorPreview(){
+ const [draft,setDraft]=useState<EcologyPreviewPayload|null>(null);
+ const [mode,setMode]=useState<"card"|"detail">("card");
+ useEffect(()=>{
+  if(window.parent===window)return;
+  const receive=(event:MessageEvent)=>{
+   if(event.origin!==window.location.origin||event.source!==window.parent||event.data?.type!=="shuomi:ecology-editor-preview")return;
+   const v=event.data.payload;
+   if(!v||typeof v.name!=="string"||typeof v.category!=="string"||typeof v.description!=="string"||typeof v.scope!=="string")return;
+   const d=v.display,clip=(x:unknown,max:number)=>typeof x==="string"?x.slice(0,max):"";
+   const display=d&&typeof d==="object"?{icon:typeof d.icon==="string"&&Object.hasOwn(serviceIcons,d.icon)?d.icon:"building",color:serviceColors.includes(d.color)?d.color:"#7367F0",points:Array.isArray(d.points)?d.points.slice(0,5).map((p:unknown)=>clip(p,36)):[],detail:clip(d.detail,1000),duration:clip(d.duration,100),materials:clip(d.materials,1000),delivery:clip(d.delivery,1000),aftercare:clip(d.aftercare,1000)}:undefined;
+   setDraft({id:clip(v.id,100),name:clip(v.name,100),category:clip(v.category,30),description:clip(v.description,500),scope:clip(v.scope,1000),saleCents:Number.isSafeInteger(v.saleCents)&&v.saleCents>0&&v.saleCents<=100000000?v.saleCents:undefined,display,light:v.light===true});
+  };
+  window.addEventListener("message",receive);window.parent.postMessage({type:"shuomi:ecology-editor-preview-ready"},window.location.origin);
+  return()=>window.removeEventListener("message",receive);
+ },[]);
+ if(!draft)return <p style={{padding:16}}>等待编辑内容…</p>;
+ const base=services.find(s=>s.id===draft.id),d=draft.display;
+ const service:Service={id:draft.id||"editor-preview",name:draft.name||"服务名称",category:draft.category||"服务分类",description:draft.description||"填写服务简介后显示",points:d?d.points.filter(Boolean):base?.points??[],color:d?.color??base?.color??"#7367F0",Icon:d?serviceIcons[d.icon as keyof typeof serviceIcons]:base?.Icon??Building2,providerNote:d?.detail||base?.providerNote||"填写服务详细介绍后显示",display:d,scope:draft.scope,finalCents:draft.saleCents};
+ return <div className={draft.light?"light":""}><main className={styles.page+" "+styles.editorPreview} data-eco-page="market" data-ecology-editor-preview>
+  <div className={styles.editorPreviewTabs}><button type="button" aria-pressed={mode==="card"} onClick={()=>setMode("card")}>商城卡片</button><button type="button" aria-pressed={mode==="detail"} onClick={()=>setMode("detail")}>服务详情</button></div>
+  {mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>立即购买</button></footer></div></section>}
+ </main></div>;
+}
+
 export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memberId }: {
   pathname: string; navigate: (path: string) => void;organizationId:string;memberId:string;
 }) {
@@ -527,12 +579,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         </form>
       </div>
       {filteredServices.length ? <section className={styles.serviceGrid} aria-label="服务列表">
-        {filteredServices.map(s => <article key={s.id} className={styles.serviceCard} style={{ "--accent": s.color } as CSSProperties}>
-          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2 title={s.name}>{s.name}</h2></div><p title={s.description}>{s.description}</p></div></div>
-          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.map(point=><li key={point}><span title={point}>{point}</span></li>)}</ul></div>
-           <div className={styles.platformPrice}><small>硕米服务价</small><strong>¥{(s.finalCents!/100).toFixed(2)}</strong></div>
-          <button type="button" onClick={()=>{setCommerceError("");setDialog({kind:"service",service:s})}}>查看详情</button>
-        </article>)}
+        {filteredServices.map(s=><EcologyServiceCard key={s.id} service={s} onDetails={()=>{setCommerceError("");setDialog({kind:"service",service:s})}}/>)}
       </section> : <p className={styles.empty}>没有找到匹配的服务，请调整分类或搜索条件。</p>}
       <section className={styles.marketNotes}>
         <article><h2>服务流程</h2><div><span>了解方案</span><span>确认需求</span><span>服务交付</span></div><p>办理与交付进展，可在「我的服务」中查看。</p></article>
@@ -591,20 +638,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
     </>}
 
     {dialog?.kind==="service" && <AccessibleDialog key={"service:"+dialog.service.id} title={dialog.service.name+" · 服务详情"} onClose={()=>setDialog(null)}>
-      <div className={styles.serviceDetailLead}>
-        <span className={styles.serviceDetailIcon} style={{"--service-accent":dialog.service.color} as CSSProperties}><dialog.service.Icon size={27} aria-hidden="true"/></span>
-        <div><span className={styles.serviceCategory}>{dialog.service.category}</span><h3>{dialog.service.name}</h3><p>{dialog.service.description}</p></div>
-      </div>
-      <div className={styles.serviceDetailTags}><span>专业服务</span><span>方案评估</span><span>按需交付</span></div>
-      <div className={styles.serviceDetailGrid}>
-        <section className={styles.serviceDetailPanel}><h3>服务要点</h3><ul className={styles.dialogList}>{dialog.service.points.map(t=><li key={t}><CheckCircle2 size={16}/>{t}</li>)}</ul></section>
-        <div className={styles.serviceDetailAside}>
-          <section className={styles.serviceDetailPanel}><h3>服务范围</h3><p>{dialog.service.providerNote}</p></section>
-          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3>{dialog.service.display&&<p>{dialog.service.display.duration}</p>}<p>{dialog.service.finalCents!==undefined?"平台服务价：¥"+(dialog.service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
-        </div>
-      </div>
-      {dialog.service.display&&<div className={styles.serviceDetailGrid}>{[["所需办理资料",dialog.service.display.materials],["费用包含范围",dialog.service.scope],["交付标准",dialog.service.display.delivery],["售后规则",dialog.service.display.aftercare]].map(([label,value])=><section key={label} className={styles.serviceDetailPanel}><h3>{label}</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{value}</p></section>)}</div>}
-      <p className={styles.disclaimer}>服务信息为本地演示，具体服务范围、费用包含项、办理条件及交付周期由硕米确认。</p>
+      <EcologyServiceDetail service={dialog.service}/>
       <footer className={styles.dialogActions}><button type="button" onClick={()=>setDialog(null)}>关闭</button><button type="button" className={styles.primary} disabled={!services.some(s=>s.id===dialog.service.id)&&dialog.service.finalCents===undefined} onClick={()=>{setPaymentMethod("alipay");setDialog({kind:"request",service:dialog.service})}}>立即购买</button></footer>
     </AccessibleDialog>}
     {dialog?.kind==="request" && <AccessibleDialog key={"request:"+dialog.service.id} title="购买服务 · 填写需求" onClose={()=>setDialog(null)}>
