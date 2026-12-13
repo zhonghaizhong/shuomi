@@ -114,3 +114,17 @@
 .ecologyOrderPagination{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;color:inherit;font-size:13px;flex-wrap:wrap}
 .ecologyOrderPagination>div{display:flex;align-items:center;gap:12px}
 .ecologyOrderPagination button:disabled{opacity:.45;cursor:not-allowed}
+
+.metrics[data-ecology-aftercare=true]>article:nth-child(1){--metric-accent:#ff9f43}
+.metrics[data-ecology-aftercare=true]>article:nth-child(2){--metric-accent:#a99eff}
+.metrics[data-ecology-aftercare=true]>article:nth-child(3){--metric-accent:#28c76f}
+.metrics[data-ecology-aftercare=true]>article:nth-child(4){--metric-accent:#a8a8b3}
+:global(.light) .metrics[data-ecology-aftercare=true]>article:nth-child(1){--metric-accent:#a65b08}
+:global(.light) .metrics[data-ecology-aftercare=true]>article:nth-child(2){--metric-accent:#594bd1}
+:global(.light) .metrics[data-ecology-aftercare=true]>article:nth-child(3){--metric-accent:#168548}
+:global(.light) .metrics[data-ecology-aftercare=true]>article:nth-child(4){--metric-accent:#64748b}
+.ecologyAftercareTable{max-height:560px;overflow:auto}
+.ecologyAftercareTable table{min-width:1100px}
+.ecologyAftercareTable th{position:sticky;top:0;z-index:1;background:var(--eco-card,#2f3349)}
+:global(.light) .ecologyAftercareTable th{background:#fff}
+.ecologyAftercareTable th:nth-child(n+4),.ecologyAftercareTable td:nth-child(n+4){text-align:center}
