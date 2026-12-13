@@ -1,10 +1,10 @@
 /** Read-only stock projection from partner receipts, pinned purchase records and
  * confirmed return receipts. No authorization or checkout activation. */
 import {partnerStockPosition,type PartnerReceipt,type PartnerStockScope,type PartnerStockOrder,type PartnerReturn} from "@/lib/workbench/provider-partner-stock";
-import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
+import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readAftercare,readAftercareOrder,sameSource} from "./provider-demo-aftercare";
 import {isPaidProviderPurchase,purchaseStatusOf,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
-import {verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
+import {approvedPartnerRoute,verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {orderAmounts} from "@/lib/workbench/provider-commerce";
 import {readDemoStoreBindings} from "./store-binding-demo";
 export const partnerInboundKey="shuomi:admin-partner-inbound-demo-v1:SM-ENT-000001:admin";
@@ -83,4 +83,20 @@ export function syncPartnerStockProjection(org:string,member:string){
 /** Call under existing inventory lock before creating or paying a purchase. */
 export function partnerPurchaseInventory(org:string,member:string,warehouseId:string,productId:string,skuId:string,exclude?:{storeId:string;orderId:string;purchaseId:string}){
  return readPartnerStockProjection(org,member,exclude)?.rows.find(r=>r.warehouseId===warehouseId&&r.supplierId==="DEMO-SUP-A"&&r.productId===productId&&r.skuId===skuId)?.position??null;
+}
+
+/** Buyer-facing stock must follow the same approved warehouse as checkout.
+ * No approval leaves the existing warehouse projection intact; an invalid
+ * approved route or missing receipt must never fall back to original stock. */
+export function partnerCatalogInventory(org:string,member:string,p:SelectedCatalogProduct):SelectedCatalogProduct{
+ if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return p;
+ const skus=p.skus.map(s=>{
+  try{
+   const route=approvedPartnerRoute(org,member,p.id,s.id);
+   if(!route)return s;
+   const position=partnerPurchaseInventory(org,member,route.warehouse.id,p.id,s.id);
+   return {...s,stock:position?.valid?position.available:0};
+  }catch{return {...s,stock:0}}
+ });
+ return {...p,skus,stock:skus.reduce((n,s)=>n+s.stock,0)};
 }
