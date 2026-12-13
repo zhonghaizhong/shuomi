@@ -148,8 +148,9 @@ test("preferred application reads owned adapted products and promotes only demo-
  await after.getByRole("button",{name:"查看硕米优选"}).click();
  await expect(page).toHaveURL(/supply\/selected/);
  const selected=page.locator('[data-selected-market="true"]');
- await expect(selected.getByText("AI优化家居收纳盒")).toBeVisible();
- await expect(selected.locator('[data-selected-product="OWN-DEMO-OWN-PREF-A"]')).toBeVisible();
+ // Secondary optimization alone must not publish a product before category, pricing and admin release.
+ await expect(selected.getByText("AI优化家居收纳盒",{exact:true})).toHaveCount(0);
+ await expect(selected.locator('[data-selected-product="OWN-DEMO-OWN-PREF-A"]')).toHaveCount(0);
  await expect(selected.getByText(/不保证订单/)).toBeVisible();
 });
 
@@ -386,7 +387,8 @@ test("V5 preferred application admin approval preserves required second-stage op
  await after.getByRole("button",{name:"查看硕米优选"}).click();
  await expect(page).toHaveURL(/supply\/selected/);
  const selected=page.locator('[data-selected-market="true"]');
- await expect(selected.getByText("AI优化家居收纳盒")).toBeVisible();
- await expect(selected.locator('[data-selected-product="OWN-DEMO-OWN-PREF-A"]')).toBeVisible();
+ // Secondary optimization alone must not publish a product before category, pricing and admin release.
+ await expect(selected.getByText("AI优化家居收纳盒",{exact:true})).toHaveCount(0);
+ await expect(selected.locator('[data-selected-product="OWN-DEMO-OWN-PREF-A"]')).toHaveCount(0);
  await expect(selected.getByText(/不保证订单/)).toBeVisible();
 });
