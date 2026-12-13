@@ -1210,7 +1210,13 @@ test("independent ecology navigation and product supply preserve existing sectio
  await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");
  await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveClass(/active/);
  await page.goto("/shuomi/admin/#supply/suppliers");
+ await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
  await expect(page.locator('#nav [data-module="supplierHub"]')).toHaveClass(/active/);
+ await expect(page.locator('#main [data-tab="suppliers"]')).toHaveCount(0);
+ await expect(page.locator("#main table")).toBeVisible();
+ await expect(page.locator("#main table")).toContainText("织造工厂");
+ await expect(page.locator("#main table")).toContainText("生活用品");
+ await expect(page.locator('#nav [data-sub="supplierAdmission"]')).toBeVisible();
 });
 
 
