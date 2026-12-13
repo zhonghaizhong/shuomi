@@ -301,6 +301,10 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  try{
   await qualificationAdmin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
   const review=qualificationAdmin.getByRole("row").filter({hasText:"中国公司注册"});
+  await qualificationAdmin.getByLabel("承接资格状态").selectOption("已驳回");await expect(review).toHaveCount(0);
+  await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
+  await qualificationAdmin.getByLabel("搜索承接资格").fill("不存在的承接资格");await qualificationAdmin.getByRole("button",{name:"确定",exact:true}).click();await expect(review).toHaveCount(0);
+  await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
   await review.getByRole("button",{name:"去审核"}).click();
   await qualificationAdmin.locator("#qualificationNote").fill("资质通过");
   await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
@@ -636,4 +640,12 @@ test("platform category registry controls market labels, order and safe disablin
  await row.getByRole("button",{name:"编辑",exact:true}).click();await dialog.getByLabel("分类状态").selectOption("off");await dialog.getByRole("button",{name:"保存分类"}).click();await expect(buyer.getByRole("button",{name:"财税服务 0",exact:true})).toHaveCount(0);
  await page.getByRole("tab",{name:"服务产品",exact:true}).click();await page.getByRole("button",{name:"＋ 新增服务"}).click();await expect(dialog.getByLabel("服务分类").locator("option").filter({hasText:"财税服务"})).toHaveCount(0);await dialog.getByRole("button",{name:"取消",exact:true}).click();
  }finally{await buyer.close()}
+});
+
+test("legacy ecology review is explicitly historical and cannot publish new storefront products",async({page})=>{
+ await page.goto("/shuomi/admin/#ecosystem/ecologyExpansion");
+ await expect(page.getByRole("heading",{name:"历史服务审核记录",exact:true})).toBeVisible();
+ await expect(page.locator("#main")).toContainText("旧版自主报价和分类申请不再用于新增商品或发布");
+ await expect(page.getByRole("button",{name:"确认核价发布",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"去核价",exact:true})).toHaveCount(0);
 });
