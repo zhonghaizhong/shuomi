@@ -41,7 +41,7 @@ export type PreferredApplicationRecord={
 export type PreferredCandidate={
  product:OwnProductRecord;optimized?:OptimizedDataset;
  snapshot?:PreferredProductSnapshot;
- status:"待申请"|"审核中"|"审核未通过"|"待二次优化"|"已入选";
+ status:"待申请"|"审核中"|"审核未通过"|"待二次优化"|"待上架"|"已入选";
  lastRejected?:string;
 };
 const key=(org:string,member:string)=>"shuomi:preferred-applications-demo-v2:"+encodeURIComponent(org)+":"+encodeURIComponent(member);
@@ -149,7 +149,7 @@ export function readPreferredCandidates(org:string,member:string):PreferredCandi
    skuSnapshots:product.skus.map(s=>({id:s.id,skuCode:s.skuCode||String(s.id),name:s.name,images:[...s.images]}))
   };
   const status:PreferredCandidate["status"]=latest?.status==="已通过"
-    ?latest.secondaryOptimization==="已完成"?"已入选":"待二次优化"
+    ?latest.secondaryOptimization==="已完成"?(isPreferredDemoReleased(org,member,latest.id,latest.products.find(p=>p.sourceProductId===product.id)!)?"已入选":"待上架"):"待二次优化"
     :latest?.status==="待审核"?"审核中"
     :latest?.status==="未通过"?"审核未通过":"待申请";
   return {product,snapshot:sourceSnapshot,status,
