@@ -8,6 +8,10 @@ Next.js BFF: POST /api/admin/preferred-supply。部署方必须提供真实的 H
 
 沿用服务端 Auth.js/ZITADEL session 及认证转发。不信任浏览器提交的用户、组织、权限、商品价格、库存、审核事实或发布凭证内容。BFF 只转发服务端 token 和严格校验的操作参数。业务 owner 必须独立验证 token、平台管理员权限和商品作用域；BFF 不替代领域授权。
 
+## 已核实的既有正式供应市场接线
+
+现有 /api/admin/supply-market/[...path] 与 /api/workbench/supply-market/[...path] 由 supply-market-route / supply-market-proxy 处理，使用 LISTINGKIT_SUPPLY_MARKET_ENABLED 与 LISTINGKIT_SERVICE_API_BASE。现有严格契约已有审核、发布、撤销、发布历史和按幂等键核实；正式专员入口 /workbench/supply/operator，正式优选目录 /workbench/supply/selected。现有发布记录是唯一权威，新增自主品类及全条件预检必须由同一领域 owner 扩展，而非创建平行目录。现有契约没有自主品类 ID、库存账本/履约批准版本及批量发布预检接口，不允许凭当前发布能力推断新规则已经接通。新 BFF 是尚未启用的扩展入口；只有确认同一 owner 已实现扩展协议且不会绕开旧发布路径后才能配置启用。现有正式发布路径也须纳入同一套校验。GitHub 已连接的三个仓库中尚未确认独立的硕米 owner 服务源码及部署环境，不能核实远端实际执行和数据库。
+
 ## 业务 owner 应实现
 
 | action | 参数 | 要求 |
