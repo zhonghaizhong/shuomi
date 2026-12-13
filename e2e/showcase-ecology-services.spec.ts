@@ -557,3 +557,12 @@ test("platform sale price and delisting update customer catalog without rewritin
  await row.getByRole("button",{name:"查看",exact:true}).click();await expect(dialog).toContainText("价格与销售状态变更记录");await expect(dialog).toContainText("¥500.00 → ¥550.00");await expect(dialog).toContainText("¥350.00 → ¥360.00");await expect(dialog).toContainText("已上架 → 已下架");
  }finally{await buyer.close()}
 });
+
+
+test("new platform service starts as a draft and cannot publish without confirmed supplier",async({page,context})=>{
+ await page.goto("/shuomi/admin/#ecosystem/services");await page.getByRole("button",{name:"＋ 新增服务"}).click();const dialog=page.getByRole("dialog");
+ await dialog.getByLabel("服务名称").fill("演示企业资料整理");await dialog.getByLabel("服务分类").selectOption("其他服务");await dialog.getByLabel("服务介绍").fill("仅演示资料整理");await dialog.getByLabel("客户销售价（元）").fill("300");await dialog.getByLabel("承接价（元）").fill("200");await dialog.getByLabel("费用包含范围及交付约定").fill("演示资料清单");await dialog.getByRole("button",{name:"保存草稿"}).click();
+ const row=page.locator("#tablearea tbody tr").filter({hasText:"演示企业资料整理"});await expect(row).toContainText("待上架");await expect(row).toContainText("¥100.00");
+ await row.getByRole("button",{name:"配置承接价"}).click();await dialog.getByLabel("销售状态").selectOption("on");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(dialog.getByRole("alert")).toContainText("需要匹配已确认承接价的服务商");
+ const buyer=await context.newPage();try{await buyer.goto(root+"/market");await expect(buyer.locator('article[class*="serviceCard"]')).toHaveCount(3);await expect(buyer.getByRole("heading",{name:"演示企业资料整理",exact:true})).toHaveCount(0)}finally{await buyer.close()}
+});
