@@ -619,3 +619,9 @@
 .editorPreview .editorDetail .dialogBody{padding:12px;max-height:none;overflow:visible}
 .editorPreview .editorDetail .serviceDetailGrid{grid-template-columns:minmax(0,1fr)}
 .editorPreview .editorDetail .dialogActions button{min-width:0;flex:1}
+
+/* Compact, single-line tags keep marketplace cards from growing with tag count. */
+.page[data-eco-page="market"] .serviceCardTop .serviceCardTags{display:flex;gap:5px;align-items:center;flex-wrap:nowrap;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+.serviceCardTags span{flex:none;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border:1px solid var(--eco-line);border-radius:100px;background:var(--eco-surface);color:var(--eco-muted);font-size:11px;line-height:17px}
+.dialog .serviceDetailTags span{max-width:100%;overflow-wrap:anywhere}
+.dialog .serviceDetailPanel ol{padding-inline-start:22px;display:grid;gap:6px;overflow-wrap:anywhere}
