@@ -7,7 +7,10 @@ import {partnerPurchaseInventory,syncPartnerStockProjection} from "./provider-de
 import {apparelInventory,demoInventoryLock} from "./provider-demo-inventory";
 import {verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {activeApparelVersion,apparelSkuQuote} from "./provider-demo-apparel-versions";
-import {apparelWarehouse} from "./provider-demo-warehouse";
+import {apparelWarehouse,approvedWarehouse} from "./provider-demo-warehouse";
+import {readPreferredApplications,readDemoSelectedCatalog,preferredApprovedSku,preferredApprovedSkuId} from "./preferred-application-store";
+import {makeDemoProviderQuote,readDemoProviderPrice,readDemoDeliveryTerms} from "./provider-demo-pricing";
+import {preferredWarehouseInventory} from "./preferred-demo-self-stock";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
 import type {Order} from "./stores/showcase-order-demo";
 import {aftercareKey,readAftercare,sameSource,caseOpen,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
@@ -40,7 +43,14 @@ async function shipPurchase(org:string,member:string,storeId:string,orderId:stri
    if(actor==="supplier"||!w||w.id!==partnerIdentity.warehouseId||actor==="platform"&&partnerIdentity.executorId!=="platform"||
     !demoWarehouseActorAllowed({accountId:partnerIdentity.operatorId,warehouseId:w.id,executorId:actor==="partner"?partnerIdentity.executorId:undefined,requirePlatformAssignment:actor==="platform",permissions:["warehouse.orders.read","warehouse.ship","warehouse.tracking"]}))throw Error("演示子账号已停用或不具备原仓履约权限");
   }
-  const s=r.providerPurchase!,inventory=actor==="partner"?partnerPurchaseInventory(org,member,partnerIdentity!.warehouseId,s.productId,s.skuId):apparelInventory(org,member,s.productId,s.skuId);
+  const s=r.providerPurchase!;
+  let inventory=actor==="partner"?partnerPurchaseInventory(org,member,partnerIdentity!.warehouseId,s.productId,s.skuId,undefined,s.applicationId):apparelInventory(org,member,s.productId,s.skuId);
+  if((actor==="supplier"||actor==="platform")&&s.productId.startsWith("OWN-DEMO-")){
+   const application=readPreferredApplications(org,member).find(a=>a.id===s.applicationId&&a.status==="已通过");
+   const product=application?.products.find(p=>"OWN-DEMO-"+p.sourceProductId===s.productId);
+   inventory=application&&product?preferredWarehouseInventory(org,member,{applicationId:application.id,product,supply:application.supply},s.skuId):null;
+   if(!inventory?.valid||inventory.onHand<s.price.quantity||inventory.reserved<s.price.quantity)throw Error("原仓库存或采购占用待核实，无法发货");
+  }
   if(actor==="partner"&&(!inventory?.valid||inventory.onHand<s.price.quantity||inventory.reserved<s.price.quantity))throw Error("合作仓库存或原订单占用待核实");
   if(actor==="platform"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("硕米仓库库存不足或待核实，无法出库");
   if(actor==="supplier"&&purchaseWarehouse(r)?.id==="DEMO-SUP-A-WH"&&(!inventory||!inventory.valid||inventory.onHand<s.price.quantity))throw Error("认证自有仓库存不足或待核实，无法发货");
@@ -128,8 +138,19 @@ export async function syncDemoPlatformOutbound(org:string,member:string){
     const checkout=q&&fees?.currency==="CNY"&&[fees.inspection,fees.packing,fees.labeling].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0)?{supplierCents:q.supplierCents,customerCents:q.customerCents,labeling:Math.round(fees.labeling!*100),inspection:Math.round(fees.inspection!*100),packing:Math.round(fees.packing!*100),priceVersion:q.rule.version}:null;
     return {productId:p.id,productName:p.name,supplierId:p.supplierId,supplierName:p.supplierName,skuId:sku.id,skuLabel:sku.label,warehouseId:warehouse.id,position,checkout};
    }));
+   const newRows=readDemoSelectedCatalog(org,member).flatMap(source=>{
+    const warehouse=source.supply.warehouseMode==="硕米仓库"&&source.supply.supplyKind==="现货"?apparelWarehouse("SMYX-DEMO-001"):approvedWarehouse(org,source.supply);
+    if(!warehouse)return [];
+    const p=source.product;
+    return Object.entries(source.supply.skuPrices??{}).filter(([k])=>k.startsWith(p.sourceProductId+":")).map(([k,offer])=>{
+     const skuId=preferredApprovedSkuId(p,k),sku=preferredApprovedSku(p,k);
+     const q=makeDemoProviderQuote(org,member,"preferred",source.applicationId,k,offer.price,source.supply.currency),price=readDemoProviderPrice(q),delivery=readDemoDeliveryTerms(q);
+     const checkout=price&&delivery?{supplierCents:price.supplierUnitCents,customerCents:price.customerCents,labeling:delivery.labelingCents,inspection:delivery.inspectionCents,packing:delivery.packingCents,priceVersion:price.ruleVersion}:null;
+     return {productId:"OWN-DEMO-"+p.sourceProductId,productName:p.name,supplierId:org,supplierName:"本演示组织",skuId,skuLabel:sku?.name||skuId,warehouseId:warehouse.id,warehouseName:warehouse.name,applicationId:source.applicationId,position:preferredWarehouseInventory(org,member,source,skuId),checkout};
+    });
+   });
    const inventoryKey="shuomi:admin-inventory-projection-v1:"+org+":"+member;
-   const payload=JSON.stringify(inventoryRows);
+   const payload=JSON.stringify([...inventoryRows,...newRows]);
    let previous:unknown;try{previous=JSON.parse(localStorage.getItem(inventoryKey)||"null")}catch{}
    if(!previous||typeof previous!=="object"||!("payload" in previous)||previous.payload!==payload)
     localStorage.setItem(inventoryKey,JSON.stringify({schema:1,organizationId:org,memberId:member,payload,updatedAt:new Date().toISOString()}));

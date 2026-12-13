@@ -14,6 +14,8 @@ describe("partner receipt-backed stock",()=>{
  expect(partnerStockPosition(scope,[receipt],[order,paid],[]).available).toBe(8);
  expect(partnerStockPosition(scope,[receipt],[order,paid],[],order).available).toBe(12);
  expect(partnerStockPosition(scope,[receipt],[order,paid],[],{...order,purchaseId:"other"}).available).toBe(8);
+ expect(partnerStockPosition(scope,[receipt],[order,paid],[],paid)).toMatchObject({reserved:8,available:8});
+ expect(partnerStockPosition(scope,[receipt],[order,paid],[],{...order,storeId:"OTHER"})).toMatchObject({reserved:8,available:8});
  });
  it("deducts shipped stock once and credits only confirmed sellable returns",()=>{
  const shipped={...order,state:"shipped" as const,paid:true};

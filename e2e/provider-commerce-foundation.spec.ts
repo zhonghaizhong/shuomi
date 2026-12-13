@@ -950,7 +950,7 @@ test("order fulfillment reuses the existing store switch dialog, preserves colum
 
 
 
-test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page})=>{
+test("preferred supplier gallery uses immutable reviewed SKU snapshots instead of live own-product images",async({page,context})=>{
  const base="/shuomi/#/workbench";
  const first="/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png",second="/shuomi/assets/selected-market/SMYX-DEMO-001/white-02.png",changed="/shuomi/assets/selected-market/SMYX-DEMO-002/gray-01.png";
  await page.addInitScript(({first,second,changed})=>{
@@ -980,8 +980,34 @@ test("preferred supplier gallery uses immutable reviewed SKU snapshots instead o
  await page.goto(base+"/supply/selected");
  await page.getByRole("textbox",{name:"搜索优选商品"}).fill("审核锁定测试商品");
  await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
- await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveAttribute("src",first);
+ await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0); // Reviewed images remain in supplier detail; no implicit marketplace release.
  await expect(page.getByText("未经审核的新名称",{exact:true})).toHaveCount(0);
+ // Supply the approved demo application bridge and approved SKU price fixture.
+ // The release itself is executed by the actual admin UI, not seeded.
+ await page.evaluate(()=>{
+  const applicationId="SQ-DEMO-GALLERY",sourceProductId="APPROVED-GALLERY",productId="OWN-DEMO-"+sourceProductId,now=new Date().toISOString();
+  localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:1,createdAt:now,updatedAt:now}));
+  localStorage.setItem("shuomi:selected-category-demo-v1",JSON.stringify({revision:1,categories:[{id:"C-GALLERY",name:"验收品类",sort:1,enabled:true}],assignments:[{productId,categoryId:"C-GALLERY"}]}));
+  const qid=["preferred",applicationId,sourceProductId+":1","2500"].map(encodeURIComponent).join(":");
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:decision:"+qid,JSON.stringify({schema:1,quoteId:qid,supplierUnitCents:2500,currency:"CNY",customerCents:3000,rule:{id:"RULE-GALLERY",version:"V1",mode:"percent",basisPoints:2000,fixedCents:0,fixedBasis:"unit"},delivery:{warehouseCountry:"中国",country:"美国",inspectionCents:50,packingCents:50,labelingCents:50,freightCents:500,method:"快递",transitDays:"3天"}}));
+ });
+ await page.reload();
+ await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0);
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/selected");
+  await admin.locator("tr").filter({hasText:"SQ-DEMO-GALLERY"}).getByRole("button",{name:"去核价",exact:true}).click();
+  await admin.locator("#reviewedPublicationOpen").click();
+  const row=admin.locator("#dialog tr").filter({hasText:"审核锁定测试商品"});
+  await expect(row).toContainText("待上架");
+  await row.getByRole("button",{name:"确认上架",exact:true}).click();
+  await expect(row).toContainText("已上架");
+  await page.getByRole("textbox",{name:"搜索优选商品"}).fill("审核锁定测试商品");
+  await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
+  await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveAttribute("src",first);
+  await row.getByRole("button",{name:"下架",exact:true}).click();
+  await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0);
+ }finally{await admin.close()}
 });
 
 
@@ -1109,6 +1135,29 @@ test("warehouse inventory projection separates reservations and physical stock f
  await expect(sku).toHaveCount(1);
  const actual=Number(await sku.locator("td").nth(3).textContent()),reserved=Number(await sku.locator("td").nth(4).textContent()),available=Number(await sku.locator("td").nth(5).textContent());
  expect(actual).toBeLessThanOrEqual(900);expect(reserved).toBeGreaterThanOrEqual(0);expect(available).toBe(Math.max(0,actual-reserved));
+});
+
+test("corrupt platform replenishment fails closed on client and admin without blocking independent self warehouse",async({page,context})=>{
+ const key="shuomi:demo-replenishment-v1:SM-ENT-000001:admin";
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ const platform=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}),supplier=root.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+ await expect(platform).toContainText("可售");
+ await expect(supplier).toContainText("可售");
+ const raw=await page.evaluate(k=>{const before=localStorage.getItem(k);localStorage.setItem(k,'{"invalid":true}');return before},key);
+ await page.reload();
+ await expect(platform).toContainText("库存待核实");
+ await expect(supplier).toContainText("可售");
+ await expect(supplier).not.toContainText("库存待核实");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/replenishment");
+  await expect(admin.locator("#main")).toContainText("补货记录异常");
+  expect(await admin.evaluate(k=>localStorage.getItem(k),key)).toBe('{"invalid":true}');
+  await admin.evaluate(({key,raw})=>{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw)},{key,raw});
+  await expect(platform).toContainText("可售");
+  await expect(platform).not.toContainText("库存待核实");
+ }finally{await admin.close()}
 });
 
 test("platform warehouse outbound is processed through original paid purchase, never supplier dispatch",async({page,context})=>{
@@ -1860,5 +1909,314 @@ test("assigned warehouse operator submits original platform dispatch; revoked sc
   await expect.poll(()=>admin.evaluate(({k,id})=>JSON.parse(localStorage.getItem(k)!).rows.find((x:{purchaseId:string})=>x.purchaseId===id)?.status,{k:outboundKey,id:purchaseId})).toBe("运输中");
   const actual=await admin.evaluate(({k,id})=>JSON.parse(localStorage.getItem(k)!).rows.find((x:{purchaseId:string})=>x.purchaseId===id),{k:outboundKey,id:purchaseId});
   expect(actual.tracking).toBe("SCOPE-OUT-001");
+ }finally{await admin.close()}
+});
+
+
+test("fulfillment versions isolate repeated SKU codes across product sources",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ const result=await page.evaluate(()=>{
+  const skuId="SHARED-SKU",supplierId="DEMO-SUP-A",linkId="legacy:DEMO-SHUOMI-WH-YIWU",warehouseId="DEMO-SHUOMI-WH-YIWU";
+  const rates=Object.fromEntries(["labeling","inspection","packing","dispatch"].map(k=>[k,{basis:"unit",sale:0,settlement:0}]));
+  const row=(productId:string,cents:number)=>({skuId,supplierId,productId,warehouseId,checkout:{supplierCents:cents,customerCents:cents+200}});
+  const a=row("OWN-DEMO-A",1000),b=row("OWN-DEMO-B",2000);
+  const terms=[a,b].map(r=>({skuId,supplierId,productId:r.productId,linkId,supplierCents:r.checkout.supplierCents,customerCents:r.checkout.customerCents,rates,ruleSource:"sku",version:1,at:"2026-12-13T00:00:00Z"}));
+  const api=window as unknown as {
+   readSupplyAgreements:()=>{versions:typeof terms};
+   latestSkuTerm:(d:{versions:typeof terms},r:typeof a)=>typeof terms[number];
+   batchFulfillmentPlan:(d:{versions:typeof terms},rows:typeof a[],mode:string,rates:unknown,overwrite:boolean)=>{t?:{productId:string;supplierCents:number};reason?:string;prior?:number}[];
+  };
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[],versions:terms}));
+  const d=api.readSupplyAgreements();
+  const plan=api.batchFulfillmentPlan(d,[a,b,a],"custom",rates,true);
+  const latest=[api.latestSkuTerm(d,a).supplierCents,api.latestSkuTerm(d,b).supplierCents];
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[],versions:[...terms,terms[0]]}));
+  let duplicateRejected=false;try{api.readSupplyAgreements()}catch{duplicateRejected=true}
+  return {latest,generated:plan.filter(p=>p.t).map(p=>({productId:p.t!.productId,cents:p.t!.supplierCents,prior:p.prior})),duplicate:plan[2].reason,duplicateRejected};
+ });
+ expect(result.latest).toEqual([1000,2000]);
+ expect(result.generated).toEqual([{productId:"OWN-DEMO-A",cents:1000,prior:1},{productId:"OWN-DEMO-B",cents:2000,prior:1}]);
+ expect(result.duplicate).toContain("SKU来源重复");
+ expect(result.duplicateRejected).toBe(true);
+});
+
+
+test("reviewed product partner approval requires matching application and accepted inventory",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ const result=await page.evaluate(()=>{
+  const at="2026-12-13T00:00:00Z",supplierId="SM-ENT-000001",productId="OWN-DEMO-P",skuId="NEW-SKU",applicationId="APP-NEW",warehouseId="DEMO-PARTNER-WH-01",linkId="LINK-NEW";
+  const api=window as unknown as {
+   readWarehouseRegistry:()=>Record<string,unknown>[];
+   officialApprovalReason:(r:unknown,t:unknown)=>string;
+   readOfficialApprovalRows:()=>unknown[];
+  };
+  const registry=api.readWarehouseRegistry().map(w=>w.id===warehouseId?{...w,owner:"合作方",address:"演示地址",contact:"演示联系人"}:w);
+  localStorage.setItem("shuomi:admin-warehouse-registry-demo-v1",JSON.stringify(registry));
+  const rates=Object.fromEntries(["labeling","inspection","packing","dispatch"].map(k=>[k,{basis:"unit",sale:0,settlement:0}]));
+  const checkout={supplierCents:1000,customerCents:1200,labeling:0,inspection:0,packing:0};
+  const r={supplierId,productId,skuId,applicationId,warehouseId:"DEMO-SHUOMI-WH-YIWU",checkout};
+  const t={supplierId,productId,skuId,applicationId,linkId,version:1,at,supplierCents:1000,customerCents:1200,rates};
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[{id:linkId,supplierId,warehouseId,mode:"delegated",executorId:"PARTNER-X",status:"待接入",note:"演示"}],versions:[t]}));
+  const receipt={id:"PI-NEW",supplierId,productId,skuId,applicationId,warehouseId,linkId,executorId:"PARTNER-X",reference:"REF-NEW",note:"独立新增货物",quantity:5,received:5,accepted:4,status:"已验收",at,reviewedAt:at,reviewNote:"验收"};
+  const key="shuomi:admin-partner-inbound-demo-v1:SM-ENT-000001:admin",projectionKey="shuomi:admin-partner-stock-projection-v1:SM-ENT-000001:admin";
+  const position={valid:true,opening:0,accepted:4,returned:0,outbound:0,adjustments:0,onHand:4,reserved:0,available:4,incoming:0};
+  const publish=(receipts:unknown[],available=4)=>{
+   localStorage.setItem(key,JSON.stringify(receipts));
+   localStorage.setItem(projectionKey,JSON.stringify({schema:1,organizationId:supplierId,memberId:"admin",source:JSON.stringify(receipts),rows:[{warehouseId,supplierId,productId,skuId,purchasable:false,position:{...position,reserved:4-available,available}}]}));
+  };
+  publish([receipt]);
+  const valid=api.officialApprovalReason(r,t),wrongApplication=api.officialApprovalReason(r,{...t,applicationId:"OTHER"}),wrongPrice=api.officialApprovalReason(r,{...t,customerCents:1300});
+  publish([{...receipt,applicationId:"OTHER"}]);const wrongReceipt=api.officialApprovalReason(r,t);
+  publish([receipt],0);const noStock=api.officialApprovalReason(r,t);
+  localStorage.setItem("shuomi:admin-official-fulfillment-approval-demo-v1",JSON.stringify([{productId,skuId,applicationId,version:1,approvedAt:at}]));
+  return {valid,wrongApplication,wrongPrice,wrongReceipt,noStock,approvals:api.readOfficialApprovalRows()};
+ });
+ expect(result.valid).toBe("");
+ expect(result.wrongApplication).toContain("来源");
+ expect(result.wrongPrice).toContain("价格");
+ expect(result.wrongReceipt).toContain("来源");
+ expect(result.noStock).toContain("库存");
+ expect(result.approvals).toHaveLength(1);
+});
+
+
+test("new reviewed preferred product: admin inbound and approval to actual buyer wallet payment and partner dispatch",async({page,context})=>{
+ test.setTimeout(120000);
+ const base="/shuomi/#/workbench",org="SM-ENT-000001",storeId="SIM-ADMIN-01",orderId="SIM-APPAREL-ORDER-01-001";
+ const key="shuomi:demo-orders:"+org+":"+storeId,applicationId="SQ-E2E-PARTNER",sourceProductId="E2E-PARTNER",productId="OWN-DEMO-"+sourceProductId,skuId="PARTNER-E2E-SKU",warehouseId="DEMO-PARTNER-WH-01",linkId="LINK-E2E-PARTNER",executorId="EXEC-E2E-PARTNER";
+ const projectionKey="shuomi:admin-partner-stock-projection-v1:"+org+":admin",receiptKey="shuomi:admin-partner-inbound-demo-v1:"+org+":admin";
+ await page.goto(base+"/store-orders");
+ await expect.poll(()=>page.evaluate(({key,orderId})=>JSON.parse(localStorage.getItem(key)||"[]").some((o:{id:string})=>o.id===orderId),{key,orderId})).toBe(true);
+ await page.evaluate(({org,applicationId,sourceProductId,productId,skuId,key,orderId,warehouseId,linkId,executorId})=>{
+  const at=new Date().toISOString(),image="/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png";
+  const product={sourceProductId,sku:skuId,name:"新优选合作仓验收商品",image,category:"服装",batchId:"PARTNER",versionId:"V1",versionName:"V1",platform:"硕米平台",site:"自有商品库",description:"新商品独立合作仓测试",skuCount:1,skuSnapshots:[{id:1,skuCode:skuId,name:skuId,images:[image]}]};
+  const itemId=sourceProductId+":1";
+  sessionStorage.setItem("shuomi:preferred-applications-demo-v2:"+org+":admin",JSON.stringify([{id:applicationId,createdAt:at,updatedAt:at,status:"已通过",reviewNote:"演示测试",reviewOrigin:"仅演示",secondaryOptimization:"已完成",products:[product],supply:{stock:"20",moq:"1",dispatch:"2天",origin:"中国",pricing:"25",returns:"按规则",currency:"CNY",supplyKind:"现货",warehouseMode:"硕米仓库",skuPrices:{[itemId]:{price:"25",quantity:"20",moq:"1"}}}}]));
+  localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:org,memberId:"admin",status:"已通过",productCount:1,skuCount:1,createdAt:at,updatedAt:at}));
+  localStorage.setItem("shuomi:selected-category-demo-v1",JSON.stringify({revision:1,categories:[{id:"C-E2E",name:"验收品类",sort:1,enabled:true}],assignments:[{productId,categoryId:"C-E2E"}]}));
+  const qid=["preferred",applicationId,itemId,"2500"].map(encodeURIComponent).join(":");
+  localStorage.setItem("shuomi:provider-pricing-demo-v1:decision:"+qid,JSON.stringify({schema:1,quoteId:qid,supplierUnitCents:2500,currency:"CNY",customerCents:3000,rule:{id:"RULE-E2E",version:"V1",mode:"percent",basisPoints:2000,fixedCents:0,fixedBasis:"unit"},delivery:{warehouseCountry:"中国",country:"美国",inspectionCents:50,packingCents:50,labelingCents:50,freightCents:500,method:"快递",transitDays:"3天"}}));
+  const rates=Object.fromEntries(["labeling","inspection","packing","dispatch"].map(k=>[k,{basis:"unit",sale:k==="dispatch"?0:50,settlement:k==="dispatch"?0:20}]));
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[{id:linkId,supplierId:org,warehouseId,mode:"delegated",executorId,status:"待接入",note:"演示"}],versions:[{supplierId:org,productId,skuId,applicationId,linkId,version:1,at,supplierCents:2500,customerCents:3000,rates,ruleSource:"sku"}]}));
+  const rows=JSON.parse(localStorage.getItem(key)||"[]");
+  localStorage.setItem(key,JSON.stringify(rows.map((o:{id:string;purchaseId?:string})=>o.id===orderId?{...o,supplyProductId:productId,supplySkuId:skuId}:o)));
+  window.dispatchEvent(new Event("shuomi:demo-orders-updated"));
+ },{org,applicationId,sourceProductId,productId,skuId,key,orderId,warehouseId,linkId,executorId});
+ await page.goto(base+"/my-supply/preferred");
+ await expect.poll(()=>page.evaluate(({org,productId})=>{const v=JSON.parse(localStorage.getItem("shuomi:admin-inventory-projection-v1:"+org+":admin")||"null");return v&&JSON.parse(v.payload).some((r:{productId:string})=>r.productId===productId)},{org,productId})).toBe(true);
+ const admin=await context.newPage();
+ const position=()=>page.evaluate(({projectionKey,productId})=>JSON.parse(localStorage.getItem(projectionKey)||"null")?.rows?.find((r:{productId:string})=>r.productId===productId)?.position??null,{projectionKey,productId});
+ const readOrder=()=>page.evaluate(({key,orderId})=>JSON.parse(localStorage.getItem(key)||"[]").find((o:{id:string})=>o.id===orderId),{key,orderId});
+ try{
+  await admin.goto("/shuomi/admin/#supply/selected");
+  await admin.locator("tr").filter({hasText:applicationId}).getByRole("button",{name:"去核价",exact:true}).click();
+  await admin.locator("#reviewedPublicationOpen").click();
+  const releaseRow=admin.locator("#dialog tr").filter({hasText:"新优选合作仓验收商品"});
+  await releaseRow.getByRole("button",{name:"确认上架",exact:true}).click();
+  // The click starts an asynchronous Web Lock transaction. Do not navigate
+  // away until both the UI and persisted immutable publication are confirmed.
+  await expect(releaseRow.getByRole("button",{name:"重新确认上架",exact:true})).toBeVisible();
+  const published=()=>page.evaluate(productId=>{
+   const id=encodeURIComponent(productId);
+   const source=localStorage.getItem("shuomi:preferred-publication-source-demo-v1:"+id);
+   const decision=JSON.parse(localStorage.getItem("shuomi:preferred-publication-decision-demo-v1:"+id)||"null");
+   return decision?.active===true&&decision.source===source;
+  },productId);
+  await expect.poll(published).toBe(true);
+  await admin.goto("/shuomi/admin/");
+  await admin.evaluate(({warehouseId})=>{
+   const api=window as unknown as {readWarehouseRegistry:()=>Record<string,unknown>[];newPartnerInbound:(id:string)=>void};
+   localStorage.setItem("shuomi:admin-warehouse-registry-demo-v1",JSON.stringify(api.readWarehouseRegistry().map(w=>w.id===warehouseId?{...w,owner:"演示合作方",address:"演示地址",contact:"验收人员"}:w)));
+   api.newPartnerInbound(warehouseId);
+  },{warehouseId});
+  await admin.locator("#piChoice").selectOption({label:"合作仓库01 · 本演示组织 · "+skuId});
+  await admin.locator("#piReference").fill("E2E-PARTNER-RECEIPT");
+  await admin.locator("#piQuantity").fill("8");
+  await admin.locator("#piNote").fill("独立外部到货");
+  await admin.locator("#piSave").click();
+  await expect.poll(()=>admin.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").find((r:{reference:string})=>r.reference==="E2E-PARTNER-RECEIPT")?.status,receiptKey)).toBe("待验收");
+  await admin.evaluate(k=>{const id=JSON.parse(localStorage.getItem(k)!).find((r:{reference:string})=>r.reference==="E2E-PARTNER-RECEIPT").id;(window as unknown as {reviewPartnerInbound:(id:string)=>void}).reviewPartnerInbound(id)},receiptKey);
+  await admin.locator("#piReceived").fill("8");
+  await admin.locator("#piAccepted").fill("7");
+  await admin.locator("#piReviewNote").fill("七件合格");
+  await admin.locator("#piAccept").click();
+  await expect.poll(async()=> (await position())?.available).toBe(7);
+  await admin.evaluate(({productId,skuId})=>{
+   const api=window as unknown as {readWarehouseInventory:()=>{rows:Record<string,unknown>[]};readSupplyAgreements:()=>{versions:Record<string,unknown>[]};manageOfficialApproval:(r:unknown,t:unknown)=>void};
+   const r=api.readWarehouseInventory().rows.find(r=>r.productId===productId&&r.skuId===skuId);
+   const t=api.readSupplyAgreements().versions.find(t=>t.productId===productId&&t.skuId===skuId);
+   api.manageOfficialApproval(r,t);
+  },{productId,skuId});
+  await admin.locator("#oaConfirm").click();
+  await expect.poll(()=>admin.evaluate(({productId,applicationId})=>JSON.parse(localStorage.getItem("shuomi:admin-official-fulfillment-approval-demo-v1")||"[]").some((r:{productId:string;applicationId:string})=>r.productId===productId&&r.applicationId===applicationId),{productId,applicationId})).toBe(true);
+  await page.goto(base+"/my-supply/preferred");
+  const supplierView=page.locator("[data-my-supply]");
+  const supplierProduct=supplierView.getByRole("row").filter({hasText:"新优选合作仓验收商品"});
+  await expect(supplierProduct).toContainText("合作仓可售 7");
+  await expect(supplierProduct).toContainText("原仓库存可用 0");
+  await expect(supplierProduct).toContainText("已入选");
+  await expect.poll(published).toBe(true);
+  await supplierView.getByLabel("仓储方式").selectOption("partner");
+  await expect(supplierProduct).toBeVisible();
+  await supplierProduct.getByRole("button",{name:"管理",exact:true}).click();
+  const warehouseDetail=supplierView.getByRole("dialog",{name:"供应记录详情"});
+  await expect(warehouseDetail).toContainText("合作仓可售 7");
+  await expect(warehouseDetail).toContainText("不合并计数");
+  await warehouseDetail.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.goto(base+"/store-orders");
+  await expect.poll(published).toBe(true);
+  await expect.poll(async()=>{const o=await readOrder();return [o.supplyProductId,o.supplySkuId]}).toEqual([productId,skuId]);
+  await page.getByLabel("搜索订单").fill(orderId);
+  await page.getByRole("button",{name:"确认",exact:true}).click();
+  await page.getByRole("row").filter({hasText:orderId}).getByRole("button",{name:"去采购",exact:true}).click();
+  const product=page.getByRole("dialog",{name:"优选商品详情"});
+  await expect(product).toContainText(skuId);
+  await expect(product.getByText("库存：7",{exact:true})).toBeVisible();
+  await product.getByRole("button",{name:"立即支付",exact:true}).click();
+  const pay=page.getByRole("dialog",{name:"确认支付"});
+  await expect(pay).toBeVisible();
+  const pending=await readOrder();
+  expect(pending).toMatchObject({purchaseStatus:"待支付",providerPurchase:{applicationId,productId,skuId,warehouse:{kind:"partner",id:warehouseId},officialAgreement:{executorId,warehouseId}}});
+  const quantity=pending.providerPurchase.price.quantity;
+  expect(quantity).toBeGreaterThan(0);
+  await expect.poll(async()=> (await position())?.reserved).toBe(quantity);
+  await pay.getByRole("button",{name:"钱包余额"}).click();
+  await pay.getByRole("button",{name:"确认钱包支付",exact:true}).click();
+  const detail=page.getByRole("dialog",{name:"采购详情"});
+  await expect(detail).toContainText("待发货");
+  const paid=await readOrder();
+  expect(paid).toMatchObject({purchaseId:pending.purchaseId,purchasePayment:{method:"钱包余额"},providerPurchase:pending.providerPurchase});
+  await detail.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.goto(base+"/my-supply/preferred");
+  await admin.goto("/shuomi/admin/#supply/platformOutbound");
+  const row=admin.getByRole("row").filter({hasText:paid.purchaseId});
+  await row.getByRole("button",{name:"去出库",exact:true}).click();
+  await admin.getByLabel("出库物流商").fill("合作仓演示物流");
+  await admin.getByLabel("出库运单号").fill("PARTNER-E2E-OUT");
+  await admin.getByRole("button",{name:"确认出库发货"}).click();
+  await expect(row).toContainText("运输中");
+  await expect.poll(async()=> (await readOrder()).trackingNumber).toBe("PARTNER-E2E-OUT");
+  await expect.poll(async()=> (await position())?.onHand).toBe(7-quantity);
+  expect((await position()).reserved).toBe(0);
+  // The same order is completed through the buyer UI; no seeded refund or
+  // settlement result. Retain the original reviewed product in both tabs.
+  await page.goto(base+"/store-purchases");
+  await page.getByLabel("搜索采购记录").fill(paid.purchaseId);
+  await page.getByRole("button",{name:"确认",exact:true}).click();
+  await page.getByRole("row").filter({hasText:paid.purchaseId}).getByRole("button",{name:"查看详情",exact:true}).click();
+  const buyerDetail=page.getByRole("dialog",{name:"采购详情"});
+  await buyerDetail.getByRole("button",{name:"模拟签收完成",exact:true}).click();
+  await expect(buyerDetail).toContainText("已完成");
+  // Settle the actual completed order before refund to test immutable
+  // statements and negative adjustments, not simply pre-settlement netting.
+  const settlementKey="shuomi:provider-settlement-demo-v1:"+org+":admin";
+  const ledger=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),settlementKey);
+  const executorCents=paid.providerPurchase.officialAgreement.fulfillment.serviceSettlementCents;
+  expect(executorCents).toBeGreaterThan(0);
+  await admin.goto("/shuomi/admin/#finance/settlement");
+  await admin.locator("#settleKind").selectOption("preferred");
+  await expect(admin.locator("#settleKind")).toHaveValue("preferred");
+  await admin.locator("#settleDays").fill("0");
+  await admin.locator("#settleNote").fill("专项演示结算");
+  await expect(admin.locator("#settleDays")).toHaveValue("0");
+  await expect(admin.locator("#settleNote")).toHaveValue("专项演示结算");
+  await admin.getByRole("button",{name:"确认演示协议",exact:true}).click();
+  // Settlement commands are reconciled asynchronously by the original
+  // client. Assert the acknowledged command, not merely an input value.
+  await expect.poll(async()=>admin.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k)||"null");return {days:v?.terms?.preferred?.days,note:v?.terms?.preferred?.note,error:v?.error??null,pending:v?.command??null}},settlementKey),{timeout:15000}).toEqual({days:0,note:"专项演示结算",error:null,pending:null});
+  await expect(admin.getByText(/已确认演示协议：专项演示结算/)).toBeVisible();
+  await expect.poll(async()=> (await ledger())?.positions?.preferred?.find((p:{orderId:string})=>p.orderId===paid.purchaseId)?.availableCents).toBe(paid.providerPurchase.price.supplierCents);
+  await admin.locator("#settleClose").click();
+  await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.find((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="settlement")?.amountCents).toBe(paid.providerPurchase.price.supplierCents);
+  const beforeGoods=await ledger();
+  const goodsLine=beforeGoods.books.preferred.lines.find((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="settlement");
+  const goodsStatement=beforeGoods.books.preferred.statements.find((s:{lineIds:string[]})=>s.lineIds.includes(goodsLine.id));
+  expect(goodsStatement).toBeTruthy();
+  await admin.locator("#settleKind").selectOption("executor");
+  await admin.locator("#executorRecipient").selectOption(executorId);
+  await expect.poll(async()=> (await ledger())?.executorLedger?.positions?.find((p:{purchaseId:string;recipientId:string})=>p.purchaseId===paid.purchaseId&&p.recipientId===executorId)?.availableCents).toBe(executorCents);
+  await admin.locator("#executorClose").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.books?.find((b:{recipientId:string})=>b.recipientId===executorId)?.statements?.length??0).toBe(1);
+  const executorBook=(await ledger()).executorLedger.books.find((b:{recipientId:string})=>b.recipientId===executorId);
+  const executorStatement=executorBook.statements[0];
+  expect(executorStatement.payableCents).toBe(executorCents);
+  expect(executorBook.lines).toHaveLength(1);
+  expect(executorBook.lines[0]).toMatchObject({kind:"settlement",sourceKey:JSON.stringify([storeId,orderId,paid.purchaseId]),amountCents:executorCents});
+  await admin.locator("#executorAccount").click();
+  await admin.locator("#exAccountLabel").fill("银行卡 · ****1234");
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.accounts?.some((a:{recipientId:string})=>a.recipientId===executorId)).toBe(true);
+  const exRow=admin.getByRole("row").filter({hasText:executorStatement.id});
+  await exRow.getByRole("button",{name:"申请模拟提现",exact:true}).click();
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.withdrawals?.find((w:{statementId:string})=>w.statementId===executorStatement.id)?.status).toBe("pending");
+  await exRow.getByRole("button",{name:"确认模拟到账",exact:true}).click();
+  await admin.locator("#exPayoutConfirm").click();
+  await expect.poll(async()=> (await ledger())?.executorLedger?.payout?.withdrawals?.find((w:{statementId:string})=>w.statementId===executorStatement.id)?.status).toBe("paid");
+  await expect(exRow.getByRole("button",{name:"申请模拟提现",exact:true})).toHaveCount(0);
+  await buyerDetail.getByRole("button",{name:"申请退款",exact:true}).click();
+  const form=page.getByRole("dialog",{name:"申请退款",exact:true});
+  await form.getByLabel("售后类型").selectOption("return_refund");
+  await form.getByLabel(/退货数量/).fill(String(quantity));
+  await form.getByLabel("退款原因",{exact:true}).selectOption("商品质量问题");
+  await form.getByLabel("售后原因").fill("合作仓退货专项验收");
+  await form.getByRole("button",{name:"提交申请",exact:true}).click();
+  await expect(form).not.toBeVisible();
+  await buyerDetail.getByRole("button",{name:"查看售后",exact:true}).click();
+  const buyer=page.getByRole("dialog",{name:"售后详情",exact:true}).getByRole("region",{name:"订单售后"});
+  await expect(buyer).toContainText("待供货商处理");
+  const applicationKey="shuomi:preferred-applications-demo-v2:"+org+":admin";
+  const application=await page.evaluate(k=>sessionStorage.getItem(k),applicationKey);
+  const supplier=await context.newPage();
+  try{
+   await supplier.addInitScript(({k,v})=>{if(v)sessionStorage.setItem(k,v)},{k:applicationKey,v:application});
+   await supplier.goto(base+"/my-supply/preferred");
+   const supply=supplier.locator("[data-my-supply]");
+   await supply.getByRole("button",{name:"售后管理",exact:true}).click();
+   await supply.getByRole("row").filter({hasText:paid.purchaseId}).getByRole("button",{name:"去处理"}).click();
+   const seller=supply.getByRole("region",{name:"供货售后处理"});
+   await seller.getByLabel("处理说明").fill("同意退回原合作仓");
+   await seller.getByLabel("收件人").fill("合作仓验收人员");
+   await seller.getByLabel("联系电话").fill("DEMO-PARTNER");
+   await seller.getByLabel("退货地址",{exact:true}).fill("演示地址");
+   await seller.getByRole("button",{name:"同意退货"}).click();
+   await buyer.getByLabel("退货物流商").fill("演示退货物流");
+   await buyer.getByLabel("退货运单号").fill("PARTNER-E2E-RETURN");
+   await buyer.getByRole("button",{name:"提交退货物流"}).click();
+   await expect(seller).toContainText("等待第三方合作仓收货并验收");
+   await expect(seller.getByRole("button",{name:"确认收货",exact:true})).toHaveCount(0);
+   const supplierCaseRow=supply.getByRole("row").filter({hasText:paid.purchaseId});
+   await expect(supplierCaseRow.getByRole("button",{name:"去处理",exact:true})).toHaveCount(0);
+   await expect(supplierCaseRow.getByRole("button",{name:"详情",exact:true})).toBeAttached();
+   await admin.goto("/shuomi/admin/#finance/aftercare");
+   const ar=admin.getByRole("row").filter({hasText:paid.purchaseId});
+   await ar.getByRole("button",{name:"去验收",exact:true}).click();
+   await admin.locator("#afterReceived").fill(String(quantity));
+   await admin.locator("#afterSellable").fill(String(quantity));
+   await admin.locator("#afterInspectNote").fill("原仓合格退货");
+   await admin.getByRole("button",{name:"确认退货验收",exact:true}).click();
+   await expect(buyer).toContainText("待平台审核");
+   await expect.poll(async()=> (await position())?.onHand).toBe(7);
+   await ar.getByRole("button",{name:"去审核",exact:true}).click();
+   await admin.locator("#afterSupplier").fill((paid.providerPurchase.price.supplierCents/100).toFixed(2));
+   await admin.locator("#afterNote").fill("已发货仅退商品款");
+   await admin.getByRole("button",{name:"确认退款方案",exact:true}).click();
+   await expect(buyer).toContainText("待退款");
+   await ar.getByRole("button",{name:"去退款",exact:true}).click();
+   await admin.getByRole("button",{name:"确认模拟退款成功",exact:true}).click();
+   await expect(buyer).toContainText("模拟退款凭证：REFUND-DEMO-");
+   const result=await page.evaluate(({org,id})=>JSON.parse(localStorage.getItem("shuomi:provider-aftercare-demo-v1:"+org+":admin")||"[]").find((c:{source:{id:string};status:string})=>c.source.id===id&&c.status==="completed"),{org,id:paid.purchaseId});
+   expect(result).toMatchObject({refundMethod:"wallet",approvedCents:paid.providerPurchase.price.customerCents,supplierCents:paid.providerPurchase.price.supplierCents,inventoryReceipt:{warehouseId,productId,skuId,received:quantity,sellable:quantity}});
+   expect(result.walletRefundId).toBeTruthy();
+   // A shipped return refunds merchandise only. The completed services
+   // remain payable to the independent executor; the goods bill is adjusted.
+   await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.filter((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="refund_adjustment").map((l:{amountCents:number})=>l.amountCents)).toEqual([-paid.providerPurchase.price.supplierCents]);
+   const after=await ledger();
+   expect(after.books.preferred.statements.find((s:{id:string})=>s.id===goodsStatement.id)).toEqual(goodsStatement);
+   expect(after.executorLedger.books.find((b:{recipientId:string})=>b.recipientId===executorId)).toEqual(executorBook);
+   expect(after.executorLedger.payout.withdrawals.find((w:{statementId:string})=>w.statementId===executorStatement.id)).toMatchObject({status:"paid",amountCents:executorCents});
+   await supplier.reload();
+   await expect.poll(async()=> (await ledger())?.books?.preferred?.lines?.filter((l:{orderId:string;kind:string})=>l.orderId===paid.purchaseId&&l.kind==="refund_adjustment").length).toBe(1);
+  }finally{await supplier.close()}
  }finally{await admin.close()}
 });

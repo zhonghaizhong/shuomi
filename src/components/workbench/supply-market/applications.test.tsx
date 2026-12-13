@@ -2,7 +2,7 @@ import {cleanup, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {listMarketRecords,readApplicationOverview} from "@/lib/api/supply-market";
+import {listMarketRecords,listRecordReleases,readApplicationOverview} from "@/lib/api/supply-market";
 import {SupplyApplicationsPage} from "./applications";
 import CatalogApplyRoute from "@/app/workbench/supply/catalogs/apply/page";
 vi.mock("next/server",()=>({connection:vi.fn()}));
@@ -28,7 +28,7 @@ it.each(["progress","records"] as const)("reads only the applicant connection %s
 
 const context = vi.hoisted(() => ({user:{id:"member-a"}, effectiveOrganization:{id:"org-a"}, isLoading:false, isSwitching:false, error:null, blockingError:null,registerOrganizationSwitchGuard:()=>()=>{}}));
 vi.mock("@/components/providers/workbench-context-provider", () => ({useWorkbenchContext:() => context}));
-vi.mock("@/lib/api/supply-market", async importOriginal => ({...await importOriginal<typeof import("@/lib/api/supply-market")>(), listMarketRecords:vi.fn(),readApplicationOverview:vi.fn()}));
+vi.mock("@/lib/api/supply-market", async importOriginal => ({...await importOriginal<typeof import("@/lib/api/supply-market")>(), listMarketRecords:vi.fn(),listRecordReleases:vi.fn(),readApplicationOverview:vi.fn()}));
 afterEach(cleanup);
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype,"showModal",{configurable:true,value:function(this:HTMLDialogElement){this.open=true}});
@@ -38,6 +38,7 @@ beforeEach(() => {
   context.isSwitching = false;
   context.effectiveOrganization.id = "org-a";
   vi.mocked(listMarketRecords).mockReset().mockResolvedValue({items:[], total:0});
+  vi.mocked(listRecordReleases).mockReset().mockResolvedValue({items:[],total:0});
   vi.mocked(readApplicationOverview).mockReset().mockResolvedValue({eligibleProducts:54,reviewing:27,supplementRequired:4,approved:7,products:[{itemId:"12752596-6056-4316-9f2f-380c97df9675",title:"当前优化商品",thumbnailUrl:"https://images.example.org/real.png",groupName:"真实分组",source:"own"}]});
 });
 function page(view?:"progress"|"records", admin=false) {
@@ -151,4 +152,31 @@ it("removes old overview facts and cancels the read when the enterprise changes"
   view.rerender(<QueryClientProvider client={client}><SupplyApplicationsPage/></QueryClientProvider>);
   expect(screen.getByText("正在确认当前身份")).toBeVisible();
   await waitFor(() => expect(pendingSignal.aborted).toBe(true));
+});
+
+it("formal preferred operator queries owner search and distinguishes approval from publication",async()=>{
+ context.user.id="specialist";
+ const id="12752596-6056-4316-9f2f-380c97df9675";
+ const product={title:"真实审核商品",images:["https://images.example.org/item.png"]};
+ vi.mocked(listMarketRecords).mockResolvedValue({items:[{id,kind:"selected",product,disclosure:true,stage:"APPROVED",revision:2,cooperationConfirmed:true,createdAt:"2026-12-01T00:00:00Z"}],total:1,nextCursor:"cursor-next"});
+ page(undefined,true);
+ await screen.findByText("尚未发布");
+ expect(screen.getByText("已通过人工评估；市场发布为单独操作。")).toBeVisible();
+ expect(listRecordReleases).toHaveBeenCalledWith({userId:"specialist",organizationId:""},id,undefined,true,expect.any(AbortSignal));
+ const user=userEvent.setup();
+ await user.click(screen.getByRole("button",{name:"下一页"}));
+ await waitFor(()=>expect(listMarketRecords).toHaveBeenLastCalledWith({userId:"specialist",organizationId:""},{kind:"selected",ended:false,after:"cursor-next"},true,expect.any(AbortSignal)));
+ await user.type(screen.getByRole("textbox",{name:"搜索优选商品"}),"审核商品");
+ await user.click(screen.getByRole("button",{name:"查询"}));
+ await waitFor(()=>expect(listMarketRecords).toHaveBeenLastCalledWith({userId:"specialist",organizationId:""},{kind:"selected",ended:false,after:undefined,keyword:"审核商品"},true,expect.any(AbortSignal)));
+ await user.click(screen.getByRole("button",{name:"重置"}));
+ await waitFor(()=>expect(listMarketRecords).toHaveBeenLastCalledWith({userId:"specialist",organizationId:""},{kind:"selected",ended:false,after:undefined},true,expect.any(AbortSignal)));
+});
+it("does not infer preferred release state from an approved record when owner read fails",async()=>{
+ context.user.id="specialist";
+ vi.mocked(listMarketRecords).mockResolvedValue({items:[{id:"12752596-6056-4316-9f2f-380c97df9675",kind:"selected",product:{title:"待核实商品",images:["https://images.example.org/item.png"]},disclosure:true,stage:"APPROVED",revision:2,cooperationConfirmed:true,createdAt:"2026-12-01T00:00:00Z"}],total:1});
+ vi.mocked(listRecordReleases).mockRejectedValue(new Error("unavailable"));
+ page(undefined,true);await screen.findByText("发布状态待核实");
+ expect(screen.queryByText("尚未发布",{exact:true})).not.toBeInTheDocument();
+ expect(screen.queryByText("已发布",{exact:true})).not.toBeInTheDocument();
 });

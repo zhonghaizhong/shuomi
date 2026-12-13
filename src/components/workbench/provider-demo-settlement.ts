@@ -75,16 +75,23 @@ export function readDemoSettlement(scope:Scope):Ledger{
  if(typeof window==="undefined"||!allowed(scope))return blank();
  try{return read()}catch{return {...blank(),error:"结算账本异常"}}
 }
-function sources(scope:Scope,kind:ProviderKind,terms?:Terms):SettlementSource[]{
+export function readDemoSettlementSources(scope:Scope,kind:ProviderKind,terms?:Terms):SettlementSource[]{
+ if(!allowed(scope)||typeof window==="undefined")return [];
  const org=scope.organizationId,member=scope.memberId;
  const cases=readAftercare(scope);
- const refs:{ref:SourceRef;completedAt?:string}[]=kind==="preferred"?readProviderPurchases(org,member).map(r=>({ref:{kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id},completedAt:r.purchaseCompletedAt})):readProviderDemoRequests(org,member).filter(r=>r.commerce?.paid&&(!r.procurement||r.procurement.assignee?.organizationId===org&&r.procurement.assignee.memberId===member)).map(r=>({ref:{kind:"ecology",id:r.id},completedAt:r.commerce?.acceptedAt}));
+ const purchases=kind==="preferred"?readProviderPurchases(org,member):[];
+ if(new Set(purchases.map(r=>r.purchaseId)).size!==purchases.length)throw Error("采购结算编号重复，原交易待核实");
+ for(const r of purchases){const p=r.providerPurchase!;if(p.officialAgreement)verifyPinnedOfficialAgreement(p,p.price.quantity);else if(p.warehouse?.kind==="partner")throw Error("合作仓结算缺少原成交协议")}
+ const refs:{ref:SourceRef;completedAt?:string}[]=kind==="preferred"?purchases.map(r=>({ref:{kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id},completedAt:r.purchaseCompletedAt})):readProviderDemoRequests(org,member).filter(r=>r.commerce?.paid&&(!r.procurement||r.procurement.assignee?.organizationId===org&&r.procurement.assignee.memberId===member)).map(r=>({ref:{kind:"ecology",id:r.id},completedAt:r.commerce?.acceptedAt}));
  // Already-created cases remain linked even if provider offer is no longer active.
  for(const c of cases.filter(x=>x.source.kind===kind))if(!refs.some(r=>sameSource(r.ref,c.source))){if(c.source.kind==="ecology"){try{if(ecologyProcurementAssigned(scope,c.source)===false)continue}catch{continue}}refs.push({ref:c.source})}
  const seen=new Set<string>();
  return refs.flatMap(({ref,completedAt})=>{
-  const order=readAftercareOrder(scope,ref);
-  if(!order||seen.has(order.id))return [];
+  // Closed paid purchases stay available for accounting only. Their status
+  // still prevents any newly positive settlement before actual completion.
+  const order=readAftercareOrder(scope,ref,ref.kind==="preferred"?{includeClosedForAccounting:true}:undefined);
+  if(!order){if(ref.kind==="preferred"&&purchases.some(r=>r.purchaseId===ref.id&&r.storeId===ref.storeId&&r.id===ref.originalId))throw Error("采购结算原付款或退款凭证待核实");return []}
+  if(seen.has(order.id))throw Error("结算来源编号重复，禁止重复入账");
   seen.add(order.id);
   const costClosureAt=ref.kind==="ecology"&&order.fulfillment!=="completed"?ecologyCostClosureAt(org,member,ref.id):undefined;
   const completion=completedAt??costClosureAt;
@@ -99,8 +106,11 @@ function sources(scope:Scope,kind:ProviderKind,terms?:Terms):SettlementSource[]{
  */
 function executorSources(scope:Scope,terms?:Terms):ExecutorSource[]{
  const cases=readAftercare(scope);
- return readProviderPurchases(scope.organizationId,scope.memberId).flatMap(r=>{
+ const purchases=readProviderPurchases(scope.organizationId,scope.memberId);
+ if(new Set(purchases.map(r=>r.purchaseId)).size!==purchases.length)throw Error("采购结算编号重复，原交易待核实");
+ return purchases.flatMap(r=>{
   const s=r.providerPurchase!,p=s.officialAgreement;
+  if(!p&&s.warehouse?.kind==="partner")throw Error("合作仓履约结算缺少原成交协议");
   if(!p||p.mode!=="delegated")return [];
   // The immutable checkout contract remains the authority.
   verifyPinnedOfficialAgreement(s,s.price.quantity);
@@ -172,7 +182,7 @@ function withdrawalBlock(book:SettlementBook,statement:SettlementBook["statement
 export function demoWithdrawalOptions(scope:Scope,ledger:Ledger,kind:ProviderKind){
  if(!allowed(scope))return [];
  try{
-  const book=ledger.books[kind],src=sources(scope,kind,ledger.terms[kind]),updated=appendRefundAdjustments(book,src,new Date().toISOString());
+  const book=ledger.books[kind],src=readDemoSettlementSources(scope,kind,ledger.terms[kind]),updated=appendRefundAdjustments(book,src,new Date().toISOString());
   return book.statements.filter(s=>demoStatementStatus(ledger,kind,s.id)==="待申请提现").map(s=>({statement:s,blocked:!ledger.terms[kind]?"未确认演示售后协议":withdrawalBlock(updated,s,src)}));
  }catch{return []}
 }
@@ -186,7 +196,7 @@ export async function requestDemoWithdrawal(scope:Scope,kind:ProviderKind,statem
   const statement=v.books[kind].statements.find(s=>s.id===statementId);
   if(!statement||statement.payableCents!==expectedAmountCents||demoStatementStatus(v,kind,statementId)!=="待申请提现")throw Error("账单已变更、已申请或已到账");
   if(!v.terms[kind])throw Error("未确认演示售后协议");
-  const src=sources(scope,kind,v.terms[kind]),book=appendRefundAdjustments(v.books[kind],src,new Date().toISOString());
+  const src=readDemoSettlementSources(scope,kind,v.terms[kind]),book=appendRefundAdjustments(v.books[kind],src,new Date().toISOString());
   const blocked=withdrawalBlock(book,statement,src);if(blocked)throw Error(blocked);
   if(method==="wallet"){
    const credit=await commitDemoWalletCredit(scope.organizationId,{kind,sourceId:statementId},expectedAmountCents,()=>{
@@ -217,7 +227,7 @@ async function reconcile(scope:Scope){
   }
   for(const kind of kinds){
    try{
-   const src=sources(scope,kind,v.terms[kind]);
+   const src=readDemoSettlementSources(scope,kind,v.terms[kind]);
    v.books[kind]=appendRefundAdjustments(v.books[kind],src,now);
    if(kind==="preferred")v.books[kind]=appendDispatchFees(v.books[kind],readSkuOperationsStrict().filter(r=>r.kind==="dispatch"&&r.status==="已发货"&&r.fee&&r.shippedAt).map(r=>({id:r.id,amountCents:r.fee!.totalCents,at:r.shippedAt!})));
    if(cmd?.kind===kind&&cmd.type==="close"&&!v.error){

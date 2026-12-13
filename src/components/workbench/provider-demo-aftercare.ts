@@ -89,12 +89,15 @@ export function demoReturnWarehouse(scope:Scope,source:SourceRef):ReceiptWarehou
  try{
   const org=scope.organizationId,store=readDemoStoreBindings(org).find(s=>s.id===source.storeId);if(!store)return undefined;
   const rows=JSON.parse(localStorage.getItem("shuomi:demo-orders:"+org+":"+source.storeId)||"[]") as Order[];
-  const matches=rows.map(r=>linkHistoricalApparelDemo<Order>(r,org,store.ownerMemberId,store.region.replace(/站$/,""))).filter(r=>r.id===source.originalId&&r.storeId===source.storeId&&r.purchaseId===source.id&&isPaidProviderPurchase(r,org,scope.memberId));
+  const matches=rows.map(r=>linkHistoricalApparelDemo<Order>(r,org,store.ownerMemberId,store.region.replace(/站$/,""))).filter(r=>r.id===source.originalId&&r.storeId===source.storeId&&r.purchaseId===source.id&&r.fulfillmentSource==="硕米优选"&&isPaidProviderPurchase(r,org,scope.memberId));
   if(matches.length!==1)return undefined;
   const r=matches[0],p=r.providerPurchase!,w=purchaseWarehouse(r),expected=apparelWarehouse(p.productId);
-  if(p.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A"||!w||!expected||purchaseStatusOf(r)!=="已完成")return undefined;
-  if(w.kind==="partner"){if(purchaseExecutor(r)!=="partner")return undefined;}
-  else if(w.id!==expected.id||w.kind!==expected.kind)return undefined;
+  if(!w||purchaseStatusOf(r)!=="已完成")return undefined;
+  if(w.kind==="partner"){
+   // The immutable paid purchase, not current approval or original supplier warehouse,
+   // determines the return warehouse for both existing and newly reviewed products.
+   if(purchaseExecutor(r)!=="partner"||!r.shippedAt||!Number.isFinite(Date.parse(r.shippedAt)))return undefined;
+  }else if(p.applicationId!=="APPAREL-DEMO-CATALOG:DEMO-SUP-A"||!expected||w.id!==expected.id||w.kind!==expected.kind)return undefined;
   return {kind:w.kind,id:w.id,productId:p.productId,skuId:p.skuId};
  }catch{return undefined}
 }
@@ -130,6 +133,7 @@ export async function changeDemoAftercare(scope:Scope,source:SourceRef,action:Ac
    if(source.kind==="ecology"&&action.kind==="return_refund")throw Error("生态服务仅支持退款，不支持实物退货");
    if(action.kind==="return_refund"&&order.fulfillment!=="completed")throw Error("仅已签收商品支持退货退款");
    if(action.kind==="return_refund"&&(!Number.isSafeInteger(action.returnQuantity)||action.returnQuantity!<=0))throw Error("请填写退货数量");
+   if(action.kind==="return_refund"&&addressSource(scope,source)?.warehouse?.kind==="partner"&&!demoReturnWarehouse(scope,source))throw Error("合作仓原退货履约凭证待核实");
    if(action.evidence!==undefined&&!isDemoEvidence(action.evidence))throw Error("售后凭证格式或大小无效");
    if(source.kind==="preferred"&&deliveryFeeKeys.some(k=>(action.requestedDelivery?.[k]??0)!==refundableDeliveryFees(order)[k]))throw Error("履约费用已变化，请重新查看系统计算的退款金额后提交");
    next={...requestAftercare(order,rows,{id:"AF-DEMO-"+crypto.randomUUID(),kind:action.kind,reason:action.reason,requestedCents:action.requestedCents,requestedDelivery:action.requestedDelivery,returnQuantity:action.returnQuantity}),evidence:action.evidence,source,createdAt:new Date().toISOString(),snapshot:snapshot(order),receiptWarehouse:action.kind==="return_refund"?demoReturnWarehouse(scope,source):undefined};
@@ -138,6 +142,7 @@ export async function changeDemoAftercare(scope:Scope,source:SourceRef,action:Ac
    const c=rows.find(x=>x.id===action.id&&sameSource(x.source,source));
    if(!c)throw Error("售后记录不存在");
    const warehouse=demoReturnWarehouse(scope,source);
+   if(action.type==="receipt"&&(c.receiptWarehouse?.kind==="partner"||addressSource(scope,source)?.warehouse?.kind==="partner")&&(!warehouse||warehouse.kind!=="partner"))throw Error("合作仓原退货履约凭证待核实");
    if(action.type==="receipt"&&warehouse){
     if(warehouse.kind!=="supplier")throw Error("该退货必须由对应仓库在管理后台验收");
     next=inspectedReturn(c,warehouse,rows,order,action.received,action.received?action.receivedQuantity??-1:0,action.received?action.sellableQuantity??-1:0,action.note);

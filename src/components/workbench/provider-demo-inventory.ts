@@ -3,7 +3,7 @@
 import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {enrichApparelPurchase,linkHistoricalApparelDemo,isPaidProviderPurchase,purchaseWarehouse,purchaseStatusOf,type ProviderPurchaseSnapshot} from "./showcase-procurement-model";
-import {apparelWarehouse,demoInboundAccepted,readDemoReplenishments,replenishmentActive} from "./provider-demo-warehouse";
+import {apparelWarehouse,readDemoReplenishmentsStrict,replenishmentActive} from "./provider-demo-warehouse";
 import {readAftercare,sameSource,readAftercareOrder,refundableCents} from "./provider-demo-aftercare";
 import type {Order} from "./stores/showcase-order-demo";
 import {readSkuOperationsStrict,activeSkuStop,skuOperationKey,validAddress,readDispatchRate,quoteDispatchFee,type SkuOperation,type Address} from "./provider-demo-sku-operations";
@@ -123,9 +123,13 @@ export function apparelInventory(org:string,member:string,productId:string,skuId
  if(org!=="SM-ENT-000001"||member!=="admin"||typeof window==="undefined")return null;
  const product=selectedCatalogFixtures.find(p=>p.id===productId),sku=product?.skus.find(s=>s.id===skuId),warehouse=apparelWarehouse(productId);
  if(!sku||!warehouse)return null;
- const opening=sku.stock,accepted=demoInboundAccepted(org,member,productId,skuId);
- const incoming=readDemoReplenishments(org,member).filter(r=>r.productId===productId&&replenishmentActive(r)).reduce((n,r)=>n+(r.lines.find(l=>l.sku===skuId)?.quantity??0),0);
- let reserved=0,outbound=0,adjustments=0,returned=0,valid=true;
+ const opening=sku.stock;
+ let reserved=0,outbound=0,adjustments=0,returned=0,accepted=0,incoming=0,valid=true;
+ if(warehouse.kind==="platform")try{
+  const replenishments=readDemoReplenishmentsStrict(org,member).filter(r=>r.productId===productId);
+  accepted=replenishments.filter(r=>r.status==="已入库").reduce((n,r)=>n+(r.accepted?.find(l=>l.sku===skuId)?.quantity??0),0);
+  incoming=replenishments.filter(replenishmentActive).reduce((n,r)=>n+(r.lines.find(l=>l.sku===skuId)?.quantity??0),0);
+ }catch{valid=false}
  try{if(productId==="SMYX-DEMO-001"){for(const r of readWarehouseReturnsStrict().filter(r=>r.skuId===skuId)){if(r.status==="已退仓")outbound+=r.quantity;else if(["待审核","待仓库退货"].includes(r.status))reserved+=r.quantity}}}catch{valid=false}
  try{if(productId==="SMYX-DEMO-001"){for(const r of readSkuOperationsStrict().filter(r=>r.skuId===skuId)){if(r.kind!=="stop_sell"){if(r.status==="已发货")outbound+=r.quantity;else if(["待审核","待发货"].includes(r.status))reserved+=r.quantity}}}}catch{valid=false}
  const scope={organizationId:org,memberId:member};

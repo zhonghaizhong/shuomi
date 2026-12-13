@@ -9,6 +9,9 @@ on:
     branches:
       - main
       - integration/full-admin-commerce-20261213
+      - feat/selected-category-contract-20261213
+      - fix/preferred-partner-reservation-retry-20261213
+      - fix/preferred-partner-return-acceptance-20261213
   workflow_dispatch:
 
 # Supersede obsolete validation runs when newer commits arrive on the same branch.
@@ -35,7 +38,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - name: Verify procurement and fulfillment domain contracts
-        run: pnpm exec vitest run src/lib/workbench/provider-fulfillment-pricing.test.ts src/lib/workbench/provider-purchase-agreement.test.ts src/lib/workbench/provider-fulfillment-settlement.test.ts src/components/workbench/showcase-procurement-checkout.test.ts src/components/workbench/provider-demo-official-agreement.test.ts src/lib/workbench/provider-partner-stock.test.ts src/components/workbench/provider-demo-partner-stock.test.ts
+        run: pnpm exec vitest run src/lib/workbench/provider-fulfillment-pricing.test.ts src/lib/workbench/provider-purchase-agreement.test.ts src/lib/workbench/provider-fulfillment-settlement.test.ts src/components/workbench/showcase-procurement-checkout.test.ts src/components/workbench/provider-demo-official-agreement.test.ts src/lib/workbench/provider-partner-stock.test.ts src/components/workbench/provider-demo-partner-stock.test.ts src/components/workbench/preferred-demo-self-stock.test.ts src/components/workbench/provider-demo-warehouse.test.ts
+      - name: Verify platform-owned selected category rules
+        run: pnpm exec vitest run src/lib/workbench/selected-category-contract.test.ts src/lib/workbench/preferred-publication-contract.test.ts src/lib/workbench/preferred-publication-batch.test.ts src/lib/server/preferred-admin-proxy.test.ts src/lib/server/preferred-owner-database.test.ts src/components/workbench/supply-market/applications.test.tsx src/lib/server/supply-market-proxy.test.ts
       - run: pnpm run build:pages
       - name: Restore cached Chromium
         id: playwright-cache
