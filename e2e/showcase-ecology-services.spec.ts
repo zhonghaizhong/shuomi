@@ -302,7 +302,10 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await qualificationAdmin.goto("/shuomi/admin/#ecosystem/services");
   const productRow=qualificationAdmin.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"});
   await productRow.getByRole("button",{name:"配置承接价"}).click();
-  await qualificationAdmin.locator("#ecoEditRegion").fill("CN");
+  const regionPicker=qualificationAdmin.locator('[data-eco-region-picker="ecoEditRegion"]');
+  await regionPicker.locator('[data-eco-country]').selectOption("CN");
+  await regionPicker.locator('[data-eco-region-add]').click();
+  await expect(qualificationAdmin.locator("#ecoEditRegion")).toHaveValue("CN");
   await qualificationAdmin.getByLabel("费用包含范围及交付约定").fill("中国公司注册演示办理");
   await qualificationAdmin.getByRole("button",{name:"保存配置"}).click();
   await expect(productRow).toContainText("中国");
@@ -317,7 +320,10 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
   await expect(qualificationAdmin.getByRole("dialog")).toBeVisible();
   await qualificationAdmin.locator("#qualificationRegionChecked").check();
-  await qualificationAdmin.locator("#qualificationProviderLocation").fill("CN-ZJ-YIW");
+  const locationPicker=qualificationAdmin.locator('[data-eco-region-picker="qualificationProviderLocation"]');
+  await locationPicker.locator('[data-eco-region-search]').fill("义乌");
+  await locationPicker.locator('[data-eco-region-add]').click();
+  await expect(qualificationAdmin.locator("#qualificationProviderLocation")).toHaveValue("CN-ZJ-YIW");
   await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
   const qualification=qualificationWorkspace.getByRole("row").filter({hasText:"中国公司注册"});
   await expect(qualification).toContainText("待确认结算价");
@@ -331,7 +337,10 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  const card=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})});
  await card.getByRole("button",{name:"查看详情"}).click();
  await modal.getByRole("button",{name:"立即购买",exact:true}).click();
- await modal.getByRole("textbox",{name:/客户注册地/}).fill("CN-ZJ-YIW");
+ await modal.getByRole("combobox",{name:"国家",exact:true}).selectOption("CN");
+ await modal.getByRole("combobox",{name:"省 / 州",exact:true}).selectOption("CN-ZJ");
+ await modal.getByRole("combobox",{name:"城市",exact:true}).selectOption("CN-ZJ-YIW");
+ await expect(modal.getByRole("textbox",{name:/客户注册地/})).toHaveValue("CN-ZJ-YIW");
  await modal.getByRole("textbox",{name:/服务办理地区/}).fill("中国");
  await modal.getByRole("textbox",{name:/需求说明/}).fill("客户私密资料 DEMO-PRIVATE");
  await modal.getByRole("textbox",{name:/联系人/}).fill("演示客户");
