@@ -14,8 +14,16 @@ import styles from "./showcase-ecology-services.module.css";
 
 type Service = {
   id: string; name: string; category: "公司注册" | "商标注册" | "其他服务"; description: string;
-  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;
+  points: readonly string[]; color: string; providerNote: string; Icon: typeof Building2; finalCents?:number;offerRevision?:number;display?:ServiceDisplay;scope?:string;
 };
+type ServiceDisplay={icon:string;color:string;points:string[];detail:string;duration:string;materials:string;delivery:string;aftercare:string};
+const serviceIcons={building:Building2,badge:BadgeCheck,file:ClipboardCheck,check:CheckCircle2};
+const serviceColors=["#4fd1bd","#62a9ff","#ad8aff","#f4bf64","#7367F0"];
+function validServiceDisplay(d:unknown):d is ServiceDisplay{
+ if(!d||typeof d!=="object")return false;
+ const v=d as ServiceDisplay;
+ return typeof v.icon==="string"&&Object.hasOwn(serviceIcons,v.icon)&&serviceColors.includes(v.color)&&Array.isArray(v.points)&&v.points.length===3&&new Set(v.points).size===3&&v.points.every(t=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=36)&&([[v.detail,1000],[v.duration,100],[v.materials,1000],[v.delivery,1000],[v.aftercare,1000]] as const).every(([t,max])=>typeof t==="string"&&t.trim()===t&&t.length>0&&t.length<=max);
+}
 const services: Service[] = [
   { id: "shuomi-cn-company", name: "中国公司注册", category: "公司注册", description: "中国企业设立资料准备及注册申请办理支持。", points: ["注册方案咨询", "申请资料指导", "办理进度跟进"], color: "#4fd1bd", providerNote: "适用于中国公司注册；具体城市、主体条件及包含费用由硕米确认。", Icon: Building2, finalCents:50000 },
   { id: "shuomi-us-company", name: "美国公司注册", category: "公司注册", description: "美国企业设立资料准备及注册申请办理支持。", points: ["注册方案咨询", "申请资料指导", "办理进度跟进"], color: "#62a9ff", providerNote: "适用于美国公司注册；具体州、主体条件及包含费用由硕米确认。", Icon: Building2, finalCents:80000 },
@@ -187,11 +195,13 @@ function readCatalogTerms():CatalogTerm[]{
   for(const id of Object.keys(v.items)){const t=v.items[id],d=byId.get(id),p=t?.product;
    let service=d?.service;
    if(!service){if(!/^shuomi-custom-[0-9a-f-]{36}$/.test(id)||!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["公司注册","商标注册","其他服务"].includes(p.category)||typeof p.description!=="string"||!p.description.trim()||p.description.length>500||typeof t.draft!=="boolean")throw Error("服务配置异常");
-    service={id,name:p.name,category:p.category,description:p.description,points:[],color:"#7367F0",providerNote:"由硕米统一确认办理范围及交付约定。",Icon:Building2};
+    if(p.display!==undefined&&!validServiceDisplay(p.display))throw Error("服务展示配置异常");
+    const display:ServiceDisplay|undefined=validServiceDisplay(p.display)?p.display:undefined;
+    service={id,name:p.name,category:p.category,description:p.description,points:display?.points??[],color:display?.color??"#7367F0",providerNote:display?.detail??"由硕米统一确认办理范围及交付约定。",Icon:display?serviceIcons[display.icon as keyof typeof serviceIcons]:Building2,display};
    }
    const saleCents=t?.saleCents??d?.saleCents,supplierCents=t?.supplierCents,active=t?.active??true,draft=t?.draft??false;
    if(!Number.isSafeInteger(saleCents)||saleCents<=0||saleCents>100000000||!Number.isSafeInteger(supplierCents)||supplierCents<=0||supplierCents>saleCents||typeof active!=="boolean"||typeof draft!=="boolean"||active&&draft||typeof t.scope!=="string"||t.scope.length>1000||!Number.isFinite(Date.parse(t.updatedAt)))throw Error("服务配置异常");
-   byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...service,finalCents:saleCents}});
+   byId.set(id,{id,saleCents,supplierCents,active,draft,service:{...service,finalCents:saleCents,scope:t.scope}});
   }
   const result=[...byId.values()];return new Set(result.map(t=>t.service.name)).size===result.length?result:[];
  }catch{return []}
@@ -506,8 +516,8 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
       </div>
       {filteredServices.length ? <section className={styles.serviceGrid} aria-label="服务列表">
         {filteredServices.map(s => <article key={s.id} className={styles.serviceCard} style={{ "--accent": s.color } as CSSProperties}>
-          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2>{s.name}</h2></div><p>{s.description}</p></div></div>
-          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.map(point=><li key={point}>{point}</li>)}</ul></div>
+          <div className={styles.serviceCardTop}><span className={styles.serviceIcon}><s.Icon size={23} aria-hidden="true" /></span><div><div className={styles.serviceCardTitle}><h2 title={s.name}>{s.name}</h2></div><p title={s.description}>{s.description}</p></div></div>
+          <div className={styles.points}><strong>服务要点</strong><ul>{s.points.map(point=><li key={point}><span title={point}>{point}</span></li>)}</ul></div>
            <div className={styles.platformPrice}><small>硕米服务价</small><strong>¥{(s.finalCents!/100).toFixed(2)}</strong></div>
           <button type="button" onClick={()=>{setCommerceError("");setDialog({kind:"service",service:s})}}>查看详情</button>
         </article>)}
@@ -578,9 +588,10 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         <section className={styles.serviceDetailPanel}><h3>服务要点</h3><ul className={styles.dialogList}>{dialog.service.points.map(t=><li key={t}><CheckCircle2 size={16}/>{t}</li>)}</ul></section>
         <div className={styles.serviceDetailAside}>
           <section className={styles.serviceDetailPanel}><h3>服务范围</h3><p>{dialog.service.providerNote}</p></section>
-          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3><p>{dialog.service.finalCents!==undefined?"平台服务价：¥"+(dialog.service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
+          <section className={styles.serviceDetailPanel}><h3>办理周期与费用</h3>{dialog.service.display&&<p>{dialog.service.display.duration}</p>}<p>{dialog.service.finalCents!==undefined?"平台服务价：¥"+(dialog.service.finalCents/100).toFixed(2)+" / 次":"办理周期及服务费用由服务方根据具体需求评估，并在双方确认方案后提供。"}</p></section>
         </div>
       </div>
+      {dialog.service.display&&<div className={styles.serviceDetailGrid}>{[["所需办理资料",dialog.service.display.materials],["费用包含范围",dialog.service.scope],["交付标准",dialog.service.display.delivery],["售后规则",dialog.service.display.aftercare]].map(([label,value])=><section key={label} className={styles.serviceDetailPanel}><h3>{label}</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{value}</p></section>)}</div>}
       <p className={styles.disclaimer}>服务信息为本地演示，具体服务范围、费用包含项、办理条件及交付周期由硕米确认。</p>
       <footer className={styles.dialogActions}><button type="button" onClick={()=>setDialog(null)}>关闭</button><button type="button" className={styles.primary} disabled={!services.some(s=>s.id===dialog.service.id)&&dialog.service.finalCents===undefined} onClick={()=>{setPaymentMethod("alipay");setDialog({kind:"request",service:dialog.service})}}>立即购买</button></footer>
     </AccessibleDialog>}

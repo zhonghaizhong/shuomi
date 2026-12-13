@@ -595,3 +595,13 @@
 @media(max-width:1450px){.page[data-module-home="store"] .homeCards,.page[data-module-home="store"] .howtoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1050px){.page[data-module-home="store"] .homeCards,.page[data-module-home="store"] .howtoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.page[data-module-home="data"] .homeCards,.page[data-module-home="store"] .homeCards,.page[data-module-home="store"] .howtoGrid{grid-template-columns:minmax(0,1fr)}}
+
+/* Standard market card: fixed text rows, shared grid and anchored price/action. */
+.page[data-eco-page="market"] .serviceCardTop{min-height:101px}
+.page[data-eco-page="market"] .serviceCardTitle h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.page[data-eco-page="market"] .serviceCardTop p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.page[data-eco-page="market"] .points ul{min-height:88px;grid-template-rows:repeat(3,1fr)}
+.page[data-eco-page="market"] .points li{min-width:0;min-height:18px}
+.page[data-eco-page="market"] .points li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page[data-eco-page="market"] .platformPrice{margin-top:auto}
+.page[data-eco-page="market"] .serviceCard>button{margin-top:0}
