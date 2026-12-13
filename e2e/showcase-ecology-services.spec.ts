@@ -77,7 +77,7 @@ test("service details and request onboarding save a local demo record and suppor
  await expect(purchase).toContainText("待接单");
  await expect(purchase).not.toContainText("demo@example.test");
  await purchase.getByRole("button",{name:"查看",exact:true}).click();
- const pd=admin.getByRole("dialog",{name:"服务采购详情"});await expect(pd).toContainText("关联销售订单及采购凭证");await expect(pd).toContainText("PAY-DEMO-");await expect(pd).toContainText("尚未分配");await expect(pd).not.toContainText("demo@example.test");await pd.getByRole("button",{name:"关闭",exact:true}).click();
+ const pd=admin.getByRole("dialog",{name:"服务采购详情"});await expect(pd).toContainText("关联销售订单及采购凭证");await expect(pd).toContainText("PAY-DEMO-");await expect(pd).toContainText("尚未分配");await expect(pd).not.toContainText("demo@example.test");await pd.getByRole("button",{name:"查看关联销售订单",exact:true}).click();const sale=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(sale).toContainText("美国公司注册");await expect(sale).toContainText("PO-DEMO-");await expect(sale).not.toContainText("demo@example.test");await sale.getByRole("button",{name:"返回采购详情",exact:true}).click();await expect(pd).toContainText("PAY-DEMO-");await pd.getByRole("button",{name:"关闭",exact:true}).click();
  await admin.getByLabel("采购状态",{exact:true}).selectOption("已完成");await expect(purchase).toHaveCount(0);
  await admin.getByRole("button",{name:"重置",exact:true}).click();await expect(purchase).toHaveCount(1);
  await admin.getByLabel("搜索采购订单").fill("不存在的采购编号");await admin.getByRole("button",{name:"确定",exact:true}).click();await expect(purchase).toHaveCount(0);
@@ -473,6 +473,43 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(quality.locator("dd").nth(3)).toHaveText("0/1（0.0%）");
   await expect(quality.locator("dd").nth(4)).toHaveText("0/1（0.0%）");
   await expect(quality.locator("dd").nth(6)).toContainText("不计算");
+  // Exercise the current platform-defined service through settlement and wallet payout, not a legacy quote fixture.
+  await admin.locator("#qualificationClose").click();
+  const ledgerKey="shuomi:provider-settlement-demo-v1:SM-ENT-000001:admin",orderId=saved[0].id;
+  const position=()=>page.evaluate(({key,id})=>JSON.parse(localStorage.getItem(key)||"{}").positions?.ecology?.find((p:{orderId:string})=>p.orderId===id),{key:ledgerKey,id:orderId});
+  await admin.goto("/shuomi/admin/#finance/settlement");
+  await expect.poll(position).toMatchObject({netCents:35000,heldCents:35000,availableCents:0});
+  await admin.locator("#settleDays").fill("0");
+  await admin.locator("#settleNote").fill("标准生态服务验收：0天演示保障期");
+  await admin.getByRole("button",{name:"确认演示协议"}).click();
+  await expect.poll(()=>page.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k)||"{}");return {days:v.terms?.ecology?.days,pending:!!v.command,error:v.error??null}},ledgerKey)).toEqual({days:0,pending:false,error:null});
+  await expect.poll(position).toMatchObject({netCents:35000,heldCents:0,availableCents:35000});
+  await admin.getByRole("button",{name:"确认本期模拟结算"}).click();
+  await expect(admin.locator("#tablearea")).toContainText("¥350.00");
+  await expect(admin.locator("#tablearea")).toContainText("待申请提现");
+  await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"{}").books?.ecology?.statements?.at(-1)?.payableCents,ledgerKey)).toBe(35000);
+  if(await detail.isVisible())await detail.getByRole("button",{name:"关闭",exact:true}).click();
+  await workspace.getByRole("button",{name:"结算管理",exact:true}).click();
+  const cards=workspace.getByLabel("当前板块状态",{exact:true});
+  await expect(cards.getByRole("button",{name:/可提现/}).locator("strong")).toHaveText("¥350.00");
+  await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
+  const wd=workspace.getByRole("dialog",{name:"申请提现"});
+  const walletKey="shuomi-showcase-plans-direct-purchases-v1";
+  const walletCredits=()=>supplier.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").filter((r:{creditSource?:{kind:string}})=>r.creditSource?.kind==="ecology"),walletKey);
+  const before=await walletCredits();
+  await wd.getByRole("radio",{name:/提现到硕米钱包/}).check();
+  await wd.getByRole("button",{name:"确认转入钱包"}).click();
+  await expect(wd).not.toBeVisible();
+  await expect.poll(async()=>(await walletCredits()).length).toBe(before.length+1);
+  const credits=await walletCredits();expect(credits[0]).toMatchObject({amountCny:350,type:"收益转入钱包",creditSource:{kind:"ecology"}});
+  await expect(admin.locator("#tablearea")).toContainText("已模拟到账");
+  await expect(cards.getByRole("button",{name:/累计已到账/}).locator("strong")).toHaveText("¥350.00");
+  await workspace.getByRole("button",{name:"申请提现",exact:true}).click();
+  await wd.getByRole("radio",{name:/提现到硕米钱包/}).check();
+  await expect(wd.getByRole("button",{name:"确认转入钱包"})).toBeDisabled();
+  await wd.getByRole("button",{name:"取消",exact:true}).click();
+  expect(await walletCredits()).toEqual(credits);
+
  }finally{await supplier.close();await admin.close()}
 });
 
