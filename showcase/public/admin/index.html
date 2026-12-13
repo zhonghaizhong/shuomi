@@ -1753,6 +1753,7 @@ function preferredDemoReleaseCheck(productId,applicationId){
  if(!source.optimizationComplete||!source.hasProductMaterials||!source.versionId)issues.push("二次优化或商品资料待完善");
  const review=readReviewBridge(reviewBridgePrefix+"selection:"+encodeURIComponent(applicationId));
  if(review?.status!=="已通过")issues.push("申请审核状态无效");
+ if(review?.imageOptimizationRequired&&(!preferredImageTaskValid(review)||review.imageOptimization.status!=="已确认"||source.imageOptimizationTaskId!==review.imageOptimization.id||source.versionId!==review.imageOptimization.id+":"+productId.slice("OWN-DEMO-".length)))issues.push("必须完成指定智能体图片优化并确认结果");
  const r=state.records.find(r=>r.section==="selectionReview"&&readReviewBridge(r.bridgeKey)?.id===applicationId);
  const quotes=r?supplierQuotes(r).filter(q=>selectedQuoteProductId(q)===productId):[];
  const ids=Array.isArray(source.quoteIds)?source.quoteIds:[];
@@ -1819,7 +1820,9 @@ function toggle(r,s,withdraw=false){const next=s[2]==="publish"?(withdraw||r.sta
 function review(r){if(!r||r.status!=="待审核"){notify("该申请已处理，请查看审核记录");return}if(r.section==="verify"&&!verificationSource(r).v){notify("缺少客户端原始资料，不能审核");return}modal("审核申请",details(r)+'<label>审核意见<textarea id="reason" maxlength="500" placeholder="请输入审核意见"></textarea></label>',cancel+'<button type="button" id="reject">驳回</button><button type="button" id="approve" class="primary">通过</button>');$("cancel").onclick=close;const run=async status=>{const reason=$("reason").value.trim();if(r.section==="verify"&&status==="审核通过"){notify("演示端无法核验原件，不允许确认认证通过");return}if(status==="已驳回"&&!reason){notify("驳回时请填写审核意见");return}if(r.bridgeKey){
  if(!navigator.locks?.request){notify("当前浏览器不支持安全的演示并发审核");return}
  const approve=$("approve"),reject=$("reject");approve.disabled=reject.disabled=true;
- try{const applied=await navigator.locks.request("shuomi:admin-review-demo-v1:write",{mode:"exclusive"},()=>{const b=readReviewBridge(r.bridgeKey);if(!b||b.status!=="待审核"||r.section==="verify"&&!verificationSource(r).v)return false;localStorage.setItem(r.bridgeKey,JSON.stringify({...b,reviewedAt:new Date().toISOString(),reviewer:"平台管理员（演示）",status:status==="审核通过"?"已通过":"未通过",updatedAt:new Date().toISOString(),reviewNote:reason}));return true});
+ try{const applied=await navigator.locks.request("shuomi:admin-review-demo-v1:write",{mode:"exclusive"},()=>{const b=readReviewBridge(r.bridgeKey);if(!b||b.status!=="待审核"||r.section==="verify"&&!verificationSource(r).v)return false;
+ const task=r.section==="selectionReview"&&b.imageOptimizationRequired&&status==="审核通过"?{imageOptimization:{id:"IMG-OPT-"+b.id,agentId:"shuomi-official-adaptation-v1",status:"待执行",source:JSON.stringify(b.preferredSummary)}}:{};
+ localStorage.setItem(r.bridgeKey,JSON.stringify({...b,...task,reviewedAt:new Date().toISOString(),reviewer:"平台管理员（演示）",status:status==="审核通过"?"已通过":"未通过",updatedAt:new Date().toISOString(),reviewNote:reason}));return true});
  close();render();notify(applied?"演示审核已完成":"该申请已由其他页面处理或已不可用");return
  }catch{notify("审核结果未保存，请检查浏览器存储");approve.disabled=reject.disabled=false;return}
  }r.status=status;r.updated=stamp();if(reason)r.reviewNote=reason;log(status,r);close();render();notify("演示审核已完成")};$("reject").onclick=()=>run("已驳回");$("approve").onclick=()=>run("审核通过")}
@@ -2407,12 +2410,50 @@ function bindPreferredReviewMaterials(b){
   $("preferredReviewImages"+i).innerHTML=(images.length?materialGallery(images.map((src,j)=>({src,name:(sku?.code||p.name)+" · 图片"+(j+1)}))):'<p class="muted">该SKU未共享图片</p>')+(sku&&sku.imageCount>images.length?'<p class="muted">部分提交图片未能同步，请核对原申请。</p>':"");
  });
 }
+function preferredImageTaskItems(b){
+ const s=preferredSummaryOf(b);
+ if(!s||!s.products.every(p=>typeof p.sourceProductId==="string"&&p.sourceProductId&&Array.isArray(p.skus)&&p.skus.length&&p.skus.every(k=>Number.isSafeInteger(k.id)&&typeof k.code==="string"&&Array.isArray(k.images))))return [];
+ const items=s.products.flatMap(p=>p.skus.map(k=>({productId:p.sourceProductId,skuId:k.id,code:k.code,name:p.name,original:[p.image,...p.skus.flatMap(x=>x.images)].map(preferredReviewImage).filter(Boolean),preview:k.images.map(preferredReviewImage).filter(Boolean)})));
+ return items.length===b.skuCount&&new Set(items.map(i=>JSON.stringify([i.productId,i.skuId]))).size===items.length?items:[];
+}
+function preferredImageTaskValid(b){
+ const t=b?.imageOptimization,items=preferredImageTaskItems(b);
+ if(!b?.imageOptimizationRequired||b.status!=="已通过"||!t||t.id!=="IMG-OPT-"+b.id||t.agentId!=="shuomi-official-adaptation-v1"||t.source!==JSON.stringify(b.preferredSummary)||!items.length)return false;
+ if(t.status==="待执行"||t.status==="待提交结果")return true;
+ if(!["待确认优化结果","已确认"].includes(t.status)||t.status==="已确认"&&(!t.confirmedAt||!Number.isFinite(Date.parse(t.confirmedAt)))||!Array.isArray(t.results)||t.results.length!==items.length)return false;
+ return items.every(i=>{const m=t.results.filter(x=>x.productId===i.productId&&x.skuId===i.skuId);return m.length===1&&Array.isArray(m[0].images)&&m[0].images.length>0&&m[0].images.length<=8&&m[0].images.every(src=>!!preferredReviewImage(src)&&!i.original.includes(src))});
+}
+function showPreferredImageTask(r){
+ const b=readReviewBridge(r.bridgeKey),t=b?.imageOptimization;
+ if(!preferredImageTaskValid(b)){notify("缺少完整原申请资料或优化任务，不能上架");return}
+ const items=preferredImageTaskItems(b),ready=t.status==="待提交结果",review=t.status==="待确认优化结果",done=t.status==="已确认";
+ modal("智能体图片优化",'<div class="selected-category-dialog">'+reviewFields("优化任务",[["任务编号",t.id],["指定智能体","商品优化智能体 · 硕米适配"],["当前状态",t.status]])+'<p class="muted">保持商品轮廓、规格及颜色不变。此演示仅承接任务及外部优化结果，不调用真实模型、不伪造生成图片。请导入实际智能体输出后再人工确认。</p>'+items.map((i,n)=>{const result=t.results?.find(x=>x.productId===i.productId&&x.skuId===i.skuId);return '<section class="detail-section"><h3>'+esc(i.name+" · "+i.code)+'</h3><div class="supplier-detail-columns"><div><strong>原申请图片</strong>'+materialGallery(i.preview.map((src,j)=>({src,name:i.code+" · 原图"+(j+1)})))+'</div><div><strong>优化结果</strong>'+(result?materialGallery(result.images.map((src,j)=>({src,name:i.code+" · 优化图"+(j+1)}))):ready?'<label>实际优化图片地址（每行一张，最多8张）<textarea data-image-result="'+n+'" aria-label="'+esc(i.code+" 优化图片")+'" placeholder="填写智能体实际生成的图片地址"></textarea></label>':'<p class="muted">尚未提交结果</p>')+'</div></div></section>'}).join("")+'</div>',cancel+(t.status==="待执行"?'<button id="preferredImageStart" type="button" class="primary">启用智能体</button>':ready?'<button id="preferredImageSubmit" type="button" class="primary">提交优化结果</button>':review?'<button id="preferredImageRedo" type="button">退回重做</button><button id="preferredImageConfirm" type="button" class="primary">确认优化结果</button>':done?'<button id="preferredImagePublish" type="button" class="primary">去核价及上架</button>':""));
+ $("cancel").onclick=close;
+ const write=async(action)=>{
+  try{
+   if(!navigator.locks?.request)throw Error("浏览器不支持并发保护");
+   let results;
+   if(action==="submit"){
+    results=items.map((i,n)=>({productId:i.productId,skuId:i.skuId,images:[...new Set(document.querySelector('[data-image-result="'+n+'"]').value.split(/\n/).map(x=>x.trim()).filter(Boolean))]}));
+    if(JSON.stringify(results).length>384000||results.some(x=>!x.images.length||x.images.length>8||x.images.some(src=>!preferredReviewImage(src))))throw Error("请填写每个SKU的有效优化图片地址，图片总容量不能超过限制");
+   }
+   await navigator.locks.request("shuomi:admin-review-demo-v1:write",{mode:"exclusive"},()=>{
+    const fresh=readReviewBridge(r.bridgeKey),prior=fresh?.imageOptimization;if(!preferredImageTaskValid(fresh)||JSON.stringify(prior)!==JSON.stringify(t))throw Error("任务已变化，请重新打开");
+    const next=action==="start"&&prior.status==="待执行"?{...prior,status:"待提交结果"}:action==="submit"&&prior.status==="待提交结果"?{...prior,status:"待确认优化结果",results}:action==="redo"&&prior.status==="待确认优化结果"?{...prior,status:"待提交结果",results:undefined}:action==="confirm"&&prior.status==="待确认优化结果"?{...prior,status:"已确认",confirmedAt:new Date().toISOString()}:null;
+    if(!next||!preferredImageTaskValid({...fresh,imageOptimization:next}))throw Error("优化图片必须与原申请对应，且不能重复使用原图");
+    localStorage.setItem(r.bridgeKey,JSON.stringify({...fresh,imageOptimization:next}));
+   });close();render();showPreferredImageTask(r);
+  }catch(e){notify(e.message)}
+ };
+ for(const [id,action] of [["preferredImageStart","start"],["preferredImageSubmit","submit"],["preferredImageRedo","redo"],["preferredImageConfirm","confirm"]])if($(id))$(id).onclick=()=>write(action);
+ if($("preferredImagePublish"))$("preferredImagePublish").onclick=()=>{close();showPricingSource(r)};
+}
 function drawPreferredReviewTable(){
  const records=state.records.filter(r=>r.section==="selectionReview"),items=records.map(r=>{const b=r.bridgeKey?readReviewBridge(r.bridgeKey):null,s=preferredSummaryOf(b),org=customerDirectory().organizations?.find(o=>o.id===b?.organizationId);return {r,b,s,org}});
  const q=query.toLowerCase(),rows=items.filter(({r,b,s,org})=>(statusFilter==="全部"||r.status===statusFilter)&&(!q||[b?.id||r.id,org?.name,b?.organizationId,r.name,...(s?.products||[]).flatMap(p=>[p.name,...p.skuCodes])].filter(Boolean).join(" ").toLowerCase().includes(q)));
  const pages=Math.max(1,Math.ceil(rows.length/10));supplyListPage=Math.min(pages,Math.max(1,supplyListPage));
- $("tablearea").innerHTML='<div class="tablewrap"><table class="supply-list-table"><thead><tr><th>申请编号</th><th>商品图片</th><th>申请商品</th><th>SKU数</th><th>申请主体</th><th>供货类型</th><th>申请时间</th><th>审核状态</th><th>操作</th></tr></thead><tbody>'+rows.slice((supplyListPage-1)*10,supplyListPage*10).map(({r,b,s,org})=>'<tr><td>'+executionClip(b?.id||r.id)+'</td><td>'+preferredReviewThumb(s?.products[0])+'</td><td>'+executionClip(s?.products[0]?.name||r.name)+(b?.productCount>1?'<small class="muted"> 等 '+b.productCount+' 款</small>':"")+'</td><td>'+esc(b?.skuCount??"未记录")+'</td><td>'+executionClip(org?.name||b?.organizationId||"历史演示")+'</td><td>'+esc(s?.supplyKind||"未记录")+'</td><td>'+esc(b?.createdAt?executionDate(b.createdAt):"未记录")+'</td><td>'+supplierStatusHtml(r.status)+'</td><td>'+(r.status==="待审核"?'<button class="primary" data-review="'+esc(r.id)+'">去审核</button>':'<button data-view="'+esc(r.id)+'">查看</button>')+'</td></tr>').join("")+'</tbody></table></div>'+(rows.length?"":'<p class="empty">暂无符合条件的申请</p>')+'<div class="foot"><span>共 '+rows.length+' 条申请 · 每页10条</span><div class="customer-pages"><button id="supplyListPrev" '+(supplyListPage===1?"disabled":"")+'>上一页</button><span>'+supplyListPage+' / '+pages+'</span><button id="supplyListNext" '+(supplyListPage===pages?"disabled":"")+'>下一页</button></div></div>';
- $("supplyListPrev").onclick=()=>{supplyListPage--;drawPreferredReviewTable()};$("supplyListNext").onclick=()=>{supplyListPage++;drawPreferredReviewTable()};const find=id=>records.find(r=>r.id===id);document.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>review(find(b.dataset.review)));document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewer(find(b.dataset.view)));
+ $("tablearea").innerHTML='<div class="tablewrap"><table class="supply-list-table"><thead><tr><th>申请编号</th><th>商品图片</th><th>申请商品</th><th>SKU数</th><th>申请主体</th><th>供货类型</th><th>申请时间</th><th>审核状态</th><th>操作</th></tr></thead><tbody>'+rows.slice((supplyListPage-1)*10,supplyListPage*10).map(({r,b,s,org})=>'<tr><td>'+executionClip(b?.id||r.id)+'</td><td>'+preferredReviewThumb(s?.products[0])+'</td><td>'+executionClip(s?.products[0]?.name||r.name)+(b?.productCount>1?'<small class="muted"> 等 '+b.productCount+' 款</small>':"")+'</td><td>'+esc(b?.skuCount??"未记录")+'</td><td>'+executionClip(org?.name||b?.organizationId||"历史演示")+'</td><td>'+esc(s?.supplyKind||"未记录")+'</td><td>'+esc(b?.createdAt?executionDate(b.createdAt):"未记录")+'</td><td>'+supplierStatusHtml(r.status)+(b?.imageOptimizationRequired&&b.status==="已通过"?'<small class="muted">'+esc(b.imageOptimization?.status==="已确认"?"优化已确认":b.imageOptimization?.status||"优化资料待核实")+'</small>':"")+'</td><td>'+(r.status==="待审核"?'<button class="primary" data-review="'+esc(r.id)+'">去审核</button>':'<button data-view="'+esc(r.id)+'">查看</button>'+(b?.imageOptimizationRequired&&b.status==="已通过"?' <button data-preferred-image-task="'+esc(r.id)+'">'+(b.imageOptimization?.status==="已确认"?"优化记录":b.imageOptimization?.status==="待执行"?"启用智能体":"去优化")+'</button>':""))+'</td></tr>').join("")+'</tbody></table></div>'+(rows.length?"":'<p class="empty">暂无符合条件的申请</p>')+'<div class="foot"><span>共 '+rows.length+' 条申请 · 每页10条</span><div class="customer-pages"><button id="supplyListPrev" '+(supplyListPage===1?"disabled":"")+'>上一页</button><span>'+supplyListPage+' / '+pages+'</span><button id="supplyListNext" '+(supplyListPage===pages?"disabled":"")+'>下一页</button></div></div>';
+ $("supplyListPrev").onclick=()=>{supplyListPage--;drawPreferredReviewTable()};$("supplyListNext").onclick=()=>{supplyListPage++;drawPreferredReviewTable()};const find=id=>records.find(r=>r.id===id);document.querySelectorAll("[data-preferred-image-task]").forEach(b=>b.onclick=()=>showPreferredImageTask(find(b.dataset.preferredImageTask)));document.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>review(find(b.dataset.review)));document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewer(find(b.dataset.view)));
 }
 function supplyApplicationDetails(r){const b=r.bridgeKey?readReviewBridge(r.bridgeKey):null;if(!b)return genericApplicationReview(r);const selection=r.section==="selectionReview",org=customerDirectory().organizations?.find(o=>o.id===b.organizationId);const summary='<div class="supplier-detail-columns">'+reviewFields("申请主体",[["组织编号",b.organizationId],["主体类型",org?.type],["提交账号",b.memberId]])+reviewFields("申请信息",[["申请类型",selection?"优选商品申请":"第三方货盘对接申请"],["申请时间",executionDate(b.createdAt)],...(selection?[["商品数量",b.productCount],["SKU数量",b.skuCount]]:[])])+'</div>'+reviewText("业务说明",selection?"审核通过不等于商品已上架：仍需二次优化、核价与发布；历史成交价保持不变。":"货盘对接只用于数据集成与采集，不自动成为硕米优选，不代表真实接口已经接通。");const materials=(selection?'<span hidden data-preferred-review-id="'+esc(b.id)+'"></span>'+preferredReviewMaterials(b):reviewText("客户端提交资料","未共享原始货盘表单、附件及授权协议；请在原业务来源核对。"))+originalQuoteSummary(r);return applicationReviewLayout(r,b,org?.name||b.organizationId,summary,materials)}
 function supplierAdmissionSource(r){
