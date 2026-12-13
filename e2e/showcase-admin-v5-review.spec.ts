@@ -1342,3 +1342,47 @@ test("selected category admin creates, assigns, renames and protects linked cate
  expect(saved.assignments).toEqual([{productId:"SMYX-DEMO-001",categoryId:saved.categories[0].id}]);
  expect(saved.categories[0]).toMatchObject({name:"自主品类更名",sort:3,enabled:true});
 });
+
+
+test("reviewed preferred quotes can be classified and use category pricing without publishing",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selectedCategories");
+ await page.locator("#selectedCategoryAdd").click();
+ await page.locator("#selectedCategoryName").fill("审核自主品类");
+ await page.locator("#selectedCategorySave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await page.evaluate(()=>{
+  const applicationId="CAT-APP",sourceProductId="CAT-P1";
+  localStorage.setItem("shuomi:admin-review-demo-v1:selection:"+applicationId,JSON.stringify({schema:1,section:"selectionReview",id:applicationId,organizationId:"SM-ENT-000001",memberId:"admin",status:"已通过",productCount:1,skuCount:2,updatedAt:new Date().toISOString()}));
+  for(const sku of ["1","2"]){
+   const itemId=sourceProductId+":"+sku,supplierUnitCents=1000,id=["preferred",applicationId,itemId,String(supplierUnitCents)].map(encodeURIComponent).join(":");
+   localStorage.setItem("shuomi:provider-pricing-demo-v1:quote:"+id,JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",kind:"preferred",applicationId,itemId,sourceProductId,currency:"CNY",supplierUnitCents,id}));
+  }
+ });
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.locator("tr").filter({hasText:"CAT-APP"}).getByRole("button",{name:"去核价",exact:true}).click();
+ await page.locator("#reviewedCategoryOpen").click();
+ await expect(page.locator("[data-reviewed-cat-product]")).toHaveCount(1);
+ await page.locator("#reviewedCategoryNext").click();
+ await page.locator("#selectedCategoryAssignSave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ const category=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:selected-category-demo-v1")!));
+ expect(category.assignments).toEqual([{productId:"OWN-DEMO-CAT-P1",categoryId:category.categories[0].id}]);
+ await page.locator("#productPricingWorkbench").click();
+ await page.locator("#productRulesOpen").click();
+ await page.locator("#productRuleScope").selectOption("category");
+ await page.locator("#productRuleTarget").selectOption(category.categories[0].id);
+ await page.locator("#productRuleRate").fill("25");
+ await page.locator("#productRuleSave").click();
+ await expect(page.locator("#dialog tbody tr")).toContainText("25%");
+ await page.locator("#cancel").click();
+ await page.locator("#pricePlanScope").selectOption("inherited");
+ await page.locator("#pricePlanPreview").click();
+ await expect(page.locator("#pricePlanResult tr").filter({hasText:"CAT-P1:1"})).toContainText("¥12.50");
+ await expect(page.locator("#pricePlanResult tr").filter({hasText:"CAT-P1:2"})).toContainText("¥12.50");
+ await page.locator("#pricePlanSave").click();
+ await expect(page.locator("#pricePlanResult")).toContainText("候选方案已保存");
+ const state=await page.evaluate(()=>({plans:JSON.parse(localStorage.getItem("shuomi:product-pricing-candidate-v1:SM-ENT-000001:admin")!).plans,decisions:Object.keys(localStorage).filter(k=>k.startsWith("shuomi:provider-pricing-demo-v1:decision:")),releases:JSON.parse(localStorage.getItem("shuomi-admin-public-catalog-v1")||'{"entries":[]}').entries}));
+ expect(state.plans[0].lines.every((l:{effectiveRule:{scope:string};customerCents:number})=>l.effectiveRule.scope==="category"&&l.customerCents===1250)).toBe(true);
+ expect(state.decisions).toHaveLength(0);
+ expect(state.releases.some((r:{id:string;active:boolean})=>r.id==="OWN-DEMO-CAT-P1"&&r.active)).toBe(false);
+});
