@@ -1406,3 +1406,76 @@ test("preferred publication preflight explains missing source and makes no publi
  await page.locator("#cancel").click();
  expect(await snapshot()).toEqual(before);
 });
+
+
+test("preferred supplier review links client submission, rejection, resubmission and approved supply",async({page,context})=>{
+ const org="SM-ENT-000001",member="admin",productId="E2E-PREFERRED-ADMISSION",name="优选联动验收商品",skuCode="E2E-PREF-001";
+ await page.goto(base+"/supply/applications");
+ await page.evaluate(({org,member,productId,name,skuCode})=>{
+  const key="shuomi:own-product-records-v1:"+org+":"+member;
+  const previous=JSON.parse(localStorage.getItem(key)||"[]");
+  localStorage.setItem(key,JSON.stringify([{id:productId,batchId:"E2E-PREFERRED-BATCH",name,source:"上传资料",createdAt:"2026-12-01",checkedAt:"2026-12-01",status:"已入库",missing:[],agent:"",template:"",skus:[{id:1,skuCode,name,description:"验收商品说明",images:["/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png"],price:"25",stock:20}]},...previous]));
+ },{org,member,productId,name,skuCode});
+ await page.reload();
+ const root=page.locator("[data-preferred-application]");
+ const candidate=()=>root.getByRole("row").filter({hasText:name});
+ const directory=await context.newPage(),admin=await context.newPage();
+ try{
+  await directory.goto("/shuomi/admin/#supply/supplierDirectoryView");
+  await admin.goto("/shuomi/admin/#supply/selectionReview");
+  const apply=async(retry:boolean)=>{
+   await candidate().getByRole("button",{name:retry?"重新申请":"发起申请",exact:true}).click();
+   const form=page.getByRole("dialog",{name:"申请加入硕米优选"});
+   if(await form.getByRole("textbox",{name:"供应商名称",exact:true}).count()){
+    await form.getByRole("textbox",{name:"供应商名称",exact:true}).fill("验收供应商");
+    await form.getByRole("textbox",{name:"供应商联系人",exact:true}).fill("验收联系人");
+    await form.getByRole("textbox",{name:"供应商联系电话",exact:true}).fill("00000000000");
+    await form.getByRole("checkbox",{name:/已阅读并同意硕米优选供应商合作规则/}).check();
+   }
+   await form.getByRole("spinbutton",{name:"SKU包装重量 "+productId+":1",exact:true}).fill("0.3");
+   await form.getByRole("textbox",{name:"SKU包装尺寸 "+productId+":1",exact:true}).fill("20×15×5");
+   await form.getByRole("textbox",{name:"发货地",exact:true}).fill("中国");
+   await form.getByRole("textbox",{name:"发货时效",exact:true}).fill("2天");
+   await form.getByRole("button",{name:"提交优选申请（演示）",exact:true}).click();
+   await expect(page.getByRole("dialog",{name:"优选申请详情"})).toBeVisible();
+   const id=await page.evaluate(({org,member})=>JSON.parse(sessionStorage.getItem("shuomi:preferred-applications-demo-v2:"+org+":"+member)||"[]")[0]?.id,{org,member});
+   expect(id).toBeTruthy();return id as string;
+  };
+  const decide=async(id:string,approve:boolean)=>{
+   const row=admin.locator("#tablearea tr").filter({hasText:id});
+   await expect(row).toHaveCount(1);
+   await expect(row).toContainText("待审核");
+   await row.getByRole("button",{name:"去审核"}).click();
+   await admin.getByRole("tab",{name:"提交资料",exact:true}).click();
+   const materials=admin.locator("#applicationReviewPanel1");
+   await expect(materials).toContainText(name);
+   await expect(materials).toContainText(skuCode);
+   await expect(materials).toContainText("2天");
+   await expect(materials).not.toContainText("00000000000");
+   await admin.locator("#reason").fill(approve?"商品供应审核通过":"请核对供货资料后重新申请");
+   await admin.locator(approve?"#approve":"#reject").click();
+   await expect(row).toContainText(approve?"审核通过":"已驳回");
+  };
+  const first=await apply(false);
+  const supplier=directory.locator("#main tbody tr").filter({hasText:org});
+  await expect(supplier).toContainText("待审核");
+  await decide(first,false);
+  await expect(page.getByRole("dialog",{name:"优选申请详情"})).toContainText("请核对供货资料后重新申请");
+  await page.getByRole("dialog",{name:"优选申请详情"}).getByRole("button",{name:"关闭",exact:true}).click();
+  await root.getByRole("tab").first().click();
+  await expect(candidate()).toContainText("审核未通过");
+  const second=await apply(true);
+  expect(second).not.toBe(first);
+  await decide(second,true);
+  await expect(supplier).toContainText("商品审核通过");
+  await expect(page.getByRole("dialog",{name:"优选申请详情"})).toContainText("待官方模板二次优化");
+  await page.getByRole("dialog",{name:"优选申请详情"}).getByRole("button",{name:"关闭",exact:true}).click();
+  await page.goto(base+"/my-supply/preferred");
+  await expect(page.locator("[data-my-supply]").getByRole("row").filter({hasText:name})).toContainText("待二次优化");
+  await directory.reload();
+  await supplier.getByRole("button",{name:"查看",exact:true}).click();
+  await directory.getByRole("tab",{name:"合作管理",exact:true}).click();
+  await expect(directory.locator("#dialog")).toContainText(first);
+  await expect(directory.locator("#dialog")).toContainText(second);
+ }finally{await directory.close();await admin.close()}
+});
