@@ -150,7 +150,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   await supplier.getByRole("dialog").getByRole("button",{name:"确认需求（演示）"}).click();
   await expect(row).toContainText("服务中");
   await expect(dialog).toContainText("服务中");
-  await row.getByRole("button",{name:"提交交付",exact:true}).click();
+  await row.getByRole("button",{name:"去处理",exact:true}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待客户验收");
   await dialog.getByRole("button",{name:"确认验收（演示）"}).click();
@@ -1863,7 +1863,7 @@ test("supplier payout configuration has readable inputs and primary actions in b
  }
 });
 
-test("ecology order five status cards remain equal-width on a single row at desktop and narrow widths",async({page})=>{
+test("ecology order six status cards remain equal-width on a single row at desktop and narrow widths",async({page})=>{
  const base="/shuomi/#/workbench";
  await page.setViewportSize({width:1920,height:1080});
  await page.goto(base+"/store-orders");
@@ -1873,13 +1873,13 @@ test("ecology order five status cards remain equal-width on a single row at desk
  await root.getByRole("button",{name:"订单管理",exact:true}).click();
  const strip=root.getByLabel("当前板块状态",{exact:true});
  const cards=strip.locator("article");
- await expect(cards).toHaveCount(5);
- await expect(cards.locator("b")).toHaveText(["待接单","服务中","待验收","已完成","已关闭"]);
+ await expect(cards).toHaveCount(6);
+ await expect(cards.locator("b")).toHaveText(["待接单","服务中","待补充资料","待验收","已完成","已关闭"]);
  for(const width of [1920,1440,1024,390]){
   await page.setViewportSize({width,height:1080});
   await expect.poll(()=>strip.evaluate(el=>{
    const bounds=Array.from(el.querySelectorAll("article"),x=>x.getBoundingClientRect());
-   return bounds.length===5&&bounds.every(b=>Math.abs(b.top-bounds[0].top)<1&&Math.abs(b.width-bounds[0].width)<1)&&bounds.every((b,i)=>i===0||b.left>bounds[i-1].left);
+   return bounds.length===6&&bounds.every(b=>Math.abs(b.top-bounds[0].top)<1&&Math.abs(b.width-bounds[0].width)<1)&&bounds.every((b,i)=>i===0||b.left>bounds[i-1].left);
   })).toBe(true);
  }
  await page.setViewportSize({width:1920,height:1080});
