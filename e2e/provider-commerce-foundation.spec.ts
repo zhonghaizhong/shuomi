@@ -977,7 +977,7 @@ test("preferred supplier gallery uses immutable reviewed SKU snapshots instead o
  await page.goto(base+"/supply/selected");
  await page.getByRole("textbox",{name:"搜索优选商品"}).fill("审核锁定测试商品");
  await page.getByRole("textbox",{name:"搜索优选商品"}).press("Enter");
- await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveAttribute("src",first);
+ await expect(page.getByRole("img",{name:"审核锁定测试商品",exact:true})).toHaveCount(0); // Reviewed images remain in supplier detail; no implicit marketplace release.
  await expect(page.getByText("未经审核的新名称",{exact:true})).toHaveCount(0);
 });
 
