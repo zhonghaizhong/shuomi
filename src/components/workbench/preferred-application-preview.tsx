@@ -54,7 +54,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    if(scope?.organizationId===organizationId&&scope?.memberId===memberId)setRevision(v=>v+1);
   };
   for(const name of [preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged])window.addEventListener(name,refresh);
-  const onStorage=(event:StorageEvent)=>{if(organizationId==="SM-ENT-000001"&&memberId==="admin"&&(event.key===null||event.key.startsWith(preferredReviewBridgePrefix)))setRevision(v=>v+1)};
+  const onStorage=(event:StorageEvent)=>{if(organizationId==="SM-ENT-000001"&&memberId==="admin"&&(event.key===null||event.key.startsWith(preferredReviewBridgePrefix)||event.key.startsWith("shuomi:preferred-publication-")||event.key.startsWith("shuomi:provider-pricing-demo-v1:decision:")||event.key==="shuomi:selected-category-demo-v1"))setRevision(v=>v+1)};
   window.addEventListener("storage",onStorage);
   return()=>{for(const name of [preferredApplicationChanged,ownProductUpdated,optimizedDatasetsChanged])window.removeEventListener(name,refresh);window.removeEventListener("storage",onStorage)};
  },[organizationId,memberId]);
@@ -73,7 +73,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
   if(q&&![c.product.name,c.product.batchId,...c.product.skus.map(s=>s.skuCode||s.name)].join(" ").toLowerCase().includes(q))return false;
   return filter==="全部商品"||filter==="待申请"&&["待申请","审核未通过"].includes(c.status)||
    filter==="审核中"&&c.status==="审核中"||filter==="已入选"&&c.status==="已入选"||
-   filter==="待处理"&&["审核未通过","待二次优化"].includes(c.status);
+   filter==="待处理"&&["审核未通过","待二次优化","待上架"].includes(c.status);
  });
  const visible=filtered.slice((page-1)*8,page*8);
  const filteredRecords=records.filter(r=>recordFilter==="全部状态"||r.status===recordFilter);
@@ -144,7 +144,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
   try{
    await simulatePreferredReviewLocked(organizationId,memberId,activeRecord.id,decision,reviewReason);
    setReviewReason("");setError("");
-   setNotice(decision==="已通过"?"仅演示审核通过：待执行官方模板二次优化，完成后才展示到硕米优选。":"仅演示审核未通过：保留记录，可修改资料重新申请。");
+   setNotice(decision==="已通过"?"仅演示审核通过：待执行官方模板二次优化，完成后仍需平台核价及确认上架。":"仅演示审核未通过：保留记录，可修改资料重新申请。");
   }catch(e){setError(e instanceof Error?e.message:"模拟审核失败")}
  };
  const runSecondary=()=>{if(!activeRecord)return;try{
@@ -177,7 +177,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
        {key:"全部商品",tone:"cyan",label:"自有商品",count:candidates.length,description:"当前账号商品库",Icon:Database},
        {key:"待申请",tone:"violet",label:"待申请",count:eligible.length,description:"已入库，可发起申请",Icon:BadgeCheck},
        {key:"审核中",tone:"orange",label:"审核中",count:working.length,description:"等待审核结果",Icon:ClipboardList},
-       {key:"已入选",tone:"green",label:"已入选",count:approved.length,description:"审核通过商品",Icon:Star}
+       {key:"已入选",tone:"green",label:"已入选",count:approved.length,description:"已确认上架商品",Icon:Star}
       ] as const).map(({key,tone,label,count,description,Icon})=>
        <button type="button" key={key} data-tone={tone} className={styles.metricCard} aria-pressed={filter===key} onClick={()=>{setFilter(key);setPage(1)}}>
         <span className={styles.metricValue}>{count}</span>
@@ -187,7 +187,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
       )}
      </div>
     </section>
-    <div className={styles.panelHeading}><div><h2>自有商品库 · 申请候选</h2><p>申请流程：自有商品已入库 → 优选申请审核 → 官方模板二次优化 → 进入硕米优选。</p></div><button type="button" className={styles.primary} disabled={!chosen.length} onClick={()=>showApply()}>申请已选商品（{chosen.length}）</button></div>
+    <div className={styles.panelHeading}><div><h2>自有商品库 · 申请候选</h2><p>申请流程：自有商品已入库 → 优选申请审核 → 官方模板二次优化 → 核价及上架 → 进入硕米优选。</p></div><button type="button" className={styles.primary} disabled={!chosen.length} onClick={()=>showApply()}>申请已选商品（{chosen.length}）</button></div>
     <form className={styles.filters} aria-label="商品筛选" onSubmit={e=>{e.preventDefault();setAppliedQuery(query);setPage(1)}}>
      <label className={styles.searchBox}><Search size={17}/><input aria-label="搜索商品名称或SKU" value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索商品名称 / SKU / 批次"/></label>
      <button type="submit" className={styles.confirmSearch}>确定</button>
@@ -196,9 +196,9 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
      {visible.map(c=><tr key={c.product.id} data-product-id={c.product.id}>
       <td><input type="checkbox" aria-label={"选择"+c.product.name} disabled={c.status!=="待申请"&&c.status!=="审核未通过"} checked={chosen.includes(c.product.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,c.product.id]:v.filter(id=>id!==c.product.id))}/></td>
       <td><div className={styles.productCell}><ProductImage src={c.snapshot?.image||c.product.skus[0]?.images[0]||""} name={c.product.name}/><div><strong>{c.snapshot?.name||c.product.name}</strong><small>SKU {c.product.skus.map(s=>s.skuCode||s.id).join(" / ")}</small><small>自有商品库 · {c.product.batchId}</small></div></div></td>
-      <td><div className={styles.versionCell}><strong>自有商品已入库</strong><small>{c.status==="待二次优化"?"优选审核通过 · 待官方模板二次优化":c.status==="已入选"?"官方模板二次优化已完成":c.status==="审核中"?"优选申请审核中":c.status==="审核未通过"?"上次申请未通过，可重新申请":"审核通过后再进行二次智能体优化"}</small>{c.lastRejected?<small>上次优选审核反馈：{c.lastRejected}</small>:null}</div></td>
+      <td><div className={styles.versionCell}><strong>自有商品已入库</strong><small>{c.status==="待二次优化"?"优选审核通过 · 待官方模板二次优化":c.status==="已入选"?"已确认上架":c.status==="待上架"?"二次优化已完成 · 等待平台核价及上架":c.status==="审核中"?"优选申请审核中":c.status==="审核未通过"?"上次申请未通过，可重新申请":"审核通过后再进行二次智能体优化"}</small>{c.lastRejected?<small>上次优选审核反馈：{c.lastRejected}</small>:null}</div></td>
       <td><Status value={displayStatus(c.status)}/></td>
-      <td>{c.status==="待申请"||c.status==="审核未通过"?<button type="button" className={styles.rowAction} onClick={()=>showApply([c.product.id])}>{c.status==="审核未通过"?"重新申请":"发起申请"}</button>:c.status==="审核中"?<button type="button" onClick={()=>setView("records")}>查看记录</button>:c.status==="已入选"?<button type="button" onClick={()=>router.push("/workbench/supply/selected?preview=1")}>查看优选</button>:<button type="button" className={styles.rowAction} onClick={()=>{const record=records.find(r=>r.status==="已通过"&&r.secondaryOptimization!=="已完成"&&r.products.some(p=>p.sourceProductId===c.product.id));if(record)setRecordDetail(record.id)}}>去二次优化</button>}</td>
+      <td>{c.status==="待申请"||c.status==="审核未通过"?<button type="button" className={styles.rowAction} onClick={()=>showApply([c.product.id])}>{c.status==="审核未通过"?"重新申请":"发起申请"}</button>:c.status==="审核中"?<button type="button" onClick={()=>setView("records")}>查看记录</button>:c.status==="已入选"?<button type="button" onClick={()=>router.push("/workbench/supply/selected?preview=1")}>查看优选</button>:c.status==="待上架"?<button type="button" onClick={()=>{const record=records.find(r=>r.status==="已通过"&&r.products.some(p=>p.sourceProductId===c.product.id));if(record)setRecordDetail(record.id)}}>查看记录</button>:<button type="button" className={styles.rowAction} onClick={()=>{const record=records.find(r=>r.status==="已通过"&&r.secondaryOptimization!=="已完成"&&r.products.some(p=>p.sourceProductId===c.product.id));if(record)setRecordDetail(record.id)}}>去二次优化</button>}</td>
      </tr>)}
      {!visible.length?<tr><td colSpan={5} className={styles.empty}>暂无已入库的自有商品，完成自有商品入库审核后将在这里显示。</td></tr>:null}
     </tbody></table></div>
@@ -303,7 +303,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    <section className={styles.modal} role="dialog" aria-modal="true" aria-label="优选申请详情">
     <header><div><small>{activeRecord.id}</small><h2>申请审核详情</h2><p>申请时间：{formatDate(activeRecord.createdAt)}</p></div><button type="button" onClick={()=>setRecordDetail(null)}>关闭</button></header>
     <div className={styles.recordDetail}><Status value={activeRecord.status}/><p>{activeRecord.reviewNote}</p><strong>申请商品（{activeRecord.products.length}）</strong>{activeRecord.products.map(p=><div key={p.sourceProductId}><span>{p.name}</span><small>{p.versionName} · {p.platform} / {p.site}</small></div>)}<p>供货类型：{activeRecord.supply.supplyKind??"未分类"} · 可售 / 可接单量 {activeRecord.supply.stock} · 起订量 {activeRecord.supply.moq} · {activeRecord.supply.dispatch}</p><p>仓储方式：{activeRecord.supply.warehouseMode??"按单生产"}{activeRecord.supply.warehouseName?" · "+activeRecord.supply.warehouseName:""} · 结算币种：{activeRecord.supply.currency??"—"} · 起始供货价：{activeRecord.supply.unitPrice??"—"}</p></div>
-    {activeRecord.status==="已通过"&&activeRecord.secondaryOptimization!=="已完成"?<div className={styles.demoReview}><strong>通过审核后 · 二次优化</strong><p>使用官方「硕米适配」模板进行演示字段整理，完成后才进入硕米优选。真实模型执行尚未接入。</p><button type="button" className={styles.primary} onClick={runSecondary}>执行官方模板二次优化（演示）</button></div>:null}
+    {activeRecord.status==="已通过"&&activeRecord.secondaryOptimization!=="已完成"?<div className={styles.demoReview}><strong>通过审核后 · 二次优化</strong><p>使用官方「硕米适配」模板进行演示字段整理，完成后仍需平台核价及确认上架。真实模型执行尚未接入。</p><button type="button" className={styles.primary} onClick={runSecondary}>执行官方模板二次优化（演示）</button></div>:null}
     {activeRecord.status==="待审核"?<div className={styles.demoReview}><strong>仅供验收的模拟审核</strong><p>真实用户不能自行审批商品。此操作仅演示优选申请审核，审核通过后仍须完成官方模板二次优化。</p><textarea aria-label="演示驳回原因" value={reviewReason} onChange={e=>setReviewReason(e.target.value)} placeholder="未通过原因（选填）"/><div><button type="button" onClick={()=>review("未通过")}>演示审核不通过</button><button type="button" className={styles.primary} onClick={()=>review("已通过")}>演示审核通过</button></div></div>:null}
     {error?<p role="alert">{error}</p>:null}
    </section></div>:null}
