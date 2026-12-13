@@ -79,7 +79,7 @@ test("Figma preferred application submenus have legible dark/light card, text an
   }
  }
 });
-test("preferred application reads owned adapted products and promotes only demo-approved items",async({page})=>{
+test("preferred application reads owned products and requires admin approval and image optimization",async({page,context})=>{
  await page.goto(url("/supply/applications"));
  const root=page.locator('[data-preferred-application="unified"]');
  await expect(root).toBeVisible();
@@ -140,10 +140,20 @@ test("preferred application reads owned adapted products and promotes only demo-
  const detail=page.getByRole("dialog",{name:"优选申请详情"});
  await expect(detail).toBeVisible();
  await expect(detail.locator('[data-status="待审核"]')).toBeVisible();
- await detail.getByRole("button",{name:"演示审核通过"}).click();
- await expect(detail.locator('[data-status="已通过"]')).toBeVisible();
- await expect(detail.getByRole("button",{name:/执行官方模板二次优化/})).toBeVisible();
- await detail.getByRole("button",{name:/执行官方模板二次优化/}).click();
+ await expect(detail.getByRole("button",{name:"演示审核通过"})).toHaveCount(0);
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/selectionReview");
+  const row=admin.locator("#tablearea tr").filter({hasText:"AI优化家居收纳盒"});
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button",{name:"去审核",exact:true}).click();
+  await admin.locator("#reason").fill("审核提交资料");
+  await admin.locator("#approve").click();
+  await expect(row).toContainText("审核通过");
+  await expect(detail.locator('[data-status="已通过"]')).toBeVisible();
+  await expect(detail.getByRole("button",{name:/执行官方模板二次优化/})).toHaveCount(0);
+  await expect(detail).toContainText("待执行");
+ }finally{await admin.close()}
  await detail.getByRole("button",{name:"关闭"}).click();
  await after.getByRole("button",{name:"查看硕米优选"}).click();
  await expect(page).toHaveURL(/supply\/selected/);
@@ -372,17 +382,32 @@ test("V5 preferred application admin approval preserves required second-stage op
  const admin=await context.newPage();
  try{
   await admin.goto("/shuomi/admin/#supply/selectionReview");
-  const row=admin.locator("#tablearea tr").filter({hasText:"优选申请 SQ-DEMO-"});
+  const row=admin.locator("#tablearea tr").filter({hasText:"AI优化家居收纳盒"});
   await expect(row).toHaveCount(1);
   await row.getByRole("button",{name:"去审核"}).click();
   await admin.locator("#reason").fill("验收：通过，仍需二次优化");
   await admin.locator("#approve").click();
   await expect(row).toContainText("审核通过");
+  await row.getByRole("button",{name:"启用智能体",exact:true}).click();
+  await admin.locator("#preferredImageStart").click();
+  await expect(admin.locator("#preferredImageSubmit")).toBeVisible();
+  // Explicit test fixture represents an externally supplied optimization result;
+  // the demo must not synthesize or claim to run a real model.
+  await admin.locator("[data-image-result]").fill("https://example.com/a.jpg");
+  await admin.locator("#preferredImageSubmit").click();
+  await expect(admin.locator("#preferredImageSubmit")).toBeVisible();
+  await admin.locator("[data-image-result]").fill("/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png");
+  await admin.locator("#preferredImageSubmit").click();
+  await expect(admin.locator("#preferredImageConfirm")).toBeVisible();
+  await expect(detail).toContainText("待确认优化结果");
+  await admin.locator("#preferredImageConfirm").click();
+  await expect(admin.locator("#preferredImagePublish")).toBeVisible();
+  await expect(detail.getByRole("button",{name:/执行官方模板二次优化/})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(({org,member})=>{const r=JSON.parse(sessionStorage.getItem("shuomi:preferred-applications-demo-v2:"+org+":"+member)||"[]")[0];return {state:r?.secondaryOptimization,original:r?.originalProducts?.[0]?.image,result:r?.products?.[0]?.image}},scope)).toEqual({state:"已完成",original:"https://example.com/a.jpg",result:"/shuomi/assets/selected-market/SMYX-DEMO-001/white-01.png"});
  }finally{await admin.close()}
 
  await expect(detail.locator('[data-status="已通过"]')).toBeVisible();
- await expect(detail.getByRole("button",{name:/执行官方模板二次优化/})).toBeVisible();
- await detail.getByRole("button",{name:/执行官方模板二次优化/}).click();
+ await expect(detail.getByRole("button",{name:/执行官方模板二次优化/})).toHaveCount(0);
  await detail.getByRole("button",{name:"关闭"}).click();
  await after.getByRole("button",{name:"查看硕米优选"}).click();
  await expect(page).toHaveURL(/supply\/selected/);
