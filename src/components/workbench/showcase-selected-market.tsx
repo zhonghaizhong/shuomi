@@ -13,7 +13,7 @@ import {QrCode} from "lucide-react";
 import {useDemoPurchases,reconcileDemoPurchases,commitDemoProcurementWalletPayment,hasDemoProcurementDebit} from "./showcase-purchases";
 import {readDemoStoreBindings} from "./store-binding-demo";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
-import {partnerPurchaseInventory} from "./provider-demo-partner-stock";
+import {partnerCatalogInventory,partnerPurchaseInventory} from "./provider-demo-partner-stock";
 import {preferredWarehouseInventory} from "./preferred-demo-self-stock";
 import {approvedPartnerRoute,officialCheckoutAgreement,verifyPinnedOfficialAgreement} from "./provider-demo-official-agreement";
 import {apparelWarehouse,approvedWarehouse,replenishmentChanged} from "./provider-demo-warehouse";
@@ -169,7 +169,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
     quotationCurrency:"CNY",version:row.product.versionName,approved:"演示审核通过",images:preferredApprovedImages(row.product),
     skus:skus.length?skus.map(s=>({...s,price:ready?s.price:0})):[{id:row.product.sku||"OWN-"+index,label:row.product.sku||"原始SKU",color:"待完善",size:"待完善",stock:Number(row.supply.stock)||0,price:0}]};
   });
-  return [...selectedCatalogFixtures.map(p=>versionedApparelProduct(organizationId,memberId,inventoryCatalogProduct(organizationId,memberId,p),"buyer")),...own];
+  return [...selectedCatalogFixtures.map(p=>versionedApparelProduct(organizationId,memberId,partnerCatalogInventory(organizationId,memberId,inventoryCatalogProduct(organizationId,memberId,p)),"buyer")),...own];
  },[owned,organizationId,memberId,revision]);
  const categoryConfig=useMemo(()=>{
   try{return {state:readSelectedCategoryDemo(window.localStorage),error:false}}catch{return {state:emptySelectedCategoryState,error:true}}
