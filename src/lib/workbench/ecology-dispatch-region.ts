@@ -75,3 +75,45 @@ export function evaluateEcologyDispatchWindow(
     candidates: available,
   };
 }
+
+/** Identity-aware candidate projection for the future shared procurement adapter.
+ * A caller must obtain identities and qualifications from trusted records, not request payloads.
+ * Never treats a matching geography as an authorization.
+ */
+export type EcologyProviderIdentity = { organizationId:string; memberId:string; providerId:string };
+export type EcologyProviderQualification = EcologyProviderIdentity & {
+  qualificationId:string; serviceId:string; supplierCents:number;
+  status:string; confirmedAt?:string; approvedRegionCode?:string; verifiedLocation?:string;
+};
+export type EcologyProcurementScope = {
+  serviceId:string; supplierCents:number; requiredRegion?:string;
+  assignee?:EcologyProviderIdentity & {qualificationId:string};
+};
+const identityFields = (p:EcologyProviderIdentity) => [p.organizationId,p.memberId,p.providerId];
+const completeIdentity = (p:EcologyProviderIdentity) => identityFields(p).every(v=>typeof v==="string"&&v.trim().length>0);
+export const sameEcologyIdentity = (a:EcologyProviderIdentity,b:EcologyProviderIdentity) =>
+  completeIdentity(a)&&completeIdentity(b)&&identityFields(a).every((v,i)=>v===identityFields(b)[i]);
+function coverageCodes(value:unknown):string[]|undefined {
+  if(typeof value!=="string")return undefined;
+  const codes=value.split(",");
+  return codes.length<=50&&new Set(codes).size===codes.length&&codes.every(c=>c==="ANY"||validLocation(c))&&(!codes.includes("ANY")||codes.length===1)?codes:undefined;
+}
+export function ecologyCoverageAllows(required?:string,approved?:string):boolean {
+  if(required===undefined||required==="ANY")return true;
+  const targets=coverageCodes(required),scope=coverageCodes(approved);
+  return !!targets&&!!scope&&targets.every(t=>scope.some(s=>s==="ANY"||s===t||t.startsWith(s+"-")));
+}
+export function ecologyQualifiedCandidates(order:EcologyProcurementScope,identities:readonly EcologyProviderIdentity[],qualifications:readonly EcologyProviderQualification[]){
+  if(order.assignee||!order.serviceId||!Number.isSafeInteger(order.supplierCents)||order.supplierCents<=0)return [];
+  return qualifications.filter(q=>completeIdentity(q)&&!!q.qualificationId&&
+    qualifications.filter(x=>x.qualificationId===q.qualificationId).length===1&&
+    identities.filter(p=>p.providerId===q.providerId).length===1&&
+    identities.some(p=>sameEcologyIdentity(p,q))&&q.serviceId===order.serviceId&&
+    q.supplierCents===order.supplierCents&&q.status==="可接单"&&
+    !!q.confirmedAt&&Number.isFinite(Date.parse(q.confirmedAt))&&
+    ecologyCoverageAllows(order.requiredRegion,q.approvedRegionCode))
+    .map(q=>({...q,eligible:true as const}));
+}
+export function ecologyCanViewAssignedOrder(order:EcologyProcurementScope,identity:EcologyProviderIdentity){
+  return !!order.assignee&&!!order.assignee.qualificationId&&sameEcologyIdentity(order.assignee,identity);
+}
