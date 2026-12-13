@@ -2,6 +2,7 @@
 import {submitDemoReview,useDemoReview,simulateDemoReviewDecision,readDemoReview,readDemoReviewHistory,withDemoReviewLock,type DemoReview} from "./admin-demo-review";
 import {makeDemoProviderQuote,readDemoProviderPrice,providerPricingChanged,providerQuotePrefix} from "./provider-demo-pricing";
 import {quoteProviderOrder,type CommerceOrder} from "@/lib/workbench/provider-commerce";
+import {evaluateEcologyDispatchWindow} from "@/lib/workbench/ecology-dispatch-region";
 import {parseDemoCny} from "./provider-demo-pricing";
 import {DemoAftercarePanel} from "./provider-demo-aftercare-panel";
 import {readAftercare,readAftercareOrder,caseOpen,aftercareChanged,aftercareKey} from "./provider-demo-aftercare";
@@ -33,7 +34,7 @@ const services: Service[] = [
 type PlatformServiceProcurement={id:string;saleId:string;serviceId:string;supplierCents:number;createdAt:string;status:"待接单"|"服务中"|"待硕米审核"|"待用户验收"|"已完成";assignee?:{organizationId:string;memberId:string;offerId:string};dispatchHistory?:{id:string;mode:"reserved"|"paused"|"pool";at:string;note:string;fingerprint:string;target?:{organizationId:string;memberId:string;providerId:string;qualificationId:string}}[];claimedAt?:string;submittedAt?:string;reviewedAt?:string;completedAt?:string;workflowVersion?:1;refundReconfirmations?:{fingerprint:string;at:string;note:string}[];costClosures?:{fingerprint:string;at:string;note:string;netSupplierCents:number}[];materials?:{at:string;scope:string};deliveries?:{id:string;summary:string;at:string;status:"待审核"|"已退回"|"已通过";reviewNote?:string;reviewedAt?:string}[]};
 type ServiceRecord = {
   id: string; service: string; status: "服务中" | "待确认" | "待验收" | "已完成" | "待支付";
-  progress: string; updated: string; action: string; next: string; detail?: string; contact?: string; region?: string; serviceId?:string;serviceRegionCode?:string;serviceTargetRegion?:string;customerRegistrationRegion?:string;dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
+  progress: string; updated: string; action: string; next: string; detail?: string; contact?: string; region?: string; serviceId?:string;serviceRegionCode?:string;serviceTargetRegion?:string;customerRegistrationRegion?:string;customerRegionVerification?:{region:string;note:string;at:string};dispatchPriority?:"customer"|"service"|"pool";dispatchWaitMinutes?:number;dispatchExpand?:boolean;
   procurement?:PlatformServiceProcurement;
   commerce?:CommerceOrder & {payment?:{id:string;at:string;amountCents:number;demo:true;method?:"wallet"|"alipay"|"wechat"};deliveredAt?:string;acceptedAt?:string};
 };
@@ -182,7 +183,7 @@ export async function submitEcologyOffer(org:string,member:string,category:Ecolo
 
 // Platform catalog qualifications are independent of historical supplier offers.
 export const ecologyQualificationKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
-export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string;approvedRegionCode?:string};
+export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string;approvedRegionCode?:string;verifiedProviderLocation?:string};
 const marketCategoryKey="shuomi:ecology-market-categories-demo-v1";
 type MarketCategory={id:string;name:string;sort:number;enabled:boolean};
 const defaultMarketCategories=():MarketCategory[]=>["公司注册","商标注册","其他服务"].map((name,i)=>({id:name,name,sort:(i+1)*10,enabled:true}));
@@ -302,15 +303,24 @@ export function ecologyProcurementHold(org:string,member:string,id:string,assign
   return "";
  }catch{return "售后记录待核验"}
 }
+function regionWindowAllowsClaim(r:ServiceRecord,org:string,member:string,qualificationId:string){
+ // Legacy orders without a policy snapshot retain their existing pool behavior.
+ if(r.dispatchWaitMinutes===undefined&&r.dispatchExpand===undefined)return true;
+ const provider=readApprovedEcologyProvider(org,member);if(!provider||!r.procurement)return false;
+ let location:string|undefined;try{location=qualificationRows().find(q=>q.id===qualificationId&&q.providerId===provider.id&&q.serviceId===r.serviceId)?.verifiedProviderLocation}catch{return false}
+ const v=r.customerRegionVerification,verified=v&&v.region===r.customerRegistrationRegion&&validRegionCode(v.region)&&v.region!=="ANY"&&typeof v.note==="string"&&!!v.note.trim()&&Number.isFinite(Date.parse(v.at))?v.region:undefined;
+ const result=evaluateEcologyDispatchWindow([{providerId:provider.id,qualificationId,eligible:true,verifiedLocation:location}],{priority:r.dispatchPriority??"customer",waitMinutes:r.dispatchWaitMinutes??30,expand:r.dispatchExpand??true},r.procurement.createdAt,Date.now(),verified,r.serviceTargetRegion);
+ return result.candidates.some(q=>q.qualificationId===qualificationId);
+}
 function dispatchAllowsClaim(r:ServiceRecord,org:string,member:string,qualificationId:string){
  const history=r.procurement?.dispatchHistory;
- if(history===undefined)return true; // legacy orders retain their original pool behavior
+ if(history===undefined)return regionWindowAllowsClaim(r,org,member,qualificationId);
  if(!Array.isArray(history)||!history.length)return false;
  const d=history.at(-1);
  if(!d||typeof d.id!=="string"||typeof d.note!=="string"||!d.note.trim()||d.note.length>500||typeof d.at!=="string"||!Number.isFinite(Date.parse(d.at)))return false;
  const order=readAftercareOrder({organizationId:org,memberId:member},{kind:"ecology",id:r.id});
  if(!order||d.fingerprint!==ecologyRefundFingerprint(order))return false;
- if(d.mode==="pool")return !d.target;
+ if(d.mode==="pool")return !d.target&&regionWindowAllowsClaim(r,org,member,qualificationId);
  if(d.mode!=="reserved")return false;
  const p=readApprovedEcologyProvider(org,member);
  return !!p&&d.target?.organizationId===org&&d.target.memberId===member&&d.target.providerId===p.id&&d.target.qualificationId===qualificationId;
@@ -322,7 +332,7 @@ function supplierCanHandle(r:ServiceRecord,org:string,member:string){
  return offers.some(o=>o.id===r.serviceId)&&(!r.commerce||validDemoPayment(r));
 }
 export function readProviderDemoRequests(org:string,member:string){
- return readScopedEcoOrders(org,member).filter(r=>supplierCanHandle(r,org,member)).map(r=>({...r,contact:undefined,customerRegistrationRegion:undefined,...(catalogService(r.serviceId)?{detail:"由硕米统一核验及中转服务资料；不得直接联系客户。",region:regionForOrder(r)??(r.serviceId==="shuomi-us-company"?"美国":r.serviceId?.startsWith("shuomi-custom-")?"由硕米核验":"中国")}:{})}));
+ return readScopedEcoOrders(org,member).filter(r=>supplierCanHandle(r,org,member)).map(r=>({...r,contact:undefined,customerRegistrationRegion:undefined,customerRegionVerification:undefined,...(catalogService(r.serviceId)?{detail:"由硕米统一核验及中转服务资料；不得直接联系客户。",region:regionForOrder(r)??(r.serviceId==="shuomi-us-company"?"美国":r.serviceId?.startsWith("shuomi-custom-")?"由硕米核验":"中国")}:{})}));
 }
 export async function advanceProviderDemoRequest(org:string,member:string,id:string,expected?:ServiceRecord["status"],deliverySummary?:string){
  return navigator.locks.request(aftercareKey+":write",()=>ecoLocked(org,member,()=>{
