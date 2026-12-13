@@ -111,7 +111,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   // original amount, source identity and settlement regression below.
   const key="shuomi:provider-pricing-demo-v1:decision:"+q.id;
   if(localStorage.getItem(key)!==null)throw Error("unexpected existing pricing decision");
-  const rule={id:"provider-item:"+q.id,version:"legacy-fixture-v1",mode:"mixed",basisPoints:2000,fixedCents:500,fixedBasis:"unit"};
+  const rule={id:"provider-item:"+q.id,version:"legacy-fixture-v1",mode:"mixed" as const,basisPoints:2000,fixedCents:500,fixedBasis:"unit" as const};
   const decision={schema:1,quoteId:q.id,currency:q.currency,supplierUnitCents:q.supplierUnitCents,customerCents:118100,rule,updatedAt:"2026-12-07T00:00:00.000Z"};
   localStorage.setItem(key,JSON.stringify(decision));
   window.dispatchEvent(new Event("shuomi:provider-pricing-demo-changed"));
