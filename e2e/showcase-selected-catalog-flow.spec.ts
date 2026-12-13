@@ -248,3 +248,44 @@ test("hoodie gallery loads all eight repository images and switches SKU colors",
   }
  }
 });
+
+
+test("selected market reflects admin category assignment and renaming without changing product identity",async({page,context})=>{
+ await page.goto("/shuomi/#/workbench/supply/selected");
+ const market=page.locator('[data-selected-market="true"]');
+ const category=market.getByRole("combobox",{name:"商品类目"});
+ await expect(category.locator("option")).toHaveText(["全部类目"]);
+ await expect(market.locator('[data-selected-product="SMYX-DEMO-001"]')).toBeVisible();
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/selectedCategories");
+  await admin.locator("#selectedCategoryAdd").click();
+  await admin.locator("#selectedCategoryName").fill("运营自定义品类");
+  await admin.locator("#selectedCategorySave").click();
+  await expect(admin.locator("#dialog")).not.toBeVisible();
+  // Explicit inventory projection, same source product ID as the existing demo catalog.
+  await admin.evaluate(()=>{
+   const rows=[{productId:"SMYX-DEMO-001",productName:"纯棉圆领短袖T恤",supplierId:"DEMO-SUP-A",supplierName:"验收供应商",skuId:"SMYX-001-BK-M",skuLabel:"黑色 / M",warehouseId:"DEMO-SHUOMI-WH-YIWU",position:{valid:true,opening:5,accepted:0,returned:0,outbound:0,adjustments:0,onHand:5,reserved:0,available:5,incoming:0},checkout:{supplierCents:800,customerCents:1200,labeling:50,inspection:50,packing:100}}];
+   localStorage.setItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",payload:JSON.stringify(rows),updatedAt:new Date().toISOString()}));
+  });
+  await admin.goto("/shuomi/admin/#supply/selected");
+  const product=admin.locator("#fulfillmentProductTable tr").filter({hasText:"SMYX-DEMO-001"});
+  await product.getByRole("checkbox").check();
+  await admin.locator("#batchSelectedCategory").click();
+  await admin.locator("#selectedCategoryAssignSave").click();
+  await expect(admin.locator("#dialog")).not.toBeVisible();
+  await expect(category.locator("option")).toHaveText(["全部类目","运营自定义品类"]);
+  await category.selectOption({label:"运营自定义品类"});
+  await expect(market.locator("[data-selected-product]")).toHaveCount(1);
+  await expect(market.locator('[data-selected-product="SMYX-DEMO-001"]')).toBeVisible();
+  await admin.locator("#openSelectedCategories").click();
+  await admin.locator("#main tbody tr").filter({hasText:"运营自定义品类"}).getByRole("button",{name:"编辑",exact:true}).click();
+  await admin.locator("#selectedCategoryName").fill("运营品类已更名");
+  await admin.locator("#selectedCategorySave").click();
+  await expect(admin.locator("#dialog")).not.toBeVisible();
+  await expect(category.locator("option:checked")).toHaveText("运营品类已更名");
+  await expect(market.locator("[data-selected-product]")).toHaveCount(1);
+  await market.locator('[data-selected-product="SMYX-DEMO-001"]').getByRole("button",{name:"查看详情"}).click();
+  await expect(page.getByRole("dialog",{name:"优选商品详情"})).toContainText("运营品类已更名");
+ }finally{await admin.close()}
+});
