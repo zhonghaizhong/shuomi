@@ -1386,3 +1386,23 @@ test("reviewed preferred quotes can be classified and use category pricing witho
  expect(state.decisions).toHaveLength(0);
  expect(state.releases.some((r:{id:string;active:boolean})=>r.id==="OWN-DEMO-CAT-P1"&&r.active)).toBe(false);
 });
+
+
+test("preferred publication preflight explains missing source and makes no publication or inventory writes",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.evaluate(()=>{const rows=["SMYX-001-BK-M","SMYX-001-BK-L"].map(skuId=>({productId:"SMYX-DEMO-001",productName:"批量履约验收T恤",supplierId:"DEMO-SUP-A",supplierName:"验收供应商",skuId,skuLabel:skuId,warehouseId:"DEMO-SHUOMI-WH-YIWU",position:{valid:true,opening:5,accepted:0,returned:0,outbound:0,adjustments:0,onHand:5,reserved:0,available:5,incoming:0},checkout:{supplierCents:800,customerCents:1200,labeling:50,inspection:50,packing:100}}));localStorage.setItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",payload:JSON.stringify(rows),updatedAt:new Date().toISOString()}))});
+ await page.reload();
+ const row=page.locator("#fulfillmentProductTable tr").filter({hasText:"批量履约验收T恤"});
+ const snapshot=()=>page.evaluate(()=>({catalog:localStorage.getItem("shuomi-admin-public-catalog-v1"),inventory:localStorage.getItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin"),categories:localStorage.getItem("shuomi:selected-category-demo-v1")}));
+ const before=await snapshot();
+ await row.getByRole("button",{name:"上架预检",exact:true}).click();
+ await expect(page.locator("#dialog")).toContainText("未配置启用品类");
+ await expect(page.locator("#dialog")).toContainText("待接入完整审核版本、供应资格与发布服务");
+ await expect(page.locator("#dialog")).toContainText("暂不可发布");
+ await page.locator("#cancel").click();
+ await row.getByRole("checkbox").check();
+ await page.locator("#batchSelectedPublicationCheck").click();
+ await expect(page.locator("#dialog")).toContainText("本次仅核查 1 款商品");
+ await page.locator("#cancel").click();
+ expect(await snapshot()).toEqual(before);
+});
