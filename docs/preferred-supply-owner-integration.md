@@ -2,7 +2,11 @@
 
 本专项不开发硕米自营或生态服务，不改变现有优选客户端布局。
 
-## 当前接入边界
+## 最新开发范围更正
+
+正式后端在本仓库 zhonghaizhong/shuomi 内开发；不得将上游参考仓库当作用户的正式后端。现有代理是接入边界，不是已运行的业务服务。本轮新增 preferred-owner-database.ts：使用 Node SQLite 的独立持久化文件，保存优选品类、发布状态、预检及执行记录和审计，显式初始化，事务与版本冲突保护。数据库选型为初始单节点部署方案，需使用持久化卷；多节点或更大规模部署需另行确认共享数据库方案。当前尚未配置生产路径、运行数据库初始化或启用任何正式写入接口；真实商品审核、供应商资格、核价、库存、履约及权限适配仍待开发。不能用演示数据充当正式来源，也不能让现有供应市场和新增 owner 各自发布同一商品。后续正式接线需统一写入权与读取权。
+
+## 当前接入边界（既有代理设计，待同仓服务实现后接线）
 
 Next.js BFF: POST /api/admin/preferred-supply。仅在 LISTINGKIT_SUPPLY_MARKET_ENABLED 与 SHUOMI_PREFERRED_SUPPLY_ADMIN_ENABLED 都为 true 且配置真实 HTTPS 扩展服务地址 SHUOMI_PREFERRED_SUPPLY_ADMIN_URL 时开放。扩展地址必须与 LISTINGKIT_SERVICE_API_BASE 同源，且位于 /api/v1/admin/supply-market/ 下。未配置或不符合条件返回 503。GitHub Pages 演示站不执行 Next.js 服务端路由，现有演示页面不可被视为已接入正式服务。
 
