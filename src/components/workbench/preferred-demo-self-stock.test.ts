@@ -1,9 +1,9 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-import {preferredSelfWarehouseInventory} from "./preferred-demo-self-stock";
+import {preferredSelfWarehouseInventory,preferredWarehouseInventory} from "./preferred-demo-self-stock";
 import {quoteProviderOrder} from "@/lib/workbench/provider-commerce";
 import type {PreferredProductSnapshot,PreferredSupply} from "./preferred-application-store";
-const {aftercare,warehouse}=vi.hoisted(()=>({aftercare:vi.fn(),warehouse:vi.fn()}));
-vi.mock("./provider-demo-warehouse",()=>({approvedWarehouse:warehouse,validWarehouse:(w:unknown)=>!!w}));
+const {aftercare,warehouse,replenishments}=vi.hoisted(()=>({aftercare:vi.fn(),warehouse:vi.fn(),replenishments:vi.fn()}));
+vi.mock("./provider-demo-warehouse",()=>({approvedWarehouse:warehouse,apparelWarehouse:()=>({kind:"platform",id:"DEMO-SHUOMI-WH-YIWU",name:"硕米义乌演示仓",revision:"DEMO-WH-V1"}),readDemoReplenishmentsStrict:replenishments,replenishmentActive:(r:{status:string})=>["待硕米确认","待供应商发货","运输中","待入库验收"].includes(r.status),validWarehouse:(w:unknown)=>!!w}));
 vi.mock("./preferred-application-store",()=>({preferredApprovedSkuId:(_p:unknown,k:string)=>k==="P:1"?"SKU-1":k}));
 vi.mock("./store-binding-demo",()=>({readDemoStoreBindings:()=>[{id:"A"},{id:"B"}]}));
 vi.mock("./provider-demo-aftercare",()=>({readAftercare:aftercare,readAftercareOrder:()=>null,sameSource:(a:Record<string,unknown>,b:Record<string,unknown>)=>a.kind===b.kind&&a.id===b.id&&a.storeId===b.storeId&&a.originalId===b.originalId}));
@@ -20,7 +20,7 @@ function order(storeId:string,id:string,qty:number){
  return {id,storeId,stage:0,fulfillmentSource:"硕米优选",supplyProductId:productId,supplySkuId:skuId,purchaseId:"PO-"+id,purchaseStatus:"待支付",purchaseAmountCny:totalCents/100,purchaseCost:{currency:"CNY",country:"美国",quantity:qty,supplyPrice:12,inspection:0,packing:0,labeling:0,freight:1,total:totalCents/100},providerPurchase:{schema:1,applicationId:"APP",productId,skuId,price,delivery,deliveryCents:qty*100,totalCents,ownerMemberId:member,warehouse:w}};
 }
 const position=()=>preferredSelfWarehouseInventory(org,member,source,skuId);
-beforeEach(()=>{values=new Map();vi.stubGlobal("window",{});vi.stubGlobal("localStorage",{getItem:(k:string)=>values.get(k)??null});warehouse.mockReset();warehouse.mockReturnValue(w);aftercare.mockReset();aftercare.mockReturnValue([])});
+beforeEach(()=>{values=new Map();vi.stubGlobal("window",{});vi.stubGlobal("localStorage",{getItem:(k:string)=>values.get(k)??null});warehouse.mockReset();warehouse.mockReturnValue(w);aftercare.mockReset();aftercare.mockReturnValue([]);replenishments.mockReset();replenishments.mockReturnValue([])});
 describe("preferred self warehouse stock from actual procurement evidence",()=>{
  it("combines pending reservations from two stores and releases cancelled unpaid orders",()=>{
   const a=order("A","1",2),b=order("B","2",3);put("A",[a]);put("B",[b]);
@@ -41,5 +41,31 @@ describe("preferred self warehouse stock from actual procurement evidence",()=>{
   put("A",[order("A","1",6)]);expect(position()).toMatchObject({valid:false,available:0});
   const a=order("A","1",2);put("A",[{...a,providerPurchase:{...a.providerPurchase,warehouse:{...w,id:"OTHER"}}}]);expect(position()).toMatchObject({valid:false,available:0});
   put("A",{"corrupt":true});expect(position()).toMatchObject({valid:false,available:0});
+ });
+});
+
+describe("new preferred platform warehouse inventory",()=>{
+ const platformWarehouse={kind:"platform",id:"DEMO-SHUOMI-WH-YIWU",name:"硕米义乌演示仓",revision:"DEMO-WH-V1"} as const;
+ const platformSource={...source,supply:{...source.supply,warehouseMode:"硕米仓库" as const,supplyKind:"现货" as const}};
+ const stock=()=>preferredWarehouseInventory(org,member,platformSource,skuId);
+ const batch={productId,source:{applicationId:"APP",productName:"验收商品",skuIds:[skuId]},warehouse:platformWarehouse,lines:[{sku:skuId,quantity:10}]};
+ it("starts at zero, ignores in-transit declarations and uses only accepted receipts",()=>{
+  expect(stock()).toMatchObject({opening:0,accepted:0,available:0,valid:true});
+  replenishments.mockReturnValue([{...batch,status:"运输中"}]);
+  expect(stock()).toMatchObject({accepted:0,incoming:10,available:0});
+  replenishments.mockReturnValue([{...batch,status:"已入库",accepted:[{sku:skuId,quantity:7}]}]);
+  expect(stock()).toMatchObject({accepted:7,onHand:7,available:7,incoming:0});
+  const a=order("A","1",3),p={...a.providerPurchase,warehouse:platformWarehouse};
+  put("A",[{...a,providerPurchase:p}]);
+  expect(stock()).toMatchObject({reserved:3,available:4});
+  const payment={id:a.purchaseId,method:"微信支付",paidAt:at,amountCny:a.purchaseAmountCny,status:"模拟支付成功",demo:true};
+  put("A",[{...a,providerPurchase:p,purchaseStatus:"运输中",stage:3,shippedAt:at,purchasePayment:payment}]);
+  expect(stock()).toMatchObject({accepted:7,reserved:0,outbound:3,onHand:4,available:4});
+ });
+ it("blocks ambiguous application lineage and corrupted inbound ledger",()=>{
+  replenishments.mockReturnValue([{...batch,source:{...batch.source,applicationId:"OTHER"},status:"已入库",accepted:[{sku:skuId,quantity:7}]}]);
+  expect(stock()).toMatchObject({valid:false,available:0});
+  replenishments.mockImplementation(()=>{throw Error("corrupt")});
+  expect(stock()).toMatchObject({valid:false,available:0});
  });
 });
