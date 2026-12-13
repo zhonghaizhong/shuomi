@@ -561,7 +561,33 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
   const walletReceipt=dialog?.kind==="record"&&dialog.record.commerce?purchases.find(p=>p.id==="ECO-WALLET-"+dialog.record.id&&p.type==="生态服务"&&p.status==="模拟购买成功"&&Math.round(p.amountCny*100)===dialog.record.commerce!.price.customerCents&&p.detail===dialog.record.service):undefined;
   const activePaymentMethod=walletReceipt?"wallet":paymentMethod;
   const [showExamples,setShowExamples]=useState(true);
+  const [scenarioMessage,setScenarioMessage]=useState("");
   const allRecords=useMemo(()=>[...extraRecords,...(showExamples?records:[])],[extraRecords,showExamples]);
+  const seedScenarios=async()=>{
+   if(!expansionScoped(organizationId,memberId)||commerceBusy)return;setCommerceBusy(true);setScenarioMessage("");
+   try{const result=await ecoLocked(organizationId,memberId,()=>{
+    const prior=readScopedEcoOrders(organizationId,memberId),catalog=currentMarketServices().filter(x=>x.finalCents&&readCatalogTerms().some(t=>t.id===x.id&&t.supplierCents>0&&t.supplierCents<=x.finalCents!));if(!catalog.length)throw Error("暂无可用服务产品");
+    const now=new Date(),at=now.toISOString(),provider=readApprovedEcologyProvider(organizationId,memberId),add:ServiceRecord[]=[];
+    const fallback:MaterialForm={version:1,fields:[{id:"mf-demo-company",label:"演示企业名称",type:"text",required:true,help:"仅用于模拟"},{id:"mf-demo-note",label:"演示办理说明",type:"textarea",required:true,help:"仅用于模拟"}]};
+    const qualified=catalog.find(x=>{const t=readCatalogTerms().find(t=>t.id===x.id)!;return !!matchingCatalogQualification(organizationId,memberId,x.id,t.supplierCents,x.regionCode??"ANY")});
+    const cases=["unpaid","review","supplement","waiting","working","provider-request","delivery","completed"];
+    for(const [i,kind] of cases.entries()){
+      const id="DEMO-ECO-REVIEW-"+kind;if(prior.some(r=>r.id===id))continue;
+      const assigned=i>=4;if(assigned&&!qualified)continue;
+      const service=assigned?qualified!:catalog[i%catalog.length],term=readCatalogTerms().find(t=>t.id===service.id)!;
+      // An explicitly marked synthetic form is independent from the live catalog configuration.
+      const form=fallback,answers={"mf-demo-company":"演示企业 "+(i+1),"mf-demo-note":"模拟办理资料，不含真实个人信息"};
+      const materialStatus:CustomerMaterials["status"]=kind==="unpaid"?"待填写":kind==="review"?"待审核":kind==="supplement"?"待补充":"已审核";
+      const price=quoteProviderOrder({kind:"ecology",providerId:organizationId,itemId:service.id,currency:"CNY",quantity:1,supplierUnitCents:term.supplierCents,rules:{item:{id:"SHUOMI-ECO-"+service.id,version:"V2",mode:"fixed",basisPoints:0,fixedCents:term.saleCents-term.supplierCents,fixedBasis:"unit"}}});
+      const paid=kind!=="unpaid",done=kind==="completed",delivery=kind==="delivery"||done,status:ServiceRecord["status"]=!paid?"待支付":done?"已完成":delivery?"待验收":assigned?"服务中":"待确认";
+      const offer=assigned?matchingCatalogQualification(organizationId,memberId,service.id,term.supplierCents,service.regionCode??"ANY"):undefined;
+      const row:ServiceRecord={id,service:service.name+"（验收演示）",serviceId:service.id,status,createdAt:at,updated:now.toLocaleString("sv-SE").slice(0,16),progress:["等待模拟支付","办理资料待硕米审核","需补充演示企业名称","资料审核通过，待安排承接","正在办理","服务商补充要求待硕米审核","成果已审核，待验收","演示服务已完成"][i],action:status==="待支付"?"去支付":"查看详情",next:"验收专用模拟订单；不发生真实付款或交付。",customerMaterials:{form,answers,status:materialStatus,submittedAt:paid?at:undefined,reviewedAt:materialStatus==="已审核"||materialStatus==="待补充"?at:undefined,...(kind==="supplement"?{note:"请修改演示企业名称",correctionFields:["mf-demo-company"]}:{})},serviceRegionCode:service.regionCode??"ANY",serviceTargetRegion:service.serviceTargetRegion??"ANY",dispatchPriority:"pool",commerce:{id,price,paid,fulfillment:done?"completed":"pending",eligibleAt:null,openDispute:false,refunds:[],...(paid?{payment:{id:"PAY-DEMO-"+id,at,amountCents:price.customerCents,demo:true,method:"alipay"}}:{}),...(delivery?{deliveredAt:at}:{}),...(done?{acceptedAt:at}:{})},...(paid?{procurement:{id:"PO-"+id,saleId:id,serviceId:service.id,supplierCents:term.supplierCents,createdAt:at,status:done?"已完成":delivery?"待用户验收":assigned?"服务中":"待接单",workflowVersion:1,...(materialStatus==="已审核"?{materials:{at,scope:"已核验演示客户资料"}}:{}),...(assigned&&offer&&provider?{assignee:{organizationId,memberId,offerId:offer.id,providerId:provider.id},claimedAt:at}:{}),...(kind==="provider-request"?{supplement:{status:"待硕米审核",note:"请核对演示企业名称",at}}:{}),...(delivery?{submittedAt:at,reviewedAt:at,deliveries:[{id:"DELIVERY-"+id,summary:"演示办理成果清单",at,status:"已通过",reviewedAt:at}]}:{}),...(done?{completedAt:at}:{})}}:{})};
+      add.push(row);
+    }
+    if(add.length)writeEcoRows(organizationId,memberId,[...add,...prior]);return {count:add.length,qualified:!!qualified};
+   });setScenarioMessage("新增 "+result.count+" 条验收演示订单，已有记录不覆盖。"+(result.qualified?"":"当前无可核验承接资格，服务商已接单案例未生成；请先完成承接资格审核。"));
+   }catch(e){setScenarioMessage(e instanceof Error?e.message:"生成失败")}finally{setCommerceBusy(false)}
+  };
   const saveJoin=(next:JoinRecord)=>{try{localStorage.setItem(joinKey,JSON.stringify(next));setJoinRecord(next);window.dispatchEvent(new Event(ecologyProviderChanged))}catch{setJoinError("保存失败，请检查浏览器存储权限")}};
   const createRequest=async()=>{
     if(!dialog||dialog.kind!=="request"||commerceBusy||(!dialog.service.materialForm&&(!requestDraft.details.trim()||!requestDraft.contactName.trim()||!requestDraft.contactWay.trim())))return;
@@ -680,7 +706,7 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
         <button type="button" onClick={reset}>重置</button><button type="submit" className={styles.primary}>确定</button>
       </form>
       <section className={styles.recordsPanel} aria-label="服务记录">
-        <header><h2>服务记录</h2><div className={styles.recordOptions}><small>共 {filteredRecords.length} 项 · 本地演示</small><label><input type="checkbox" checked={showExamples} onChange={e=>setShowExamples(e.target.checked)}/> 显示预置案例</label></div></header>
+        <header><h2>服务记录</h2><div className={styles.recordOptions}><small>共 {filteredRecords.length} 项 · 本地演示</small>{expansionScoped(organizationId,memberId)&&<button type="button" disabled={commerceBusy} onClick={()=>void seedScenarios()}>生成联动验收案例</button>}<label><input type="checkbox" checked={showExamples} onChange={e=>setShowExamples(e.target.checked)}/> 显示预置案例</label></div></header>{scenarioMessage&&<p role="status">{scenarioMessage}</p>}
         <div className={styles.tableScroll}><div className={styles.records}>
           <div className={styles.tableHeader}><span>服务名称</span><span>服务状态</span><span>当前进度</span><span>更新时间</span><span>操作</span></div>
           {filteredRecords.map(r=><div className={styles.recordRow} key={r.id}>
