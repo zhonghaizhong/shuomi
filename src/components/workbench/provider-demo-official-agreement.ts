@@ -15,10 +15,12 @@ function existingWarehouse(productId:string){
 }
 function supportedSku(productId:string,skuId:string){return productId==="SMYX-DEMO-001"?/^SMYX-001-(BK|WH)-(M|L)$/.test(skuId):productId==="SMYX-DEMO-002"&&/^SMYX-002-(BK|GR)-(M|L)$/.test(skuId)}
 
-export type OfficialApproval={skuId:string;productId:string;version:number;approvedAt:string};
+export type OfficialApproval={skuId:string;productId:string;version:number;approvedAt:string;applicationId?:string};
+const nonempty=(x:unknown):x is string=>typeof x==="string"&&!!x.trim();
+function validApprovalSource(r:OfficialApproval){return supportedSku(r.productId,r.skuId)?r.applicationId===undefined:nonempty(r.productId)&&r.productId.startsWith("OWN-DEMO-")&&r.productId.length>9&&nonempty(r.skuId)&&nonempty(r.applicationId)}
 export function readOfficialApprovals():OfficialApproval[]{
  const rows=JSON.parse(localStorage.getItem(officialApprovalKey)||"[]");
- if(!Array.isArray(rows)||new Set(rows.map(r=>JSON.stringify([r?.productId,r?.skuId]))).size!==rows.length||rows.some(r=>!r||!supportedSku(r.productId,r.skuId)||!Number.isSafeInteger(r.version)||r.version<1||!Number.isFinite(Date.parse(r.approvedAt))))throw Error("履约批准记录异常");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>JSON.stringify([r?.productId,r?.skuId]))).size!==rows.length||rows.some(r=>!r||!validApprovalSource(r)||!Number.isSafeInteger(r.version)||r.version<1||!Number.isFinite(Date.parse(r.approvedAt))))throw Error("履约批准记录异常");
  return rows;
 }
 /** Stable ID for the new approved-product lane. No draft or approval is created here. */
@@ -50,30 +52,42 @@ export function validateOfficialCompatibility(a:PurchaseAgreement,s:ProviderPurc
 }
 /** Resolve only a specifically approved partner link for new orders. A pending
  * order must keep its own warehouse, regardless of the current approval. */
-export function approvedPartnerRoute(org:string,member:string,productId:string,skuId:string):{warehouse:WarehouseAssignment;executorId:string;linkId:string}|undefined{
- if(org!=="SM-ENT-000001"||member!=="admin"||!supportedSku(productId,skuId))return undefined;
+export function approvedPartnerRoute(org:string,member:string,productId:string,skuId:string,applicationId?:string):{warehouse:WarehouseAssignment;executorId:string;linkId:string}|undefined{
+ const own=productId.startsWith("OWN-DEMO-");
+ if(org!=="SM-ENT-000001"||member!=="admin"||!own&&!supportedSku(productId,skuId))return undefined;
  const approval=readOfficialApprovals().find(r=>r.productId===productId&&r.skuId===skuId);
  if(!approval)return undefined;
+ if(own&&(!applicationId||approval.applicationId!==applicationId))throw Error("履约批准与原商品审核来源不一致");
  const d=JSON.parse(localStorage.getItem(draftKey)||"null");
  if(d?.schema!==1||!Array.isArray(d.versions))throw Error("已批准履约版本缺失");
- const versions=d.versions.filter((v:Record<string,unknown>)=>v.productId===productId&&v.skuId===skuId&&v.version===approval.version);
+ const versions=d.versions.filter((v:Record<string,unknown>)=>v.productId===productId&&v.skuId===skuId&&v.version===approval.version&&(!own||v.applicationId===applicationId));
  if(versions.length!==1)throw Error("已批准履约版本无法核验");
  const v=versions[0];
  if(typeof v.linkId!=="string")throw Error("履约关系缺失");
- if(v.linkId.startsWith("legacy:"))return undefined;
+ if(v.linkId.startsWith("legacy:")){if(own)throw Error("新商品合作仓协议不支持原仓关系");return undefined}
  const links=Array.isArray(d.links)?d.links.filter((l:Record<string,unknown>)=>l.id===v.linkId):[];
  const l=links[0];
  if(links.length!==1||l.supplierId!==v.supplierId)throw Error("履约关系无法核验");
- if(l.mode==="platform")return undefined;
+ if(l.mode==="platform"){if(own)throw Error("新商品合作仓必须使用独立委托履约");return undefined}
  const registry=JSON.parse(localStorage.getItem("shuomi:admin-warehouse-registry-demo-v1")||"null");
  const warehouses=Array.isArray(registry)?registry.filter(w=>w?.id===l.warehouseId&&w.kind==="partner"):[];
  const w=warehouses[0];
- if(warehouses.length!==1||w.executor!=="delegated"||l.mode!=="delegated"||v.supplierId!=="DEMO-SUP-A"||typeof l.executorId!=="string"||!l.executorId.trim()||["platform","DEMO-SUP-A"].includes(l.executorId)||![w.name,w.owner,w.address,w.contact].every(x=>typeof x==="string"&&x.trim()))throw Error("合作仓履约资格待核实");
+ if(warehouses.length!==1||w.executor!=="delegated"||l.mode!=="delegated"||v.supplierId!==(own?org:"DEMO-SUP-A")||typeof l.executorId!=="string"||!l.executorId.trim()||["platform","DEMO-SUP-A",...(own?[org]:[])].includes(l.executorId)||![w.name,w.owner,w.address,w.contact].every(x=>typeof x==="string"&&x.trim()))throw Error("合作仓履约资格待核实");
  return {warehouse:{kind:"partner",id:w.id,name:w.name,revision:"DEMO-PARTNER:"+v.linkId},executorId:l.executorId,linkId:v.linkId};
 }
 export function officialCheckoutAgreement(s:ProviderPurchaseSnapshot,available:number):ApprovedPurchaseSnapshot|undefined{
  const w=existingWarehouse(s.productId);
- if(s.price.providerId!=="SM-ENT-000001"||s.ownerMemberId!=="admin"||!w)return undefined;
+ if(s.price.providerId!=="SM-ENT-000001"||s.ownerMemberId!=="admin")return undefined;
+ if(!w){
+  if(!s.productId.startsWith("OWN-DEMO-"))return undefined;
+  const route=approvedPartnerRoute(s.price.providerId,s.ownerMemberId,s.productId,s.skuId,s.applicationId);
+  if(!route)return undefined;
+  const approval=readOfficialApprovals().find(r=>r.productId===s.productId&&r.skuId===s.skuId&&r.applicationId===s.applicationId)!;
+  const d=JSON.parse(localStorage.getItem(draftKey)||"null");
+  const v=d.versions.find((r:Record<string,unknown>)=>r.productId===s.productId&&r.skuId===s.skuId&&r.applicationId===s.applicationId&&r.version===approval.version);
+  if(!v?.rates||JSON.stringify(s.warehouse)!==JSON.stringify(route.warehouse))throw Error("原合作仓配置待核实");
+  return validateOfficialCompatibility({id:newPreferredPartnerAgreementId(route.linkId,s.applicationId,s.productId,s.skuId),version:v.version,status:"approved",providerAccountId:s.price.providerId,supplierId:v.supplierId,productId:s.productId,skuId:s.skuId,warehouseId:route.warehouse.id,warehouseKind:"partner",mode:"delegated",executorId:route.executorId,supplierCents:v.supplierCents,customerCents:v.customerCents,rates:v.rates},s,available);
+ }
  const approval=readOfficialApprovals().find(r=>r.productId===s.productId&&r.skuId===s.skuId);
  if(!approval)return undefined;
  const d=JSON.parse(localStorage.getItem(draftKey)||"null");
