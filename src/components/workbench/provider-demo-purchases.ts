@@ -44,7 +44,7 @@ async function shipPurchase(org:string,member:string,storeId:string,orderId:stri
     !demoWarehouseActorAllowed({accountId:partnerIdentity.operatorId,warehouseId:w.id,executorId:actor==="partner"?partnerIdentity.executorId:undefined,requirePlatformAssignment:actor==="platform",permissions:["warehouse.orders.read","warehouse.ship","warehouse.tracking"]}))throw Error("演示子账号已停用或不具备原仓履约权限");
   }
   const s=r.providerPurchase!;
-  let inventory=actor==="partner"?partnerPurchaseInventory(org,member,partnerIdentity!.warehouseId,s.productId,s.skuId):apparelInventory(org,member,s.productId,s.skuId);
+  let inventory=actor==="partner"?partnerPurchaseInventory(org,member,partnerIdentity!.warehouseId,s.productId,s.skuId,undefined,s.applicationId):apparelInventory(org,member,s.productId,s.skuId);
   if((actor==="supplier"||actor==="platform")&&s.productId.startsWith("OWN-DEMO-")){
    const application=readPreferredApplications(org,member).find(a=>a.id===s.applicationId&&a.status==="已通过");
    const product=application?.products.find(p=>"OWN-DEMO-"+p.sourceProductId===s.productId);
