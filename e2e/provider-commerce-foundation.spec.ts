@@ -2011,7 +2011,18 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   await admin.goto("/shuomi/admin/#supply/selected");
   await admin.locator("tr").filter({hasText:applicationId}).getByRole("button",{name:"去核价",exact:true}).click();
   await admin.locator("#reviewedPublicationOpen").click();
-  await admin.locator("#dialog tr").filter({hasText:"新优选合作仓验收商品"}).getByRole("button",{name:"确认上架",exact:true}).click();
+  const releaseRow=admin.locator("#dialog tr").filter({hasText:"新优选合作仓验收商品"});
+  await releaseRow.getByRole("button",{name:"确认上架",exact:true}).click();
+  // The click starts an asynchronous Web Lock transaction. Do not navigate
+  // away until both the UI and persisted immutable publication are confirmed.
+  await expect(releaseRow.getByRole("button",{name:"重新确认上架",exact:true})).toBeVisible();
+  const published=()=>page.evaluate(productId=>{
+   const id=encodeURIComponent(productId);
+   const source=localStorage.getItem("shuomi:preferred-publication-source-demo-v1:"+id);
+   const decision=JSON.parse(localStorage.getItem("shuomi:preferred-publication-decision-demo-v1:"+id)||"null");
+   return decision?.active===true&&decision.source===source;
+  },productId);
+  await expect.poll(published).toBe(true);
   await admin.goto("/shuomi/admin/");
   await admin.evaluate(({warehouseId})=>{
    const api=window as unknown as {readWarehouseRegistry:()=>Record<string,unknown>[];newPartnerInbound:(id:string)=>void};
@@ -2043,6 +2054,8 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   const supplierProduct=supplierView.getByRole("row").filter({hasText:"新优选合作仓验收商品"});
   await expect(supplierProduct).toContainText("合作仓可售 7");
   await expect(supplierProduct).toContainText("原仓库存可用 0");
+  await expect(supplierProduct).toContainText("已入选");
+  await expect.poll(published).toBe(true);
   await supplierView.getByLabel("仓储方式").selectOption("partner");
   await expect(supplierProduct).toBeVisible();
   await supplierProduct.getByRole("button",{name:"管理",exact:true}).click();
@@ -2051,6 +2064,8 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   await expect(warehouseDetail).toContainText("不合并计数");
   await warehouseDetail.getByRole("button",{name:"关闭",exact:true}).click();
   await page.goto(base+"/store-orders");
+  await expect.poll(published).toBe(true);
+  await expect.poll(async()=>{const o=await readOrder();return [o.supplyProductId,o.supplySkuId]}).toEqual([productId,skuId]);
   await page.getByLabel("搜索订单").fill(orderId);
   await page.getByRole("button",{name:"确认",exact:true}).click();
   await page.getByRole("row").filter({hasText:orderId}).getByRole("button",{name:"去采购",exact:true}).click();
