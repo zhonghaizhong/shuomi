@@ -29,7 +29,8 @@ export function partnerStockPosition(scope:PartnerStockScope,receipts:readonly P
   seen.set(key,o);
   if(!match(scope,o))continue;
   if(o.state==="shipped")outbound=add(outbound,o.quantity);
-  else if((o.state==="pending_payment"||o.state==="paid")&&(!exclude||key!==orderKey(exclude)))reserved=add(reserved,o.quantity);
+  // Only the exact unpaid pending purchase may temporarily release its own reservation for checkout retry.
+  else if(o.state==="paid"||o.state==="pending_payment"&&(!exclude||key!==orderKey(exclude)))reserved=add(reserved,o.quantity);
  }
  const returnIds=new Set<string>(),receivedByOrder=new Map<string,number>();
  for(const r of returns){
