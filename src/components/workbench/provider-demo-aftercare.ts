@@ -16,7 +16,8 @@ type AdminCommand={id:string;type:"approve";customerCents:number;supplierCents:n
 type Snapshot={customerCents:number;supplierCents:number;platformDifferenceCents:number;remainingCustomerCents:number;remainingSupplierCents:number;remainingDelivery?:DeliveryFees;remainingTotalCents?:number};
 type ReceiptWarehouse={kind:"platform"|"supplier"|"partner";id:string;productId:string;skuId:string};
 type InventoryReceipt={productId:string;skuId:string;warehouseId:string;received:number;sellable:number;at:string};
-export type DemoCase=AftercareCase&{receiptWarehouse?:ReceiptWarehouse;inventoryReceipt?:InventoryReceipt;evidence?:string;savedReturnAddress?:boolean;source:SourceRef;createdAt:string;snapshot?:Snapshot;pendingAdmin?:AdminCommand;adminError?:string;refundAt?:string;refundMethod?:"wallet"|"external"|"historical";walletRefundId?:string};
+export const ecologyAftercareReasons=["取消服务","服务质量问题","其他售后问题"] as const;
+export type DemoCase=AftercareCase&{serviceReason?:typeof ecologyAftercareReasons[number];supplierEvidence?:string;receiptWarehouse?:ReceiptWarehouse;inventoryReceipt?:InventoryReceipt;evidence?:string;savedReturnAddress?:boolean;source:SourceRef;createdAt:string;snapshot?:Snapshot;pendingAdmin?:AdminCommand;adminError?:string;refundAt?:string;refundMethod?:"wallet"|"external"|"historical";walletRefundId?:string};
 export function snapshot(order:CommerceOrder):Snapshot{
  const net=orderAmounts(order);
  return {customerCents:order.price.customerCents,supplierCents:order.price.supplierCents,platformDifferenceCents:order.price.platformDifferenceCents,remainingCustomerCents:net.customerCents,remainingSupplierCents:net.supplierCents,remainingDelivery:refundableDeliveryFees(order),remainingTotalCents:totalRefundableCustomerCents(order)};
@@ -107,7 +108,7 @@ function inspectedReturn(c:DemoCase,warehouse:ReceiptWarehouse,rows:DemoCase[],o
  if(prior+receivedQuantity>order.price.quantity)throw Error("累计退货实收数量超过原订单");
  return {...c,...confirmReturn(c,received,note),receiptWarehouse:warehouse,...(received?{inventoryReceipt:{productId:warehouse.productId,skuId:warehouse.skuId,warehouseId:warehouse.id,received:receivedQuantity,sellable:sellableQuantity,at:new Date().toISOString()}}:{})};
 }
-type Action={type:"request";kind:AftercareCase["kind"];reason:string;requestedCents:number;requestedDelivery?:DeliveryFees;returnQuantity?:number;evidence?:string}|{type:"respond";id:string;agree:boolean;note:string;address?:ReturnAddress;saveAddress?:boolean}|{type:"tracking";id:string;tracking:string;carrier:string;note?:string}|{type:"receipt";id:string;received:boolean;note:string;receivedQuantity?:number;sellableQuantity?:number};
+type Action={type:"request";kind:AftercareCase["kind"];reason:string;serviceReason?:typeof ecologyAftercareReasons[number];requestedCents:number;requestedDelivery?:DeliveryFees;returnQuantity?:number;evidence?:string}|{type:"respond";id:string;agree:boolean;note:string;address?:ReturnAddress;saveAddress?:boolean;supplierEvidence?:string}|{type:"tracking";id:string;tracking:string;carrier:string;note?:string}|{type:"receipt";id:string;received:boolean;note:string;receivedQuantity?:number;sellableQuantity?:number};
 // undefined: legacy/non-ecology; false: platform purchase not yet assigned.
 export function ecologyProcurementAssigned(scope:Scope,source:SourceRef):boolean|undefined{
  if(source.kind!=="ecology")return undefined;
@@ -134,13 +135,15 @@ export async function changeDemoAftercare(scope:Scope,source:SourceRef,action:Ac
    if(action.kind==="return_refund"&&order.fulfillment!=="completed")throw Error("仅已签收商品支持退货退款");
    if(action.kind==="return_refund"&&(!Number.isSafeInteger(action.returnQuantity)||action.returnQuantity!<=0))throw Error("请填写退货数量");
    if(action.kind==="return_refund"&&addressSource(scope,source)?.warehouse?.kind==="partner"&&!demoReturnWarehouse(scope,source))throw Error("合作仓原退货履约凭证待核实");
+   if(action.serviceReason!==undefined&&(source.kind!=="ecology"||!ecologyAftercareReasons.includes(action.serviceReason)))throw Error("服务售后原因无效");
    if(action.evidence!==undefined&&!isDemoEvidence(action.evidence))throw Error("售后凭证格式或大小无效");
    if(source.kind==="preferred"&&deliveryFeeKeys.some(k=>(action.requestedDelivery?.[k]??0)!==refundableDeliveryFees(order)[k]))throw Error("履约费用已变化，请重新查看系统计算的退款金额后提交");
-   next={...requestAftercare(order,rows,{id:"AF-DEMO-"+crypto.randomUUID(),kind:action.kind,reason:action.reason,requestedCents:action.requestedCents,requestedDelivery:action.requestedDelivery,returnQuantity:action.returnQuantity}),evidence:action.evidence,source,createdAt:new Date().toISOString(),snapshot:snapshot(order),receiptWarehouse:action.kind==="return_refund"?demoReturnWarehouse(scope,source):undefined};
+   next={...requestAftercare(order,rows,{id:"AF-DEMO-"+crypto.randomUUID(),kind:action.kind,reason:action.reason,requestedCents:action.requestedCents,requestedDelivery:action.requestedDelivery,returnQuantity:action.returnQuantity}),evidence:action.evidence,serviceReason:action.serviceReason,source,createdAt:new Date().toISOString(),snapshot:snapshot(order),receiptWarehouse:action.kind==="return_refund"?demoReturnWarehouse(scope,source):undefined};
    if(ecologyProcurementAssigned(scope,source)===false)next={...next,status:"admin_pending",supplierNote:"采购尚未分配，由硕米直接处理"};
   }else{
    const c=rows.find(x=>x.id===action.id&&sameSource(x.source,source));
    if(!c)throw Error("售后记录不存在");
+   if(action.type==="respond"&&action.supplierEvidence!==undefined&&(source.kind!=="ecology"||!isDemoEvidence(action.supplierEvidence)))throw Error("服务商凭证无效");
    const warehouse=demoReturnWarehouse(scope,source);
    if(action.type==="receipt"&&(c.receiptWarehouse?.kind==="partner"||addressSource(scope,source)?.warehouse?.kind==="partner")&&(!warehouse||warehouse.kind!=="partner"))throw Error("合作仓原退货履约凭证待核实");
    if(action.type==="receipt"&&warehouse){
@@ -148,7 +151,7 @@ export async function changeDemoAftercare(scope:Scope,source:SourceRef,action:Ac
     next=inspectedReturn(c,warehouse,rows,order,action.received,action.received?action.receivedQuantity??-1:0,action.received?action.sellableQuantity??-1:0,action.note);
    }else{
     const updated=action.type==="respond"?supplierRespond(c,action.agree,action.note,action.address):action.type==="tracking"?{...submitReturn(c,action.tracking,action.carrier,action.note),returnedAt:new Date().toISOString()}:confirmReturn(c,action.received,action.note);
-    next={...c,...updated,...(warehouse?{receiptWarehouse:warehouse}:{}),...(action.type==="respond"&&action.agree&&updated.returnAddress&&action.saveAddress?{savedReturnAddress:true}:{})};
+    next={...c,...updated,...(action.type==="respond"&&action.supplierEvidence?{supplierEvidence:action.supplierEvidence}:{}),...(warehouse?{receiptWarehouse:warehouse}:{}),...(action.type==="respond"&&action.agree&&updated.returnAddress&&action.saveAddress?{savedReturnAddress:true}:{})};
    }
   }
   localStorage.setItem(aftercareKey,JSON.stringify(action.type==="request"?[...rows,next]:rows.map(x=>x.id===next.id?next:x)));
