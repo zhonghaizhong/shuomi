@@ -299,6 +299,13 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  await qualificationWorkspace.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭"}).click();
  const qualificationAdmin=await context.newPage();
  try{
+  await qualificationAdmin.goto("/shuomi/admin/#ecosystem/services");
+  const productRow=qualificationAdmin.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"});
+  await productRow.getByRole("button",{name:"配置承接价"}).click();
+  await qualificationAdmin.locator("#ecoEditRegion").fill("CN");
+  await qualificationAdmin.getByLabel("费用包含范围及交付约定").fill("中国公司注册演示办理");
+  await qualificationAdmin.getByRole("button",{name:"保存配置"}).click();
+  await expect(productRow).toContainText("中国");
   await qualificationAdmin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
   const review=qualificationAdmin.getByRole("row").filter({hasText:"中国公司注册"});
   await qualificationAdmin.getByLabel("承接资格状态").selectOption("已驳回");await expect(review).toHaveCount(0);
@@ -307,6 +314,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
   await review.getByRole("button",{name:"去审核"}).click();
   await qualificationAdmin.locator("#qualificationNote").fill("资质通过");
+  await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await expect(qualificationAdmin.getByRole("dialog")).toBeVisible();
+  await qualificationAdmin.locator("#qualificationRegionChecked").check();
   await qualificationAdmin.getByRole("button",{name:"审核通过",exact:true}).click();
   const qualification=qualificationWorkspace.getByRole("row").filter({hasText:"中国公司注册"});
   await expect(qualification).toContainText("待确认结算价");
@@ -334,6 +344,23 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   const row=workspace.getByRole("row").filter({hasText:"中国公司注册"});
   await expect(row).toHaveCount(0);
   await modal.getByRole("button",{name:"模拟支付成功",exact:true}).click();
+  await expect(row).toHaveCount(1);
+  const qualKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
+  const orderKey="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].serviceRegionCode,orderKey)).toBe("CN");
+  const originalQualification=await page.evaluate(key=>localStorage.getItem(key)!,qualKey);
+  await page.evaluate(key=>{const rows=JSON.parse(localStorage.getItem(key)!);rows[0].approvedRegionCode="US";localStorage.setItem(key,JSON.stringify(rows))},qualKey);
+  await supplier.reload();
+  await workspace.getByRole("button",{name:"订单管理",exact:true}).click();
+  await expect(row).toHaveCount(0);
+  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+  await admin.locator("#tablearea tbody tr").getByRole("button",{name:"派单管理"}).click();
+  await expect(admin.getByRole("dialog")).toContainText("暂无符合资格的服务商");
+  await expect(admin.getByRole("button",{name:"指定承接方",exact:true})).toHaveCount(0);
+  await admin.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.evaluate(({key,value})=>localStorage.setItem(key,value),{key:qualKey,value:originalQualification});
+  await supplier.reload();
+  await workspace.getByRole("button",{name:"订单管理",exact:true}).click();
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("PO-DEMO-");
   await expect(row).toContainText("¥350.00");
