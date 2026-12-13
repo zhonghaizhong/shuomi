@@ -1,5 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-import {partnerInboundKey,readPartnerStockProjection,syncPartnerStockProjection,partnerStockProjectionKey} from "./provider-demo-partner-stock";
+import {partnerCatalogInventory,partnerInboundKey,readPartnerStockProjection,syncPartnerStockProjection,partnerStockProjectionKey} from "./provider-demo-partner-stock";
+import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
+import {officialApprovalKey} from "./provider-demo-official-agreement";
 import {fixedCatalogDemoSnapshot} from "./showcase-procurement-model";
 import {quoteApprovedPurchase,type PurchaseAgreement} from "@/lib/workbench/provider-purchase-agreement";
 const {cases,commerce}=vi.hoisted(()=>({cases:vi.fn(),commerce:vi.fn()}));
@@ -46,5 +48,30 @@ describe("actual partner order stock projection",()=>{
   put(orderKey,[{...order,purchasePayment:{...payment,amountCny:0}}]);expect(()=>readPartnerStockProjection(org,member)).toThrow();
   put(orderKey,[{...order,providerPurchase:{...order.providerPurchase,officialAgreement:undefined}}]);syncPartnerStockProjection(org,member);
   expect(JSON.parse(storage.get(partnerStockProjectionKey)!)).toHaveProperty("error");
+ });
+});
+
+describe("buyer catalog uses approved warehouse stock",()=>{
+ const base=selectedCatalogFixtures.find(p=>p.id===scope.productId)!;
+ const catalog={...base,skus:base.skus.map(s=>({...s,stock:99})),stock:base.skus.length*99};
+ const stock=()=>partnerCatalogInventory(org,member,catalog);
+ const selected=()=>stock().skus.find(s=>s.id===scope.skuId)!;
+ function approve(){
+  put(officialApprovalKey,[{productId:scope.productId,skuId:scope.skuId,version:1,approvedAt:at}]);
+  put("shuomi:admin-supply-agreements-demo-v1",{schema:1,versions:[{productId:scope.productId,skuId:scope.skuId,version:1,supplierId:scope.supplierId,linkId:"LINK"}],links:[{id:"LINK",supplierId:scope.supplierId,warehouseId:"W",mode:"delegated",executorId:"EXEC"}]});
+  put("shuomi:admin-warehouse-registry-demo-v1",[{id:"W",kind:"partner",executor:"delegated",name:"合作仓",owner:"合作方",address:"仓库地址",contact:"联系人"}]);
+ }
+ it("preserves original inventory without approval and projects only the approved SKU",()=>{
+  expect(stock()).toEqual(catalog);
+  approve();
+  expect(selected().stock).toBe(8);
+  expect(stock().stock).toBe((catalog.skus.length-1)*99+8);
+  const {order}=fixture();put(orderKey,[order]);expect(selected().stock).toBe(6);
+  expect(partnerCatalogInventory(org,"other",catalog)).toEqual(catalog);
+ });
+ it("does not substitute original stock when the approved partner receipt or route is missing",()=>{
+  approve();put(partnerInboundKey,[]);expect(selected().stock).toBe(0);
+  put("shuomi:admin-warehouse-registry-demo-v1",[]);expect(selected().stock).toBe(0);
+  storage.delete(officialApprovalKey);expect(selected().stock).toBe(99);
  });
 });
