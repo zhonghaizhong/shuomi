@@ -46,14 +46,23 @@ export type PreferredCandidate={
  lastRejected?:string;
 };
 const key=(org:string,member:string)=>"shuomi:preferred-applications-demo-v2:"+encodeURIComponent(org)+":"+encodeURIComponent(member);
-// Explicit administrator-demo workspace only. Share a bounded product summary, never supplier contacts, phone, street address, prices or documents.
+// Explicit administrator-demo workspace only. Share bounded submitted product and supply materials for this demo only; never contacts, phone, street address or private documents.
 export const preferredReviewBridgePrefix="shuomi:admin-review-demo-v1:selection:";
 const bridgeScope=(org:string,member:string)=>org==="SM-ENT-000001"&&member==="admin";
 const bridgeKey=(id:string)=>preferredReviewBridgePrefix+encodeURIComponent(id);
-type PreferredReviewSummary={products:{name:string;skuCodes:string[];versionName:string}[];supplyKind:string;warehouseMode:string;origin:string;dispatch:string;agreement:boolean};
+type ReviewSku={code:string;name:string;images:string[];imageCount:number;price?:string;quantity?:string;moq?:string};
+type PreferredReviewSummary={products:{name:string;skuCodes:string[];versionName:string;sourceProductId?:string;category?:string;description?:string;image?:string;skus?:ReviewSku[]}[];supplyKind:string;warehouseMode:string;origin:string;dispatch:string;agreement:boolean;returns?:string;moq?:string;currency?:string;stock?:string;productionCapacity?:string};
 function preferredReviewSummary(row:PreferredApplicationRecord):PreferredReviewSummary|undefined{
  if(row.products.length>100||row.products.some(p=>p.skuCount>256))return undefined;
- return {products:row.products.map(p=>({name:p.name.slice(0,200),skuCodes:(p.skuSnapshots?.map(s=>s.skuCode)??[]).slice(0,256).map(s=>s.slice(0,128)),versionName:p.versionName.slice(0,200)})),supplyKind:row.supply.supplyKind??"",warehouseMode:row.supply.warehouseMode??"",origin:row.supply.origin.slice(0,200),dispatch:row.supply.dispatch.slice(0,200),agreement:row.supply.supplierAgreement===true};
+ // Only the designated demo workspace. Keep the immutable submission snapshot
+ // bounded; unsupported images are explicitly unavailable, not substituted.
+ let imageBudget=384000;
+ const safeImage=(src:string):string=>{
+  if(typeof src!=="string"||src.length>imageBudget||!(/^(?:\\/shuomi\\/assets\\/|\\/assets\\/)[a-zA-Z0-9_./%-]+$/.test(src)&&!src.includes("..")||/^https:\\/\\/[^\\s<>"']+$/i.test(src)||/^data:image\\/(?:png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(src)))return "";
+  imageBudget-=src.length;return src;
+ };
+ const bounded=(v:unknown,max=200)=>typeof v==="string"?v.slice(0,max):"";
+ return {products:row.products.map(p=>({name:bounded(p.name),skuCodes:(p.skuSnapshots?.map(s=>s.skuCode)??[]).slice(0,256).map(s=>bounded(s,128)),versionName:bounded(p.versionName),sourceProductId:bounded(p.sourceProductId,128),category:bounded(p.category),description:bounded(p.description,2000),image:safeImage(p.image),skus:(p.skuSnapshots??[]).slice(0,256).map(s=>{const offer=row.supply.skuPrices?.[p.sourceProductId+":"+s.id];return {code:bounded(s.skuCode,128),name:bounded(s.name),images:[...new Set(s.images)].slice(0,8).map(safeImage).filter(Boolean),imageCount:s.images.length,price:bounded(offer?.price,40),quantity:bounded(offer?.quantity,40),moq:bounded(offer?.moq,40)}})})),supplyKind:row.supply.supplyKind??"",warehouseMode:row.supply.warehouseMode??"",origin:bounded(row.supply.origin),dispatch:bounded(row.supply.dispatch),agreement:row.supply.supplierAgreement===true,returns:bounded(row.supply.returns,1000),moq:bounded(row.supply.moq,40),currency:bounded(row.supply.currency,16),stock:bounded(row.supply.stock,40),productionCapacity:bounded(row.supply.productionCapacity,200)};
 }
 type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[];preferredSummary?:PreferredReviewSummary};
 function readBridge(org:string,member:string,id:string):BridgeReview|null{
