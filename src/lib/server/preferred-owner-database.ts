@@ -1,5 +1,6 @@
 import {DatabaseSync} from "node:sqlite";
 import {isAbsolute} from "node:path";
+import {statSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {emptySelectedCategoryState,type SelectedCategoryState} from "../workbench/selected-category-contract";
 import type {PreferredPublicationBook,PublicationPlan,PublicationResult} from "../workbench/preferred-publication-batch";
@@ -45,6 +46,7 @@ export class PreferredOwnerDatabase{
  constructor(path:string){
   if(!isAbsolute(path))throw Error("Absolute persistent database path required");
   // Runtime never initializes the schema.
+  if(!statSync(path).isFile())throw Error("Preferred owner database unavailable");
   this.db=new DatabaseSync(path,{open:false});
   this.db.open();
   try{this.db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;");this.read()}
@@ -60,14 +62,15 @@ export class PreferredOwnerDatabase{
  }
  /** Reads and writes occur on the same SQLite connection. Callback must be synchronous;
   * external source adapters must arrange a consistent version check before commit. */
- transaction<T>(actorId:string,action:string,expectedRevision:number,run:(tx:PreferredOwnerTransaction)=>{state:PreferredOwnerState;value:T;details:unknown}):T{
+ transaction<T>(actorId:string,action:string,expectedRevision:number,run:(tx:PreferredOwnerTransaction,state:PreferredOwnerState)=>{state:PreferredOwnerState;value:T;details:unknown}):T{
   if(!validActor(actorId)||!action||action.length>80)throw Error("Invalid trusted actor or operation");
   this.db.exec("BEGIN IMMEDIATE");
   try{
    const current=this.read();
    if(current.revision!==expectedRevision)throw Error("Preferred owner revision conflict");
    const tx=new PreferredOwnerTransaction(this.db,actorId);
-   const next=run(tx);
+   let next: {state:PreferredOwnerState;value:T;details:unknown};
+   try{next=run(tx,current.state)}finally{tx.finish()}
    if(!next||!next.state)throw Error("Invalid transaction result");
    const payload=JSON.stringify(next.state);
    const updated=this.db.prepare("UPDATE preferred_owner_state SET revision=?,payload=? WHERE singleton=1 AND revision=?").run(current.revision+1,payload,current.revision);
@@ -78,14 +81,19 @@ export class PreferredOwnerDatabase{
  }
 }
 export class PreferredOwnerTransaction{
+ private active=true;
  constructor(private db:DatabaseSync,private actorId:string){}
+ finish(){this.active=false}
+ private check(){if(!this.active)throw Error("Transaction closed")}
  savePreview(plan:PublicationPlan,now:number,ttlMs=300000):string{
+  this.check();
   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(ttlMs)||ttlMs<1||ttlMs>900000)throw Error("Invalid preview expiry");
   const id=randomUUID();
   this.db.prepare("INSERT INTO preferred_owner_preview(id,actor_id,expires_at,plan) VALUES(?,?,?,?)").run(id,this.actorId,now+ttlMs,JSON.stringify(plan));
   return id;
  }
  readPreview(id:string):StoredPreview{
+  this.check();
   const row=this.db.prepare("SELECT * FROM preferred_owner_preview WHERE id=? AND actor_id=?").get(id,this.actorId);
   if(!row||typeof row.plan!=="string"||typeof row.expires_at!=="number")throw Error("Preview unavailable");
   return {id,actorId:this.actorId,expiresAt:row.expires_at,plan:JSON.parse(row.plan),results:typeof row.results==="string"?JSON.parse(row.results):null};
