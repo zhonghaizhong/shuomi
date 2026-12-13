@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-import {partnerCatalogInventory,partnerInboundKey,readPartnerStockProjection,syncPartnerStockProjection,partnerStockProjectionKey} from "./provider-demo-partner-stock";
+import {partnerPurchaseInventory,partnerCatalogInventory,partnerInboundKey,readPartnerStockProjection,syncPartnerStockProjection,partnerStockProjectionKey} from "./provider-demo-partner-stock";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
 import {officialApprovalKey} from "./provider-demo-official-agreement";
 import {fixedCatalogDemoSnapshot} from "./showcase-procurement-model";
@@ -88,6 +88,10 @@ describe("newly reviewed partner inbound sources",()=>{
   const rows=readPartnerStockProjection(org,member)?.rows;
   expect(rows?.find(r=>r.productId===ownScope.productId)).toMatchObject({...ownScope,position:{opening:0,onHand:7,available:7},purchasable:false});
   expect(rows?.find(r=>r.productId===scope.productId)?.position.available).toBe(8);
+  expect(partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId,undefined,"APP-NEW")?.available).toBe(7);
+  expect(partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId)).toBeNull();
+  expect(partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId,undefined,"OTHER")).toBeNull();
+  expect(partnerPurchaseInventory(org,member,"OTHER",ownScope.productId,ownScope.skuId,undefined,"APP-NEW")).toBeNull();
  });
  it("rejects missing or mismatched application, supplier, SKU and unreviewed source",()=>{
   approvedCatalog.mockReturnValue([application]);
