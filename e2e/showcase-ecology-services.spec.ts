@@ -500,6 +500,22 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   }
   await row.getByRole("button",{name:"去处理",exact:true}).click();
   await expect(detail.getByRole("button",{name:"提交交付（演示）"})).toBeDisabled();
+  await detail.getByLabel("补充资料要求").fill("请核对需求说明");
+  await detail.getByRole("button",{name:"提交补充要求",exact:true}).click();
+  await expect(row).toContainText("待补充资料");
+  await admin.locator('#tablearea tbody tr').getByRole("button",{name:"审核补充要求"}).click();
+  await admin.getByLabel("给客户的审核意见").fill("请补充办理需求");
+  await admin.locator('[data-eco-supplement-field]').nth(1).check();
+  await admin.getByRole("button",{name:"通知客户补充"}).click();
+  await expect(modal).toContainText("待补充资料");
+  const correction=modal.getByRole("region",{name:"客户办理资料"});
+  await expect(correction.getByRole("textbox")).toHaveCount(1);
+  await correction.getByRole("textbox").fill("第二版演示需求");
+  await correction.getByRole("button",{name:"提交办理资料"}).click();
+  await admin.locator('#tablearea tbody tr').getByRole("button",{name:"核验办理资料"}).click();
+  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await expect(row).toContainText("服务中");
+  await row.getByRole("button",{name:"去处理",exact:true}).click();
   await detail.getByRole("button",{name:"成果交付",exact:true}).click();
   await detail.getByLabel("交付成果说明").fill("第一次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
@@ -861,4 +877,13 @@ test("admin grants an approved provider service access without a supplier applic
  await expect(q).toContainText("该资格由硕米暂停");await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
  await admin.getByRole("button",{name:"＋ 主动授权"}).click();await expect(admin.locator("#ecoGrantService option[value=shuomi-us-company]")).toHaveCount(0);
  }finally{await admin.close()}
+});
+
+
+test("unpaid service material changes preserve one order and cancellation never produces procurement or payment",async({page})=>{
+ await page.goto(root+"/market");await page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})}).getByRole("button",{name:"查看详情"}).click();
+ const modal=page.getByRole("dialog");await modal.getByRole("button",{name:"填写资料",exact:true}).click();await modal.getByLabel("需求说明").fill("初始演示需求");await modal.getByLabel("联系人").fill("演示客户");await modal.getByLabel("联系方式").fill("demo@example.test");await modal.getByRole("button",{name:"订单支付",exact:true}).click();
+ const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").length,key)).toBe(1);const id=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0].id,key);
+ await modal.getByRole("button",{name:"修改办理资料",exact:true}).click();await modal.getByRole("region",{name:"客户办理资料"}).getByRole("textbox",{name:/需求说明/}).fill("修改后的演示需求");await modal.getByRole("button",{name:"保存修改",exact:true}).click();await expect(modal).toContainText("修改后的演示需求");await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0].customerMaterials.answers["mf-legacy-details"],key)).toBe("修改后的演示需求");
+ await modal.getByRole("button",{name:"取消订单",exact:true}).click();await modal.getByRole("button",{name:"确认取消订单",exact:true}).click();await expect(modal).toContainText("订单已取消");await expect(modal.getByRole("button",{name:"模拟支付成功",exact:true})).toHaveCount(0);const rows=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),key);expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({id,status:"已取消",commerce:{paid:false}});expect(rows[0].procurement).toBeUndefined();expect(rows[0].commerce.payment).toBeUndefined();
 });
