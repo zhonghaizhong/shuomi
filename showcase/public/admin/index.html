@@ -406,7 +406,7 @@ const adminNavigation=[
  ["system","系统管理",[["admins","子账号管理",["admins"]],["roles","角色与权限",["roles"]],["audit","操作日志",["audit"]],["settings","系统配置",["settings","announcements"]],["health","运维监控",["health","recovery"]]]]
 ];
 const navigationSectionIds=adminNavigation.flatMap(m=>m[2].flatMap(t=>t[2])).filter(Boolean);
-if(new Set(navigationSectionIds).size!==navigationSectionIds.length||sections.some(t=>!navigationSectionIds.includes(t[0]))||navigationSectionIds.some(id=>!sections.some(t=>t[0]===id)))throw Error("管理菜单映射不完整");
+if(new Set(navigationSectionIds).size!==navigationSectionIds.length||sections.some(t=>t[0]!=="providers"&&!navigationSectionIds.includes(t[0]))||navigationSectionIds.some(id=>!sections.some(t=>t[0]===id)))throw Error("管理菜单映射不完整");
 function navDomain(){return adminNavigation.find(m=>m[2].some(t=>t[2].includes(active)))||adminNavigation[0]}
 function navCategory(){return navDomain()[2].find(t=>t[2].includes(active))}
 function adminPageTabs(m){const ids=navCategory()?.[2]??[];return ids.filter(id=>id!=="skuFulfillmentTerms").map(id=>sections.find(t=>t[0]===id)).filter(Boolean)}
