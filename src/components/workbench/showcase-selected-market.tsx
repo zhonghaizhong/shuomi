@@ -6,7 +6,7 @@ import {useEffect,useMemo,useState,useRef} from "react";
 import {useRouter} from "next/navigation";
 import {PackageSearch,Search,ShieldCheck,CheckCircle2} from "lucide-react";
 import {makeDemoProviderQuote,readDemoProviderSale,readDemoDeliveryTerms,readDemoProviderPrice,providerPricingChanged} from "./provider-demo-pricing";
-import {preferredApplicationChanged,readDemoSelectedCatalog,preferredApprovedImages,preferredApprovedSku,preferredApprovedSkuId} from "./preferred-application-store";
+import {preferredApplicationChanged,readDemoSelectedCatalog,isPreferredDemoReleased,preferredApprovedImages,preferredApprovedSku,preferredApprovedSkuId} from "./preferred-application-store";
 import {selectedCatalogFixtures,type SelectedCatalogProduct} from "./showcase-selected-catalog-fixtures";
 import {readDemoCollectionBatches,addSelectedCatalogProducts,type DemoCollectedProduct,type DemoCollectionBatch} from "./showcase-collection-batches";
 import {QrCode} from "lucide-react";
@@ -150,7 +150,7 @@ export function ShowcaseSelectedMarket({organizationId,memberId,embedded}:{organ
  // Shared fixtures are explicitly seeded into the demo, never claimed as
  // audited suppliers. Actual approvals remain in the owner's own session only.
  const baseItems=useMemo(()=>{
-  const own:SelectedCatalogProduct[]=owned.map((row,index)=>{
+  const own:SelectedCatalogProduct[]=owned.filter(row=>isPreferredDemoReleased(organizationId,memberId,row.applicationId,row.product)).map((row,index)=>{
    const offers=Object.entries(row.supply.skuPrices??{}).filter(([key])=>key.startsWith(row.product.sourceProductId+":"));
    const skus=offers.map(([key,offer])=>{
     const sku=preferredApprovedSku(row.product,key);
