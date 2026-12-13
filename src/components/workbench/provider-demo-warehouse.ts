@@ -1,3 +1,4 @@
+import {findVerifiedPreferredWarehouse} from "./preferred-warehouse-register";
 import {skuOperationLock,skuReplenishmentStopped} from "./provider-demo-sku-operations";
 /** Repository demo only. No production warehouse certification, receipt or shipping. */
 export type WarehouseAssignment={kind:"platform"|"supplier"|"partner";id:string;name:string;revision:string};
@@ -11,14 +12,10 @@ export function apparelWarehouse(productId:string):WarehouseAssignment|undefined
 export function historicalAftercareWarehouse():WarehouseAssignment{
  return {kind:"supplier",id:"DEMO-SUP-A-WH-LEGACY",name:"历史自有演示仓",revision:"DEMO-WH-LEGACY"};
 }
-export function approvedWarehouse(org:string,supply:{warehouseMode?:string;warehouseId?:string;warehouseName?:string}):WarehouseAssignment|undefined{
- if(org!=="SM-ENT-000001"||supply.warehouseMode!=="已验证自有仓"||!supply.warehouseId)return undefined;
- try{
-  const rows=JSON.parse(localStorage.getItem("shuomi:preferred-warehouse-register-demo-v1:"+encodeURIComponent(org))||"[]");
-  const row=Array.isArray(rows)&&rows.find(r=>r.id===supply.warehouseId&&r.status==="已验证"&&typeof r.name==="string"&&r.name.trim());
-  if(row)return {kind:"supplier",id:row.id,name:row.name,revision:"DEMO-VERIFIED:"+row.id};
- }catch{}
- return undefined;
+export function approvedWarehouse(org:string,supply:{warehouseMode?:string;warehouseId?:string;warehouseName?:string;warehouseAddress?:string}):WarehouseAssignment|undefined{
+ if(org!=="SM-ENT-000001")return undefined;
+ const row=findVerifiedPreferredWarehouse(org,supply);
+ return row?{kind:"supplier",id:row.id,name:row.name,revision:"DEMO-VERIFIED:"+row.id}:undefined;
 }
 export function validWarehouse(value:unknown):value is WarehouseAssignment{
  if(!value||typeof value!=="object")return false;
