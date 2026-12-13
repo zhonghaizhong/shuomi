@@ -129,7 +129,7 @@ export function ShowcaseMySupply({organizationId,memberId,navigate,pathname=mySu
  const orders=role==="ecology"?data.requests:[];
  const purchases=role==="preferred"?data.purchases:[];
  const cases=useDemoAftercare({organizationId,memberId});
- const sources:SourceRef[]=role==="preferred"?purchases.map(r=>({kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id})):orders.filter(r=>r.commerce?.paid).map(r=>({kind:"ecology",id:r.id}));
+ const sources:SourceRef[]=role==="preferred"?purchases.map(r=>({kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id})):orders.filter(r=>r.commerce?.paid&&!r.id.startsWith("DEMO-ECO-REVIEW-")).map(r=>({kind:"ecology",id:r.id}));
  const aftercare=cases.filter(c=>sources.some(s=>sameSource(s,c.source)));
  const [aftercareDetail,setAftercareDetail]=useState<string|null>(null);
  const activeCase=aftercare.find(c=>c.id===aftercareDetail);
