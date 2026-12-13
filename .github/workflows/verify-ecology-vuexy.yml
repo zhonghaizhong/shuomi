@@ -4,9 +4,11 @@ on:
     branches:
       - fix/cockpit-hero-and-ecology-vuexy-20261119
       - main
+      - integration/full-admin-commerce-20261213
   pull_request:
     branches:
       - main
+      - integration/full-admin-commerce-20261213
   workflow_dispatch:
 
 # Supersede obsolete validation runs when newer commits arrive on the same branch.

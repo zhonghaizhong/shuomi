@@ -1,9 +1,9 @@
 name: Verify admin V5 review linkage
 on:
   push:
-    branches: [admin-v5-review-linkage]
+    branches: [admin-v5-review-linkage, integration/full-admin-commerce-20261213]
   pull_request:
-    branches: [main]
+    branches: [main, integration/full-admin-commerce-20261213]
     paths:
       - 'src/components/workbench/admin-demo-review.ts'
       - 'src/components/workbench/preferred-application-store.ts'
