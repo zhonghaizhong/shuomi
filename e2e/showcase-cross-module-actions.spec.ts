@@ -387,7 +387,7 @@ test("V7 scoped ecology order progress reaches admin and private or foreign reco
   await page.getByLabel("需求说明").fill("PRIVATE-V7-DETAIL");
   await page.getByLabel("联系人").fill("PRIVATE-V7-CONTACT");
   await page.getByLabel("联系方式").fill("private@example.invalid");
-  await page.getByRole("button",{name:"提交订单",exact:true}).click();
+  await page.getByRole("button",{name:"订单支付",exact:true}).click();
   const key="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
   await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").length,key)).toBe(1);
   const id=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0].id,key);
