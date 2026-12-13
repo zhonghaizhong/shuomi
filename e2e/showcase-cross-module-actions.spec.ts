@@ -383,7 +383,7 @@ test("V7 scoped ecology order progress reaches admin and private or foreign reco
   await page.goto(base+"/services/market");
   await page.locator("article").filter({has:page.getByRole("heading",{name:"美国公司注册",exact:true})}).getByRole("button",{name:"查看详情",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"立即购买",exact:true}).click();
-  await page.getByLabel("服务地区").fill("美国");
+  await page.getByRole("dialog").getByRole("textbox",{name:/服务办理地区/}).fill("美国");
   await page.getByLabel("需求说明").fill("PRIVATE-V7-DETAIL");
   await page.getByLabel("联系人").fill("PRIVATE-V7-CONTACT");
   await page.getByLabel("联系方式").fill("private@example.invalid");
