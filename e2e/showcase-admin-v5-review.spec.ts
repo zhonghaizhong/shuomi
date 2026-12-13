@@ -1304,3 +1304,41 @@ test("batch pricing review persists partial success and rejects stale prices wit
  const r=await page.evaluate(()=>({runs:JSON.parse(localStorage.getItem("shuomi:product-pricing-batch-v1:SM-ENT-000001:admin")!).runs,decisions:Object.keys(localStorage).filter(k=>k.startsWith("shuomi:provider-pricing-demo-v1:decision:")).map(k=>JSON.parse(localStorage.getItem(k)!))}));expect(r.runs[0].items.map((i:{status:string})=>i.status)).toEqual(["成功","失败"]);expect(r.decisions.map((d:{customerCents:number})=>d.customerCents).sort()).toEqual([1200,1300]);
  await page.locator("[data-pricing-batch-retry]").first().click();await expect(page.locator("#pricingBatchProgress")).toContainText("1 项");await page.locator("#pricingBatchConfirm").click();await expect(page.locator("#dialog")).toContainText("批量核价执行记录");const n=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:product-pricing-batch-v1:SM-ENT-000001:admin")!).runs.length);expect(n).toBe(2);
 });
+
+
+test("selected category admin creates, assigns, renames and protects linked categories",async({page})=>{
+ await page.goto("/shuomi/admin/#supply/selected");
+ await page.evaluate(()=>{const rows=["SMYX-001-BK-M","SMYX-001-BK-L"].map(skuId=>({productId:"SMYX-DEMO-001",productName:"批量履约验收T恤",supplierId:"DEMO-SUP-A",supplierName:"验收供应商",skuId,skuLabel:skuId,warehouseId:"DEMO-SHUOMI-WH-YIWU",position:{valid:true,opening:5,accepted:0,returned:0,outbound:0,adjustments:0,onHand:5,reserved:0,available:5,incoming:0},checkout:{supplierCents:800,customerCents:1200,labeling:50,inspection:50,packing:100}}));localStorage.setItem("shuomi:admin-inventory-projection-v1:SM-ENT-000001:admin",JSON.stringify({schema:1,organizationId:"SM-ENT-000001",memberId:"admin",payload:JSON.stringify(rows),updatedAt:new Date().toISOString()}))});
+ await page.goto("/shuomi/admin/#supply/selectedCategories");
+ await expect(page.locator("#main")).toContainText("暂无品类");
+ await page.locator("#selectedCategoryAdd").click();
+ await page.locator("#selectedCategoryName").fill("自主测试品类");
+ await page.locator("#selectedCategorySort").fill("3");
+ await page.locator("#selectedCategorySave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await expect(page.locator("#main tbody")).toContainText("自主测试品类");
+ await page.locator('#main [data-tab="selected"]').click();
+ const product=page.locator("#fulfillmentProductTable tr").filter({hasText:"批量履约验收T恤"});
+ await expect(product).toContainText("待归类");
+ await product.getByRole("checkbox").check();
+ await page.locator("#batchSelectedCategory").click();
+ await page.locator("#selectedCategoryAssignSave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await expect(product).toContainText("自主测试品类");
+ await page.locator("#openSelectedCategories").click();
+ const row=page.locator("#main tbody tr").filter({hasText:"自主测试品类"});
+ await expect(row.locator("td").nth(2)).toHaveText("1");
+ await row.getByRole("button",{name:"停用",exact:true}).click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await row.getByRole("button",{name:"删除",exact:true}).click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await row.getByRole("button",{name:"编辑",exact:true}).click();
+ await page.locator("#selectedCategoryName").fill("自主品类更名");
+ await page.locator("#selectedCategorySave").click();
+ await expect(page.locator("#dialog")).not.toBeVisible();
+ await page.locator('#main [data-tab="selected"]').click();
+ await expect(product).toContainText("自主品类更名");
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:selected-category-demo-v1")||"null"));
+ expect(saved.assignments).toEqual([{productId:"SMYX-DEMO-001",categoryId:saved.categories[0].id}]);
+ expect(saved.categories[0]).toMatchObject({name:"自主品类更名",sort:3,enabled:true});
+});
