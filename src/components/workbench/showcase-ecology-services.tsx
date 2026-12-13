@@ -177,7 +177,7 @@ export const ecologyQualificationKey="shuomi:ecology-qualification-demo-v1:SM-EN
 export type EcologyQualification={id:string;providerId:string;serviceId:string;supplierCents:number;capability:string;createdAt:string;status:"待审核"|"待确认结算价"|"可接单"|"已暂停"|"已驳回";reviewNote?:string;confirmedAt?:string};
 export function readEcologySupplyCatalog(){
  const config=readDemo<{schema:number;items:Record<string,{supplierCents:number}>}|null>("shuomi:ecology-platform-service-terms-demo-v2",null);
- return services.flatMap(s=>{const cents=config?.items?.[s.id]?.supplierCents??35000;return Number.isSafeInteger(cents)&&cents>0?[{id:s.id,name:s.name,category:s.category,supplierCents:cents,description:s.description}]:[]});
+ return services.flatMap(s=>{const cents=config?.items?.[s.id]?.supplierCents??35000;return Number.isSafeInteger(cents)&&cents>0?[{id:s.id,name:s.name,category:s.category,supplierCents:cents,customerCents:s.finalCents!,description:s.description}]:[]});
 }
 function qualificationRows():EcologyQualification[]{
  const rows=JSON.parse(localStorage.getItem(ecologyQualificationKey)||"[]");

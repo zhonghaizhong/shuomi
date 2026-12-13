@@ -188,14 +188,14 @@ test("admin configures supplier cost independently without publishing other prod
   await expect(row).toContainText(difference);
   await expect(row).toContainText("供货价已配置 · 待确认交付");
  }
- await china.getByRole("button",{name:"配置供货价"}).click();
+ await china.getByRole("button",{name:"配置承接价"}).click();
  const dialog=page.getByRole("dialog");
- await expect(dialog.getByLabel("供货价（元）")).toHaveValue("350");
- await dialog.getByLabel("供货价（元）").fill("550");
+ await expect(dialog.getByLabel("承接价（元）")).toHaveValue("350");
+ await dialog.getByLabel("承接价（元）").fill("550");
  await dialog.getByLabel("费用包含范围及交付约定").fill("仅演示服务资料整理，不包含第三方费用");
  await dialog.getByRole("button",{name:"保存配置"}).click();
  await expect(dialog.getByRole("alert")).toContainText("不得高于销售价");
- await dialog.getByLabel("供货价（元）").fill("360");
+ await dialog.getByLabel("承接价（元）").fill("360");
  await expect(dialog.locator("#shuomiServiceDifference")).toHaveText("¥140.00");
  await dialog.getByRole("button",{name:"保存配置"}).click();
  await expect(dialog).not.toBeVisible();
@@ -521,4 +521,23 @@ for(const refund of [500,100,200])test("unassigned paid ecology purchase refund 
   expect((ledger.positions?.ecology??[]).some((p:{orderId:string})=>p.orderId===saleId)).toBe(false);
   expect((ledger.books?.ecology?.lines??[]).some((p:{orderId:string})=>p.orderId===saleId)).toBe(false);
  }finally{await admin.close()}
+});
+
+
+test("fixed price service catalog filters and shows read-only details without historical quote actions",async({page})=>{
+ await page.goto("/shuomi/admin/#ecosystem/services");
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
+ await expect(page.locator("#main")).not.toContainText("来源报价核价");
+ await page.getByLabel("服务分类").selectOption("商标注册");
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(1);
+ await expect(page.locator("#tablearea")).toContainText("中国商标注册");
+ await page.locator("#tablearea").getByRole("button",{name:"查看",exact:true}).click();
+ await expect(page.getByRole("dialog")).toContainText("shuomi-cn-trademark");
+ await expect(page.getByRole("dialog")).toContainText("¥600.00");
+ await expect(page.getByRole("dialog")).toContainText("¥350.00");
+ await page.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
+ await page.locator("#ecoProductReset").click();
+ await expect(page.locator("#tablearea tbody tr")).toHaveCount(3);
+ await page.locator("#ecoQualificationLink").click();
+ await expect(page).toHaveURL(/#ecosystem\/ecologyQualifications$/);
 });
