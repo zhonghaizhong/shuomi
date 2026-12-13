@@ -5,7 +5,7 @@ export type MaterialField = {id:string; label:string; type:MaterialType; require
 export type MaterialForm = {version:number; fields:MaterialField[]};
 export type MaterialValue = string|string[]|Record<string,string|string[]>[];
 export type MaterialAnswers = Record<string,MaterialValue>;
-export type CustomerMaterials = {form:MaterialForm; answers:MaterialAnswers; status:"待填写"|"待审核"|"待补充"|"已审核"; submittedAt?:string; reviewedAt?:string; note?:string};
+export type CustomerMaterials = {form:MaterialForm; answers:MaterialAnswers; status:"待填写"|"待审核"|"待补充"|"已审核"; submittedAt?:string; reviewedAt?:string; note?:string; correctionFields?:string[]; history?:{at:string;status:"待审核"|"待补充"|"已审核";note?:string;answers:MaterialAnswers}[]};
 const validText=(v:unknown,max:number):v is string=>typeof v==="string"&&v.trim()===v&&v.length>0&&v.length<=max;
 export function validMaterialForm(value:unknown):value is MaterialForm {
  if(!value||typeof value!=="object")return false;
