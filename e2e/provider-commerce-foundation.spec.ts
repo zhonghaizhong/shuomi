@@ -289,7 +289,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await expect(nav.getByRole("link",{name:"我的供应",exact:true})).toBeVisible();
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"结算管理",exact:true}).click();
- await root.getByRole("button",{name:"费用扣减",exact:true}).click();
+ await root.getByLabel("结算记录分类").getByRole("button",{name:"售后扣减",exact:true}).click();
  await expect(root.getByText("负向退款调整",{exact:true})).toBeVisible();
  await expect(root.getByRole("table").getByRole("row").filter({hasText:"负向退款调整"}).getByRole("cell",{name:"¥-60.00",exact:true})).toBeVisible();
  await expect(root.getByLabel("当前资金汇总")).toContainText("¥-60.00");
