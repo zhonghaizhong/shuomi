@@ -199,7 +199,8 @@ function visibleMarketCategories(){try{return readMarketCategories().filter(c=>c
 const platformTermsKey="shuomi:ecology-platform-service-terms-demo-v2";
 const validRegionCode=(v:unknown):v is string=>typeof v==="string"&&/^(ANY|[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,2})$/.test(v);
 function regionForOrder(r:ServiceRecord){const current=catalogService(r.serviceId)?.regionCode;return r.serviceRegionCode===undefined?(current&&current!=="ANY"?"UNVERIFIED":undefined):r.serviceRegionCode;}
-function regionAuthorized(required:string|undefined,approved:string|undefined){return required===undefined||required==="ANY"||validRegionCode(required)&&validRegionCode(approved)&&(approved==="ANY"||required===approved||required.startsWith(approved+"-"));}
+function validCoverage(v:unknown):v is string{if(typeof v!=="string")return false;const codes=v.split(",");return codes.length<=50&&new Set(codes).size===codes.length&&codes.every(validRegionCode)&&(!codes.includes("ANY")||codes.length===1)}
+function regionAuthorized(required:string|undefined,approved:string|undefined){return required===undefined||required==="ANY"||validRegionCode(required)&&validCoverage(approved)&&approved.split(",").some(code=>code==="ANY"||required===code||required.startsWith(code+"-"));}
 type CatalogTerm={id:string;saleCents:number;supplierCents:number;active:boolean;draft:boolean;service:Service};
 function readCatalogTerms():CatalogTerm[]{
  const defaults:CatalogTerm[]=services.map(s=>({id:s.id,saleCents:s.finalCents!,supplierCents:35000,active:true,draft:false,service:s}));
@@ -230,7 +231,7 @@ export function readEcologySupplyCatalog(){
 }
 function qualificationRows():EcologyQualification[]{
  const rows=JSON.parse(localStorage.getItem(ecologyQualificationKey)||"[]");
- if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&typeof r.providerId==="string"&&!!catalogService(r.serviceId)&&Number.isSafeInteger(r.supplierCents)&&r.supplierCents>0&&typeof r.capability==="string"&&r.capability.trim()&&r.capability.length<=1000&&typeof r.createdAt==="string"&&(r.approvedRegionCode===undefined||validRegionCode(r.approvedRegionCode))&&["待审核","待确认结算价","可接单","已暂停","已驳回"].includes(r.status)&&(r.status!=="可接单"||typeof r.confirmedAt==="string")))throw Error("承接资格记录异常");
+ if(!Array.isArray(rows)||new Set(rows.map(r=>r?.id)).size!==rows.length||!rows.every(r=>r&&typeof r.id==="string"&&typeof r.providerId==="string"&&!!catalogService(r.serviceId)&&Number.isSafeInteger(r.supplierCents)&&r.supplierCents>0&&typeof r.capability==="string"&&r.capability.trim()&&r.capability.length<=1000&&typeof r.createdAt==="string"&&(r.approvedRegionCode===undefined||validCoverage(r.approvedRegionCode))&&["待审核","待确认结算价","可接单","已暂停","已驳回"].includes(r.status)&&(r.status!=="可接单"||typeof r.confirmedAt==="string")))throw Error("承接资格记录异常");
  return rows;
 }
 export function readEcologyQualifications(org:string,member:string){
