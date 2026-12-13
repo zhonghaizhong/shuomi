@@ -1432,6 +1432,14 @@ test("preferred supplier review links client submission, rejection, resubmission
     await form.getByRole("textbox",{name:"供应商联系电话",exact:true}).fill("00000000000");
     await form.getByRole("checkbox",{name:/已阅读并同意硕米优选供应商合作规则/}).check();
    }
+   await form.getByRole("spinbutton",{name:"SKU供货价 "+productId+":1",exact:true}).fill("25");
+   await form.getByRole("spinbutton",{name:"SKU库存 "+productId+":1",exact:true}).fill("20");
+   await form.getByRole("spinbutton",{name:"最小起订量",exact:true}).fill("1");
+   if(retry){
+    await form.getByRole("radio",{name:"新增自有仓库（后台待验证）"}).check();
+    await form.getByRole("textbox",{name:"新仓库名称"}).fill("联动验收自有仓");
+    await form.getByRole("textbox",{name:"新仓库地址"}).fill("仅演示地址");
+   }
    await form.getByRole("spinbutton",{name:"SKU包装重量 "+productId+":1",exact:true}).fill("0.3");
    await form.getByRole("textbox",{name:"SKU包装尺寸 "+productId+":1",exact:true}).fill("20×15×5");
    await form.getByRole("textbox",{name:"发货地",exact:true}).fill("中国");
@@ -1469,6 +1477,22 @@ test("preferred supplier review links client submission, rejection, resubmission
   await decide(second,true);
   await expect(supplier).toContainText("商品审核通过");
   await expect(page.getByRole("dialog",{name:"优选申请详情"})).toContainText("待官方模板二次优化");
+  const whKey="shuomi:preferred-warehouse-register-demo-v1:"+org;
+  const warehouseId=await page.evaluate(({org,member,second})=>JSON.parse(sessionStorage.getItem("shuomi:preferred-applications-demo-v2:"+org+":"+member)||"[]").find((r:{id:string})=>r.id===second)?.supply.warehouseId,{org,member,second});
+  expect(warehouseId).toBeTruthy();
+  const warehouse=await page.evaluate(({whKey,warehouseId})=>JSON.parse(localStorage.getItem(whKey)||"[]").find((r:{id:string})=>r.id===warehouseId),{whKey,warehouseId});
+  expect(warehouse).toMatchObject({applicationId:second,status:"待验证"});
+  await admin.goto("/shuomi/admin/#supply/warehouseRegistry");
+  const wr=admin.getByRole("row").filter({hasText:warehouseId});
+  await expect(wr).toContainText(second);
+  await wr.getByRole("button",{name:"去验证",exact:true}).click();
+  await expect(admin.locator("#dialog")).toContainText("仅演示地址");
+  await admin.locator("#preferredWhReason").fill("演示原申请仓库资料核对完成");
+  await admin.locator("#preferredWhApprove").click();
+  await expect(wr).toContainText("已验证");
+  await expect(page.getByRole("dialog",{name:"优选申请详情"})).toContainText("已验证自有仓");
+  const verified=await page.evaluate(({whKey,warehouseId})=>JSON.parse(localStorage.getItem(whKey)||"[]").find((r:{id:string})=>r.id===warehouseId),{whKey,warehouseId});
+  expect(verified).toMatchObject({applicationId:second,status:"已验证",revision:2});
   await page.getByRole("dialog",{name:"优选申请详情"}).getByRole("button",{name:"关闭",exact:true}).click();
   await page.goto(base+"/my-supply/preferred");
   await expect(page.locator("[data-my-supply]").getByRole("row").filter({hasText:name})).toContainText("待二次优化");
