@@ -1,6 +1,8 @@
 "use client";
 import {withDemoReviewLock} from "./admin-demo-review";
-import {preferredDemoQuotes,projectDemoProviderQuotes} from "./provider-demo-pricing";
+import {preferredDemoQuotes,projectDemoProviderQuotes,readDemoProviderPrice,readDemoDeliveryTerms,type DemoProviderQuote} from "./provider-demo-pricing";
+import {readSelectedCategoryDemo} from "./selected-category-demo";
+import {selectedCategoryForProduct} from "@/lib/workbench/selected-category-contract";
 import {readOwnProducts,ownProductUpdated,type OwnProductRecord} from "./showcase-own-product-data";
 import {SHUOMI_ADAPTATION_TEMPLATE_ID,SHUOMI_ADAPTATION_TEMPLATE_NAME} from "./showcase-agent-template-store";
 import {readOptimizedDatasets,optimizedDatasetsChanged,type OptimizedDataset,type OptimizedDatasetProduct} from "./showcase-optimized-datasets";
@@ -70,15 +72,17 @@ export function projectPreferredPublicationSources(org:string,member:string,rows
  if(!bridgeScope(org,member))return;
  const quotes=preferredDemoQuotes(org,member,rows);
  projectDemoProviderQuotes(quotes);
- for(const row of rows){
+ const seen=new Set<string>();
+ for(const row of [...rows].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))){
   const review=readBridge(org,member,row.id);
   if(row.status!=="已通过"||review?.status!=="已通过")continue;
   for(const p of row.products){
    const productId="OWN-DEMO-"+p.sourceProductId;
+   if(seen.has(productId))continue;seen.add(productId);
    const q=quotes.filter(q=>q.applicationId===row.id&&q.sourceProductId===p.sourceProductId);
    const source:PreferredDemoPublicationSource={schema:1,organizationId:org,memberId:member,applicationId:row.id,productId,versionId:p.versionId,name:p.name,skuCount:p.skuCount,quoteIds:q.map(x=>x.id).sort(),optimizationComplete:row.secondaryOptimization==="已完成",hasProductMaterials:!!p.name.trim()&&!!p.description.trim()&&preferredApprovedImages(p).length>0};
    const k=preferredPublicationSourcePrefix+encodeURIComponent(productId),v=JSON.stringify(source);
-   try{if(localStorage.getItem(k)!==v)localStorage.setItem(k,v)}catch{/* unavailable source cannot authorize publication */}
+   try{const raw=localStorage.getItem(k);const prior=JSON.parse(raw||"null");if(prior?.applicationId===row.id&&prior.optimizationComplete&&!source.optimizationComplete)continue;if(raw!==v)localStorage.setItem(k,v)}catch{/* unavailable source cannot authorize publication */}
   }
  }
 }
@@ -90,7 +94,7 @@ export function isPreferredDemoReleased(org:string,member:string,applicationId:s
   const id="OWN-DEMO-"+product.sourceProductId;
   const source=JSON.parse(localStorage.getItem(preferredPublicationSourcePrefix+encodeURIComponent(id))||"null") as PreferredDemoPublicationSource|null;
   const decision=JSON.parse(localStorage.getItem(preferredPublicationDecisionPrefix+encodeURIComponent(id))||"null");
-  return !!source&&source.schema===1&&source.organizationId===org&&source.memberId===member&&source.applicationId===applicationId&&source.productId===id&&source.versionId===product.versionId&&source.optimizationComplete&&source.hasProductMaterials&&source.skuCount===product.skuCount&&decision?.schema===1&&decision.productId===id&&decision.active===true&&decision.source===JSON.stringify(source)&&Array.isArray(decision.prices)&&decision.prices.length===source.quoteIds.length&&source.quoteIds.length===source.skuCount&&source.quoteIds.every((q,i)=>typeof decision.prices[i]==="string"&&decision.prices[i]===localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+q));
+  return !!selectedCategoryForProduct(readSelectedCategoryDemo(localStorage),id)&&!!source&&source.schema===1&&source.organizationId===org&&source.memberId===member&&source.applicationId===applicationId&&source.productId===id&&source.versionId===product.versionId&&source.optimizationComplete&&source.hasProductMaterials&&source.skuCount===product.skuCount&&decision?.schema===1&&decision.productId===id&&decision.active===true&&decision.source===JSON.stringify(source)&&Array.isArray(decision.prices)&&decision.prices.length===source.quoteIds.length&&source.quoteIds.length===source.skuCount&&source.quoteIds.every((q,i)=>{const quote=JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:quote:"+q)||"null") as DemoProviderQuote|null;return quote?.id===q&&quote.applicationId===applicationId&&quote.sourceProductId===product.sourceProductId&&typeof decision.prices[i]==="string"&&decision.prices[i]===localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+q)&&!!readDemoProviderPrice(quote)&&!!readDemoDeliveryTerms(quote)});
  }catch{return false}
 }
 export const preferredApplicationChanged="shuomi:preferred-applications-changed";
