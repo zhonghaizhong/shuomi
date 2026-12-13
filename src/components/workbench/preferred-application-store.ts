@@ -68,7 +68,7 @@ function shareBridge(org:string,member:string,row:PreferredApplicationRecord,pro
 }
 export const preferredPublicationSourcePrefix="shuomi:preferred-publication-source-demo-v1:";
 export const preferredPublicationDecisionPrefix="shuomi:preferred-publication-decision-demo-v1:";
-export type PreferredDemoPublicationSource={schema:1;organizationId:string;memberId:string;applicationId:string;productId:string;versionId:string;name:string;skuCount:number;quoteIds:string[];optimizationComplete:boolean;hasProductMaterials:boolean};
+export type PreferredDemoPublicationSource={schema:1;organizationId:string;memberId:string;applicationId:string;productId:string;versionId:string;name:string;skuCount:number;quoteIds:string[];optimizationComplete:boolean;hasProductMaterials:boolean;platformSkuIds?:string[]};
 export function projectPreferredPublicationSources(org:string,member:string,rows:readonly PreferredApplicationRecord[]){
  if(!bridgeScope(org,member))return;
  const quotes=preferredDemoQuotes(org,member,rows);
@@ -81,7 +81,7 @@ export function projectPreferredPublicationSources(org:string,member:string,rows
    const productId="OWN-DEMO-"+p.sourceProductId;
    if(seen.has(productId))continue;seen.add(productId);
    const q=quotes.filter(q=>q.applicationId===row.id&&q.sourceProductId===p.sourceProductId);
-   const source:PreferredDemoPublicationSource={schema:1,organizationId:org,memberId:member,applicationId:row.id,productId,versionId:p.versionId,name:p.name,skuCount:p.skuCount,quoteIds:q.map(x=>x.id).sort(),optimizationComplete:row.secondaryOptimization==="已完成",hasProductMaterials:!!p.name.trim()&&!!p.description.trim()&&preferredApprovedImages(p).length>0};
+   const source:PreferredDemoPublicationSource={schema:1,organizationId:org,memberId:member,applicationId:row.id,productId,versionId:p.versionId,name:p.name,skuCount:p.skuCount,quoteIds:q.map(x=>x.id).sort(),optimizationComplete:row.secondaryOptimization==="已完成",hasProductMaterials:!!p.name.trim()&&!!p.description.trim()&&preferredApprovedImages(p).length>0,...(row.supply.warehouseMode==="硕米仓库"&&p.skuSnapshots?.length===p.skuCount?{platformSkuIds:p.skuSnapshots.map(s=>s.skuCode).sort()}: {})};
    const k=preferredPublicationSourcePrefix+encodeURIComponent(productId),v=JSON.stringify(source);
    try{const raw=localStorage.getItem(k);const prior=JSON.parse(raw||"null");if(prior?.applicationId===row.id&&prior.optimizationComplete&&!source.optimizationComplete)continue;if(raw!==v)localStorage.setItem(k,v)}catch{/* unavailable source cannot authorize publication */}
   }
