@@ -605,3 +605,8 @@
 .page[data-eco-page="market"] .points li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page[data-eco-page="market"] .platformPrice{margin-top:auto}
 .page[data-eco-page="market"] .serviceCard>button{margin-top:0}
+
+/* Configured categories scroll horizontally instead of growing vertically. */
+.page[data-eco-page="market"] .marketControls .segments{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:4px}
+.page[data-eco-page="market"] .marketControls .segments button{flex:0 0 auto;white-space:nowrap}
+@media(max-width:1250px){.page[data-eco-page="market"] .marketControls .segments{flex:1 1 100%}}

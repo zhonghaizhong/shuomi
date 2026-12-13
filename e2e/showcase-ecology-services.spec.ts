@@ -578,3 +578,18 @@ test("platform can publish an offline-arranged service without online provider e
  expect(stored.procurement).toMatchObject({saleId:stored.id,supplierCents:20000,serviceId:stored.serviceId});expect(stored.procurement.assignee).toBeUndefined();
  }finally{await buyer.close()}
 });
+
+test("platform category registry controls market labels, order and safe disabling",async({page,context})=>{
+ await page.goto("/shuomi/admin/#ecosystem/ecologyCategories");
+ await expect(page.getByRole("heading",{name:"服务分类管理",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"＋ 新增分类"}).click();const dialog=page.getByRole("dialog");
+ await dialog.getByLabel("分类名称").fill("财税服务");await dialog.getByLabel("展示排序").fill("1");await dialog.getByRole("button",{name:"保存分类"}).click();
+ const row=page.locator("#tablearea tbody tr").filter({hasText:"财税服务"});await expect(row).toContainText("已启用");
+ const buyer=await context.newPage();try{await buyer.goto(root+"/market");await expect(buyer.getByRole("button",{name:"财税服务 0",exact:true})).toBeVisible();
+ const company=page.locator("#tablearea tbody tr").filter({hasText:"公司注册"});await expect(company.getByRole("button",{name:"删除",exact:true})).toBeDisabled();
+ await company.getByRole("button",{name:"编辑",exact:true}).click();await dialog.getByLabel("分类名称").fill("企业设立");await dialog.getByRole("button",{name:"保存分类"}).click();await expect(buyer.getByRole("button",{name:"企业设立 2",exact:true})).toBeVisible();await buyer.getByRole("button",{name:"企业设立 2",exact:true}).click();await expect(buyer.locator('article[class*="serviceCard"]')).toHaveCount(2);
+ const renamed=page.locator("#tablearea tbody tr").filter({hasText:"企业设立"});await renamed.getByRole("button",{name:"编辑",exact:true}).click();await dialog.getByLabel("分类状态").selectOption("off");await dialog.getByRole("button",{name:"保存分类"}).click();await expect(dialog.getByRole("alert")).toContainText("请先转移或下架");await dialog.getByRole("button",{name:"取消",exact:true}).click();
+ await row.getByRole("button",{name:"编辑",exact:true}).click();await dialog.getByLabel("分类状态").selectOption("off");await dialog.getByRole("button",{name:"保存分类"}).click();await expect(buyer.getByRole("button",{name:"财税服务 0",exact:true})).toHaveCount(0);
+ await page.getByRole("tab",{name:"服务产品",exact:true}).click();await page.getByRole("button",{name:"＋ 新增服务"}).click();await expect(dialog.getByLabel("服务分类").locator("option").filter({hasText:"财税服务"})).toHaveCount(0);await dialog.getByRole("button",{name:"取消",exact:true}).click();
+ }finally{await buyer.close()}
+});
