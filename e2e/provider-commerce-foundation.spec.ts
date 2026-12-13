@@ -1911,3 +1911,31 @@ test("assigned warehouse operator submits original platform dispatch; revoked sc
   expect(actual.tracking).toBe("SCOPE-OUT-001");
  }finally{await admin.close()}
 });
+
+
+test("fulfillment versions isolate repeated SKU codes across product sources",async({page})=>{
+ await page.goto("/shuomi/admin/");
+ const result=await page.evaluate(()=>{
+  const skuId="SHARED-SKU",supplierId="DEMO-SUP-A",linkId="legacy:DEMO-SHUOMI-WH-YIWU",warehouseId="DEMO-SHUOMI-WH-YIWU";
+  const rates=Object.fromEntries(["labeling","inspection","packing","dispatch"].map(k=>[k,{basis:"unit",sale:0,settlement:0}]));
+  const row=(productId:string,cents:number)=>({skuId,supplierId,productId,warehouseId,checkout:{supplierCents:cents,customerCents:cents+200}});
+  const a=row("OWN-DEMO-A",1000),b=row("OWN-DEMO-B",2000);
+  const terms=[a,b].map(r=>({skuId,supplierId,productId:r.productId,linkId,supplierCents:r.checkout.supplierCents,customerCents:r.checkout.customerCents,rates,ruleSource:"sku",version:1,at:"2026-12-13T00:00:00Z"}));
+  const api=window as unknown as {
+   readSupplyAgreements:()=>{versions:typeof terms};
+   latestSkuTerm:(d:{versions:typeof terms},r:typeof a)=>typeof terms[number];
+   batchFulfillmentPlan:(d:{versions:typeof terms},rows:typeof a[],mode:string,rates:unknown,overwrite:boolean)=>{t?:{productId:string;supplierCents:number};reason?:string;prior?:number}[];
+  };
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[],versions:terms}));
+  const d=api.readSupplyAgreements();
+  const plan=api.batchFulfillmentPlan(d,[a,b,a],"custom",rates,true);
+  const latest=[api.latestSkuTerm(d,a).supplierCents,api.latestSkuTerm(d,b).supplierCents];
+  localStorage.setItem("shuomi:admin-supply-agreements-demo-v1",JSON.stringify({schema:1,links:[],versions:[...terms,terms[0]]}));
+  let duplicateRejected=false;try{api.readSupplyAgreements()}catch{duplicateRejected=true}
+  return {latest,generated:plan.filter(p=>p.t).map(p=>({productId:p.t!.productId,cents:p.t!.supplierCents,prior:p.prior})),duplicate:plan[2].reason,duplicateRejected};
+ });
+ expect(result.latest).toEqual([1000,2000]);
+ expect(result.generated).toEqual([{productId:"OWN-DEMO-A",cents:1000,prior:1},{productId:"OWN-DEMO-B",cents:2000,prior:1}]);
+ expect(result.duplicate).toContain("SKU来源重复");
+ expect(result.duplicateRejected).toBe(true);
+});
