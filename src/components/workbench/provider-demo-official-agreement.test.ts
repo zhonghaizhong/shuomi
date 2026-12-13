@@ -90,6 +90,23 @@ describe("newly reviewed product partner agreement snapshot",()=>{
   expect(platformMayFulfill({providerPurchase:p})).toBe(false);
   expect(officialCheckoutAgreement(snapshot,10)).toBeUndefined();
  });
+ it("uses only the approved application and matching configuration version for a new partner checkout",()=>{
+  const {snapshot,agreement}=candidate(),linkId="LINK-NEW";
+  const v={...agreement,linkId,applicationId:snapshot.applicationId};
+  storage.set(draftKey,JSON.stringify({schema:1,versions:[v],links:[{id:linkId,supplierId:agreement.supplierId,warehouseId:"W3",mode:"delegated",executorId:"PARTNER-X"}]}));
+  storage.set("shuomi:admin-warehouse-registry-demo-v1",JSON.stringify([{id:"W3",kind:"partner",name:"合作仓",executor:"delegated",owner:"合作方",address:"仓库地址",contact:"联系人"}]));
+  expect(officialCheckoutAgreement(snapshot,10)).toBeUndefined();
+  storage.set(officialApprovalKey,JSON.stringify([{productId:snapshot.productId,skuId:snapshot.skuId,applicationId:snapshot.applicationId,version:1,approvedAt:"2026-12-13T00:00:00Z"}]));
+  expect(approvedPartnerRoute(snapshot.price.providerId,snapshot.ownerMemberId,snapshot.productId,snapshot.skuId,snapshot.applicationId)?.warehouse.id).toBe("W3");
+  const pinned=officialCheckoutAgreement(snapshot,10)!;
+  expect(pinned.agreementId).toBe(agreement.id);
+  expect(pinned.totalCents).toBe(snapshot.totalCents);
+  expect(()=>officialCheckoutAgreement({...snapshot,applicationId:"OTHER"},10)).toThrow();
+  expect(()=>officialCheckoutAgreement(snapshot,1)).toThrow();
+  storage.delete(officialApprovalKey);
+  expect(officialCheckoutAgreement(snapshot,10)).toBeUndefined();
+  expect(()=>verifyPinnedOfficialAgreement({...snapshot,officialAgreement:pinned},2)).not.toThrow();
+ });
  it("rejects changed application, SKU source, supplier, executor, warehouse, price and stock",()=>{
   const {snapshot,agreement}=candidate();
   for(const s of [{...snapshot,applicationId:"OTHER"},{...snapshot,price:{...snapshot.price,itemId:"OTHER:1"}},{...snapshot,skuId:"OTHER"},{...snapshot,warehouse:{...snapshot.warehouse,revision:"DEMO-PARTNER:OTHER"}}])expect(()=>validateOfficialCompatibility(agreement,s,10)).toThrow();
