@@ -91,17 +91,11 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   await admin.locator("#cancel").click();
   await admin.locator('#nav [data-module="ecosystem"]').click();
   await expect(admin).toHaveURL(/#ecosystem\/services$/);
-  const pricingRow=admin.locator("#main tr").filter({hasText:reviewId!});
-  await expect(pricingRow).toHaveCount(1);
-  await pricingRow.getByRole("button",{name:"去核价",exact:true}).click();
-  await expect(admin.locator("#dialog")).toContainText(reviewId!);
-  await admin.getByRole("button",{name:"设置价格",exact:true}).click();
-  await admin.locator("#supplier-mode").selectOption("mixed");
-  await admin.locator("#supplier-rate").fill("20");
-  await admin.locator("#supplier-fixed").fill("5");
-  await expect(admin.locator("#supplier-preview")).toContainText("¥1181.00");
-  await admin.getByRole("button",{name:"确认核价",exact:true}).click();
-  await expect(admin.getByRole("dialog")).toContainText("已核价 ¥1181.00");
+  // The new catalog is platform-owned. A historical quote stays read-only in
+  // the original approval record and must not reappear as a new pricing task.
+  await expect(admin.locator("#main tr").filter({hasText:reviewId!})).toHaveCount(0);
+  await expect(admin.getByRole("button",{name:"去核价",exact:true})).toHaveCount(0);
+  await expect(admin.locator("#tablearea tbody tr")).toHaveCount(3);
   await expect(page.getByRole("heading",{name:"供应验收海外仓",exact:true})).toHaveCount(0);
   await expect(page.locator('article[class*="serviceCard"]')).toHaveCount(3);
   await expect(page.getByText("服务价格：¥ 980 / 次",{exact:true})).toHaveCount(0);
@@ -111,7 +105,16 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  const legacy=await page.evaluate(()=>{
   const join=JSON.parse(localStorage.getItem("shuomi:eco-demo-provider-v1:SM-ENT-000001:admin")!);
   const q=Object.keys(localStorage).filter(k=>k.startsWith("shuomi:provider-pricing-demo-v1:quote:")).map(k=>JSON.parse(localStorage.getItem(k)!)).find(v=>v.applicationId===join.bridgeReviewId&&v.supplierUnitCents===98000);
-  const decision=JSON.parse(localStorage.getItem("shuomi:provider-pricing-demo-v1:decision:"+q.id)!);
+  if(!q||q.kind!=="ecology"||q.organizationId!=="SM-ENT-000001"||q.memberId!=="admin")throw Error("missing historical quote provenance");
+  // Explicitly restore an already-priced legacy transaction fixture, rather
+  // than requiring the removed supplier-driven pricing UI. Preserve the
+  // original amount, source identity and settlement regression below.
+  const key="shuomi:provider-pricing-demo-v1:decision:"+q.id;
+  if(localStorage.getItem(key)!==null)throw Error("unexpected existing pricing decision");
+  const rule={id:"provider-item:"+q.id,version:"legacy-fixture-v1",mode:"mixed" as const,basisPoints:2000,fixedCents:500,fixedBasis:"unit" as const};
+  const decision={schema:1,quoteId:q.id,currency:q.currency,supplierUnitCents:q.supplierUnitCents,customerCents:118100,rule,updatedAt:"2026-12-07T00:00:00.000Z"};
+  localStorage.setItem(key,JSON.stringify(decision));
+  window.dispatchEvent(new Event("shuomi:provider-pricing-demo-changed"));
   return {serviceId:join.id,quote:q,rule:decision.rule,customerCents:decision.customerCents};
  });
  const price=quoteProviderOrder({kind:"ecology",providerId:"SM-ENT-000001",itemId:legacy.quote.itemId,currency:"CNY",quantity:1,supplierUnitCents:legacy.quote.supplierUnitCents,rules:{item:legacy.rule}});
