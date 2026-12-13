@@ -1,6 +1,8 @@
 import {describe,it,expect,beforeEach,vi} from "vitest";
 import {fixedCatalogDemoSnapshot,purchaseExecutor,platformMayFulfill,supplierMayFulfill} from "./showcase-procurement-model";
 import {officialApprovalKey,officialCheckoutAgreement,verifyPinnedOfficialAgreement,approvedPartnerRoute,validateOfficialCompatibility,newPreferredPartnerAgreementId} from "./provider-demo-official-agreement";
+import {demoReturnWarehouse} from "./provider-demo-aftercare";
+vi.mock("./store-binding-demo",async(importOriginal)=>({...await importOriginal<typeof import("./store-binding-demo")>(),readDemoStoreBindings:()=>[{id:"STORE",ownerMemberId:"admin",region:"美国站"}]}));
 const draftKey="shuomi:admin-supply-agreements-demo-v1";
 const s=()=>fixedCatalogDemoSnapshot("SM-ENT-000001","admin","SMYX-DEMO-001","SMYX-001-BK-M","美国",2)!;
 function fixture(){
@@ -106,6 +108,23 @@ describe("newly reviewed product partner agreement snapshot",()=>{
   storage.delete(officialApprovalKey);
   expect(officialCheckoutAgreement(snapshot,10)).toBeUndefined();
   expect(()=>verifyPinnedOfficialAgreement({...snapshot,officialAgreement:pinned},2)).not.toThrow();
+ });
+ it("routes a paid completed return only to the pinned partner warehouse after approval withdrawal",()=>{
+  const {snapshot,agreement}=candidate();
+  const pinned=validateOfficialCompatibility(agreement,snapshot,10);
+  const p={...snapshot,officialAgreement:pinned};
+  const scope={organizationId:snapshot.price.providerId,memberId:snapshot.ownerMemberId};
+  const source={kind:"preferred" as const,id:"PO",storeId:"STORE",originalId:"ORDER"};
+  const key="shuomi:demo-orders:"+scope.organizationId+":STORE";
+  const order={id:"ORDER",storeId:"STORE",purchaseId:"PO",supplyProductId:p.productId,supplySkuId:p.skuId,fulfillmentSource:"硕米优选",purchaseStatus:"已完成",stage:4,shippedAt:"2026-12-13T00:00:00Z",providerPurchase:p,purchaseAmountCny:p.totalCents/100,purchaseCost:{currency:"CNY",quantity:p.price.quantity,country:p.delivery.country,total:p.totalCents/100},purchasePayment:{id:"PO",method:"微信支付",paidAt:"2026-12-13T00:00:00Z",amountCny:p.totalCents/100,status:"模拟支付成功",demo:true}};
+  const saveOrder=(value:unknown)=>storage.set(key,JSON.stringify([value]));
+  storage.delete(officialApprovalKey);
+  saveOrder(order);
+  expect(demoReturnWarehouse(scope,source)).toEqual({kind:"partner",id:"W3",productId:p.productId,skuId:p.skuId});
+  expect(demoReturnWarehouse(scope,{...source,originalId:"OTHER"})).toBeUndefined();
+  for(const value of [{...order,shippedAt:undefined},{...order,purchaseStatus:"运输中"},{...order,purchasePayment:undefined},{...order,fulfillmentSource:"商家自有商品"},{...order,providerPurchase:{...p,warehouse:{...p.warehouse,id:"OTHER"}}},{...order,providerPurchase:{...p,applicationId:"OTHER"}}]){
+   saveOrder(value);expect(demoReturnWarehouse(scope,source)).toBeUndefined();
+  }
  });
  it("rejects changed application, SKU source, supplier, executor, warehouse, price and stock",()=>{
   const {snapshot,agreement}=candidate();
