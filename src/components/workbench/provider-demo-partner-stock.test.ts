@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 import {partnerPurchaseInventory,partnerCatalogInventory,partnerInboundKey,readPartnerStockProjection,syncPartnerStockProjection,partnerStockProjectionKey} from "./provider-demo-partner-stock";
 import {selectedCatalogFixtures} from "./showcase-selected-catalog-fixtures";
-import {officialApprovalKey} from "./provider-demo-official-agreement";
+import {officialApprovalKey,newPreferredPartnerAgreementId,validateOfficialCompatibility} from "./provider-demo-official-agreement";
 import {fixedCatalogDemoSnapshot} from "./showcase-procurement-model";
 import {quoteApprovedPurchase,type PurchaseAgreement} from "@/lib/workbench/provider-purchase-agreement";
 const {cases,commerce,approvedCatalog}=vi.hoisted(()=>({cases:vi.fn(),commerce:vi.fn(),approvedCatalog:vi.fn()}));
@@ -92,6 +92,27 @@ describe("newly reviewed partner inbound sources",()=>{
   expect(partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId)).toBeNull();
   expect(partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId,undefined,"OTHER")).toBeNull();
   expect(partnerPurchaseInventory(org,member,"OTHER",ownScope.productId,ownScope.skuId,undefined,"APP-NEW")).toBeNull();
+ });
+ it("keeps new reviewed product inventory separate throughout pending payment, payment, dispatch and accepted returns",()=>{
+  approvedCatalog.mockReturnValue([application]);
+  const old=JSON.parse(storage.get(partnerInboundKey)!);
+  put(partnerInboundKey,[...old,receipt]);
+  const {order,payment}=fixture(),original=order.providerPurchase;
+  const snapshot={...original,applicationId:application.applicationId,productId:ownScope.productId,skuId:ownScope.skuId,price:{...original.price,itemId:"P:1"},warehouse:{...original.warehouse,kind:"partner" as const,revision:"DEMO-PARTNER:LINK-NEW"}};
+  const a:PurchaseAgreement={...ownScope,id:newPreferredPartnerAgreementId("LINK-NEW",application.applicationId,ownScope.productId,ownScope.skuId),version:1,status:"approved",providerAccountId:org,warehouseKind:"partner",mode:"delegated",executorId:"EXEC",supplierCents:snapshot.price.supplierUnitCents,customerCents:snapshot.price.customerCents/2,rates:{labeling:{basis:"unit",sale:snapshot.delivery.labelingCents,settlement:0},inspection:{basis:"unit",sale:snapshot.delivery.inspectionCents,settlement:0},packing:{basis:"unit",sale:snapshot.delivery.packingCents,settlement:0},dispatch:{basis:"unit",sale:0,settlement:0}}};
+  const next={...order,supplyProductId:ownScope.productId,supplySkuId:ownScope.skuId,providerPurchase:{...snapshot,officialAgreement:validateOfficialCompatibility(a,snapshot,7)}};
+  const position=(exclude?:{storeId:string;orderId:string;purchaseId:string})=>partnerPurchaseInventory(org,member,"W",ownScope.productId,ownScope.skuId,exclude,application.applicationId);
+  const identity={storeId:"STORE",orderId:"ORDER",purchaseId:"PO"};
+  put(orderKey,[next]);
+  expect(position()).toMatchObject({onHand:7,reserved:2,available:5});
+  expect(position(identity)?.available).toBe(7);
+  const paid={...next,purchaseStatus:"待发货",stage:1,purchasePayment:payment};
+  put(orderKey,[paid]);expect(position(identity)).toMatchObject({reserved:2,available:5});
+  put(orderKey,[{...paid,purchaseStatus:"已完成",stage:4,shippedAt:at}]);
+  expect(position()).toMatchObject({onHand:5,outbound:2,reserved:0,available:5});
+  cases.mockReturnValue([{id:"NEW-R",kind:"return_refund",status:"admin_pending",source:{kind:"preferred",id:"PO",storeId:"STORE",originalId:"ORDER"},received:true,returnQuantity:2,inventoryReceipt:{warehouseId:"W",productId:ownScope.productId,skuId:ownScope.skuId,received:2,sellable:1,at}}]);
+  expect(position()).toMatchObject({onHand:6,returned:1,available:6});
+  expect(partnerPurchaseInventory(org,member,"W",scope.productId,scope.skuId)?.available).toBe(8);
  });
  it("rejects missing or mismatched application, supplier, SKU and unreviewed source",()=>{
   approvedCatalog.mockReturnValue([application]);
