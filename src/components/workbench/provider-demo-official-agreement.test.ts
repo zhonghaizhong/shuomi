@@ -2,6 +2,8 @@ import {describe,it,expect,beforeEach,vi} from "vitest";
 import {fixedCatalogDemoSnapshot,purchaseExecutor,platformMayFulfill,supplierMayFulfill} from "./showcase-procurement-model";
 import {officialApprovalKey,officialCheckoutAgreement,verifyPinnedOfficialAgreement,approvedPartnerRoute,validateOfficialCompatibility,newPreferredPartnerAgreementId} from "./provider-demo-official-agreement";
 import {demoReturnWarehouse} from "./provider-demo-aftercare";
+import {readDemoSettlementSources} from "./provider-demo-settlement";
+import {appendRefundAdjustments,closeSettlement,emptySettlementBook} from "@/lib/workbench/provider-settlement";
 vi.mock("./store-binding-demo",async(importOriginal)=>({...await importOriginal<typeof import("./store-binding-demo")>(),readDemoStoreBindings:()=>[{id:"STORE",ownerMemberId:"admin",region:"美国站"}]}));
 const draftKey="shuomi:admin-supply-agreements-demo-v1";
 const s=()=>fixedCatalogDemoSnapshot("SM-ENT-000001","admin","SMYX-DEMO-001","SMYX-001-BK-M","美国",2)!;
@@ -125,6 +127,31 @@ describe("newly reviewed product partner agreement snapshot",()=>{
   for(const value of [{...order,shippedAt:undefined},{...order,purchaseStatus:"运输中"},{...order,purchasePayment:undefined},{...order,fulfillmentSource:"商家自有商品"},{...order,providerPurchase:{...p,warehouse:{...p.warehouse,id:"OTHER"}}},{...order,providerPurchase:{...p,applicationId:"OTHER"}}]){
    saveOrder(value);expect(demoReturnWarehouse(scope,source)).toBeUndefined();
   }
+ });
+ it("retains a closed paid partner purchase for negative supplier settlement without reopening it",()=>{
+  vi.stubGlobal("window",{});
+  const {snapshot,agreement}=candidate(),at="2026-12-13T00:00:00Z";
+  const p={...snapshot,officialAgreement:validateOfficialCompatibility(agreement,snapshot,10)};
+  const scope={organizationId:p.price.providerId,memberId:p.ownerMemberId};
+  const source={kind:"preferred" as const,id:"PO",storeId:"STORE",originalId:"ORDER"};
+  const key="shuomi:demo-orders:"+scope.organizationId+":STORE";
+  const order={id:"ORDER",storeId:"STORE",purchaseId:"PO",supplyProductId:p.productId,supplySkuId:p.skuId,fulfillmentSource:"硕米优选",purchaseStatus:"已完成",stage:4,shippedAt:at,purchaseCompletedAt:at,providerPurchase:p,purchaseAmountCny:p.totalCents/100,purchaseCost:{currency:"CNY",quantity:p.price.quantity,country:p.delivery.country,total:p.totalCents/100},purchasePayment:{id:"PO",method:"微信支付",paidAt:at,amountCny:p.totalCents/100,status:"模拟支付成功",demo:true}};
+  const terms={days:0,note:"演示协议",at},input={id:"SET-1",cutoff:at,now:at};
+  storage.set(key,JSON.stringify([order]));
+  const original=closeSettlement(emptySettlementBook(scope.organizationId,"preferred","CNY"),readDemoSettlementSources(scope,"preferred",terms),input);
+  expect(original.statements[0].payableCents).toBe(p.price.supplierCents);
+  storage.set(key,JSON.stringify([{...order,purchaseStatus:"已关闭"}]));
+  storage.set("shuomi:provider-aftercare-demo-v1:SM-ENT-000001:admin",JSON.stringify([{id:"R",source,status:"completed",reason:"已确认退款",paymentReference:"REFUND-DEMO-R",approvedCents:100,supplierCents:60,refundAt:at}]));
+  const sources=readDemoSettlementSources(scope,"preferred",terms);
+  expect(sources[0].order).toMatchObject({id:"PO",fulfillment:"pending",refunds:[{id:"R",supplierCents:60}]});
+  const adjusted=appendRefundAdjustments(original,sources,at);
+  expect(adjusted.lines.at(-1)).toMatchObject({kind:"refund_adjustment",amountCents:-60});
+  expect(appendRefundAdjustments(adjusted,sources,at)).toBe(adjusted);
+  expect(adjusted.statements[0]).toEqual(original.statements[0]);
+  storage.set(key,JSON.stringify([{...order,providerPurchase:{...p,officialAgreement:undefined}}]));
+  expect(()=>readDemoSettlementSources(scope,"preferred",terms)).toThrow("合作仓结算缺少原成交协议");
+  storage.set(key,JSON.stringify([order,{...order,id:"OTHER"}]));
+  expect(()=>readDemoSettlementSources(scope,"preferred",terms)).toThrow("采购结算编号重复");
  });
  it("rejects changed application, SKU source, supplier, executor, warehouse, price and stock",()=>{
   const {snapshot,agreement}=candidate();
