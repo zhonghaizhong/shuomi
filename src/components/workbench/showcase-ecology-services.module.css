@@ -87,7 +87,7 @@
 .recordRow time{color:#acabc1;font-size:13px}
 .recordRow button{min-height:32px;padding:0 12px;font-size:13px}
 .status{display:inline-flex;align-items:center;justify-content:center;min-width:92px;min-height:27px;padding:3px 12px;border-radius:6px;background:#234460;color:#93d3ff;font-size:13px;font-weight:650}
-.status[data-status="待确认"],.status[data-status="待验收"]{background:#543f28;color:#ffbe70}
+.status[data-status="待补充资料"],.status[data-status="待验收"]{background:#543f28;color:#ffbe70}
 .status[data-status="已完成"]{background:#234938;color:#8de3aa}
 .empty{padding:22px;border:1px solid #555a73;border-radius:6px;color:#bdbbd1;background:#34384e}
 .joinHero{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:156px;padding:22px 24px}
@@ -184,7 +184,7 @@
 :global(.light) .page .serviceCard>button{color:#5143bc}
 :global(.light) .page .cardHead h2{color:#5143bc}
 :global(.light) .page .recordRow .status{color:#146a96;background:#e2f2fd}
-:global(.light) .page .recordRow .status[data-status="待确认"],:global(.light) .page .recordRow .status[data-status="待验收"]{color:#905b1a;background:#fff0d9}
+:global(.light) .page .recordRow .status[data-status="待补充资料"],:global(.light) .page .recordRow .status[data-status="待验收"]{color:#905b1a;background:#fff0d9}
 :global(.light) .page .recordRow .status[data-status="已完成"]{color:#12764e;background:#dff5e8}
 :global(.light) .dialogBody h3,:global(.light) .drawer .dialogBody h3,:global(.light) .dialogBody .drawerSummary h3{color:#444050}
 :global(.light) .dialogBody p,:global(.light) .drawer .dialogBody p,:global(.light) .dialogBody .dialogServiceHeader p,:global(.light) .dialogBody .disclaimer{color:#6f6b7d}
