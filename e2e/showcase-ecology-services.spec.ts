@@ -76,6 +76,13 @@ test("service details and request onboarding save a local demo record and suppor
  await expect(purchase).toContainText("¥450.00");
  await expect(purchase).toContainText("待接单");
  await expect(purchase).not.toContainText("demo@example.test");
+ await purchase.getByRole("button",{name:"查看",exact:true}).click();
+ const pd=admin.getByRole("dialog",{name:"服务采购详情"});await expect(pd).toContainText("关联销售订单及采购凭证");await expect(pd).toContainText("PAY-DEMO-");await expect(pd).toContainText("尚未分配");await expect(pd).not.toContainText("demo@example.test");await pd.getByRole("button",{name:"关闭",exact:true}).click();
+ await admin.getByLabel("采购状态",{exact:true}).selectOption("已完成");await expect(purchase).toHaveCount(0);
+ await admin.getByRole("button",{name:"重置",exact:true}).click();await expect(purchase).toHaveCount(1);
+ await admin.getByLabel("搜索采购订单").fill("不存在的采购编号");await admin.getByRole("button",{name:"确定",exact:true}).click();await expect(purchase).toHaveCount(0);
+ await admin.getByRole("button",{name:"重置",exact:true}).click();await expect(purchase).toHaveCount(1);
+
  await admin.reload();await expect(purchase).toHaveCount(1);
  await admin.close();
  await expect(modal.getByRole("button",{name:"模拟推进至下一阶段"})).toHaveCount(0);
