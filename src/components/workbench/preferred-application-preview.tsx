@@ -7,6 +7,7 @@ import {
  readPreferredCandidates,readPreferredApplications,submitPreferredDemoApplicationLocked,simulatePreferredReviewLocked,completePreferredSecondaryOptimizationDemo,
  type PreferredApplicationRecord,type PreferredSupply,type PreferredCandidate
 } from "./preferred-application-store";
+import {readPreferredWarehouseRegister,findVerifiedPreferredWarehouse} from "./preferred-warehouse-register";
 import styles from "./preferred-application-preview.module.css";
 
 type View="products"|"records";
@@ -43,11 +44,10 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    const saved=JSON.parse(localStorage.getItem(supplierKey)||"null") as {name?:string;contact?:string;phone?:string;location?:string;agreement?:boolean}|null;
    setSupplierSaved(Boolean(saved?.name&&saved?.contact&&saved?.agreement));
   }catch{setSupplierSaved(false)}
-  try{
-   const rows:unknown=JSON.parse(localStorage.getItem(warehousesKey)||"[]");
-   setWarehouseOptions(Array.isArray(rows)?rows.filter((x):x is {id:string;name:string;address:string;status:"已验证"|"待验证"|"验证失效"}=>Boolean(x&&typeof x==="object"&&typeof x.id==="string"&&typeof x.name==="string"&&["已验证","待验证","验证失效"].includes(x.status))):[]);
-  }catch{setWarehouseOptions([])}
- },[supplierKey,warehousesKey]);
+  const refreshWarehouses=()=>{try{setWarehouseOptions(readPreferredWarehouseRegister(organizationId))}catch{setWarehouseOptions([])}};
+  refreshWarehouses();const changed=(e:StorageEvent)=>{if(e.key===null||e.key===warehousesKey){refreshWarehouses();setRevision(v=>v+1)}};
+  window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);
+ },[organizationId,supplierKey,warehousesKey]);
  useEffect(()=>{
   const refresh=(event:Event)=>{
    const scope=(event as CustomEvent<{organizationId:string;memberId:string}>).detail;
@@ -129,10 +129,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
    try{
     localStorage.setItem(supplierKey,JSON.stringify({name:supply.supplierName,contact:supply.supplierContact,phone:supply.supplierPhone,location:supply.supplierLocation,agreement:supply.supplierAgreement,status:"资料已提交·待后台审核"}));
     setSupplierSaved(true);
-    if(supply.supplyKind==="现货"&&supply.warehouseMode==="新增自有仓"){
-     const next={id:"WH-DEMO-"+Date.now().toString(36),name:supply.warehouseName?.trim()||"",address:supply.warehouseAddress?.trim()||"",status:"待验证" as const};
-     const updated=[...warehouseOptions,next];localStorage.setItem(warehousesKey,JSON.stringify(updated));setWarehouseOptions(updated);
-    }
+    setWarehouseOptions(readPreferredWarehouseRegister(organizationId));
    }catch{/* Application record remains in scoped browser session; no backend onboarding claim. */}
    setApplicationOpen(false);setSelected([]);setSupply(emptyPreferredSupply);
    setView("records");setRecordFilter("全部状态");setRecordPage(1);setRecordDetail(record.id);
@@ -302,7 +299,7 @@ export function PreferredApplicationPreview({pathname,organizationId="SM-ENT-000
   {activeRecord?<div className={styles.backdrop} onMouseDown={e=>{if(e.target===e.currentTarget)setRecordDetail(null)}}>
    <section className={styles.modal} role="dialog" aria-modal="true" aria-label="优选申请详情">
     <header><div><small>{activeRecord.id}</small><h2>申请审核详情</h2><p>申请时间：{formatDate(activeRecord.createdAt)}</p></div><button type="button" onClick={()=>setRecordDetail(null)}>关闭</button></header>
-    <div className={styles.recordDetail}><Status value={activeRecord.status}/><p>{activeRecord.reviewNote}</p><strong>申请商品（{activeRecord.products.length}）</strong>{activeRecord.products.map(p=><div key={p.sourceProductId}><span>{p.name}</span><small>{p.versionName} · {p.platform} / {p.site}</small></div>)}<p>供货类型：{activeRecord.supply.supplyKind??"未分类"} · 可售 / 可接单量 {activeRecord.supply.stock} · 起订量 {activeRecord.supply.moq} · {activeRecord.supply.dispatch}</p><p>仓储方式：{activeRecord.supply.warehouseMode??"按单生产"}{activeRecord.supply.warehouseName?" · "+activeRecord.supply.warehouseName:""} · 结算币种：{activeRecord.supply.currency??"—"} · 起始供货价：{activeRecord.supply.unitPrice??"—"}</p></div>
+    <div className={styles.recordDetail}><Status value={activeRecord.status}/><p>{activeRecord.reviewNote}</p><strong>申请商品（{activeRecord.products.length}）</strong>{activeRecord.products.map(p=><div key={p.sourceProductId}><span>{p.name}</span><small>{p.versionName} · {p.platform} / {p.site}</small></div>)}<p>供货类型：{activeRecord.supply.supplyKind??"未分类"} · 可售 / 可接单量 {activeRecord.supply.stock} · 起订量 {activeRecord.supply.moq} · {activeRecord.supply.dispatch}</p><p>仓储方式：{findVerifiedPreferredWarehouse(organizationId,activeRecord.supply)?"已验证自有仓":activeRecord.supply.warehouseMode??"按单生产"}{activeRecord.supply.warehouseName?" · "+activeRecord.supply.warehouseName:""}{activeRecord.supply.warehouseId?" · "+(warehouseOptions.find(w=>w.id===activeRecord.supply.warehouseId)?.status??"仓库待核实"):""} · 结算币种：{activeRecord.supply.currency??"—"} · 起始供货价：{activeRecord.supply.unitPrice??"—"}</p></div>
     {activeRecord.status==="已通过"&&activeRecord.secondaryOptimization!=="已完成"?<div className={styles.demoReview}><strong>通过审核后 · 二次优化</strong><p>使用官方「硕米适配」模板进行演示字段整理，完成后仍需平台核价及确认上架。真实模型执行尚未接入。</p><button type="button" className={styles.primary} onClick={runSecondary}>执行官方模板二次优化（演示）</button></div>:null}
     {activeRecord.status==="待审核"?<div className={styles.demoReview}><strong>仅供验收的模拟审核</strong><p>真实用户不能自行审批商品。此操作仅演示优选申请审核，审核通过后仍须完成官方模板二次优化。</p><textarea aria-label="演示驳回原因" value={reviewReason} onChange={e=>setReviewReason(e.target.value)} placeholder="未通过原因（选填）"/><div><button type="button" onClick={()=>review("未通过")}>演示审核不通过</button><button type="button" className={styles.primary} onClick={()=>review("已通过")}>演示审核通过</button></div></div>:null}
     {error?<p role="alert">{error}</p>:null}
