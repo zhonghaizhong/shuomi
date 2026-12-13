@@ -355,6 +355,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await supplier.goto(base+"/my-supply/ecology");
   const workspace=supplier.locator("[data-my-supply]");
   await workspace.getByRole("button",{name:"订单管理",exact:true}).click();
+  await expect(workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button")).toHaveCount(5);
+  await expect(workspace.getByRole("columnheader",{name:"下单时间",exact:true})).toBeVisible();
+  await expect(workspace.getByRole("button",{name:"上一页",exact:true})).toBeDisabled();
   const row=workspace.getByRole("row").filter({hasText:"中国公司注册"});
   await expect(row).toHaveCount(0);
   await modal.getByRole("button",{name:"模拟支付成功",exact:true}).click();
@@ -404,7 +407,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   const reserved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:SM-ENT-000001:admin")||"[]")[0].procurement);
   expect(reserved.assignee).toBeUndefined();
   expect(reserved.dispatchHistory.map((d:{mode:string})=>d.mode)).toEqual(["paused","reserved"]);
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"接单",exact:true}).click();
   const detail=supplier.getByRole("dialog",{name:"供应记录详情"});
   await expect(detail).not.toContainText("buyer@example.test");
   await expect(detail).not.toContainText("DEMO-PRIVATE");
@@ -474,7 +477,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
    await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"{}").books?.ecology?.statements?.at(-1)?.payableCents,ledgerKey)).toBe(5000);
    return;
   }
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"提交交付",exact:true}).click();
   await expect(detail.getByRole("button",{name:"提交交付（演示）"})).toBeDisabled();
   await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
   await admin.getByRole("button",{name:"核验办理资料"}).click();
@@ -483,9 +486,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await detail.getByLabel("交付成果说明").fill("第一次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待硕米审核");
-  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待硕米审核/}).click();
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待验收/}).click();
   await expect(row).toHaveCount(1);
-  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待硕米审核/}).click();
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待验收/}).click();
   await expect(modal.getByRole("button",{name:"确认验收（演示）"})).toHaveCount(0);
   await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
   const purchase=admin.locator("#tablearea tbody tr");
@@ -495,8 +498,8 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(admin.getByRole("dialog")).toContainText("第一次演示成果");
   await admin.locator("#ecoDeliveryNote").fill("补充演示成果说明");
   await admin.getByRole("button",{name:"退回重做"}).click();
-  await expect(row).toContainText("服务中");
-  await row.getByRole("button",{name:"去处理"}).click();
+  await expect(row).toContainText("待重新交付");
+  await row.getByRole("button",{name:"重新交付",exact:true}).click();
   await expect(detail).toContainText("补充演示成果说明");
   await detail.getByLabel("交付成果说明").fill("第二次演示成果");
   await detail.getByRole("button",{name:"提交交付（演示）"}).click();
@@ -507,9 +510,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(modal).toContainText("第二次演示成果");
   await expect(modal).not.toContainText("第一次演示成果");
   await expect(row).toContainText("待客户验收");
-  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待客户验收/}).click();
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待验收/}).click();
   await expect(row).toHaveCount(1);
-  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待客户验收/}).click();
+  await workspace.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/待验收/}).click();
   await modal.getByRole("button",{name:"确认验收（演示）"}).click();
   await expect(row).toContainText("已完成");
   await expect(purchase).toContainText("已完成");
