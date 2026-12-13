@@ -1,6 +1,6 @@
 /** Pure candidate ranking for ecology dispatch; callers must supply verified eligibility.
  * Region codes are hierarchical country / province / city identifiers from a shared directory.
- * No automatic assignment, identity authorization or timeout expansion is performed here.
+ * No automatic assignment or identity authorization is performed here.
  */
 export type EcologyDispatchPriority = "customer" | "service" | "pool";
 export type EcologyDispatchCandidate = {
@@ -32,4 +32,46 @@ export function rankEcologyDispatchCandidates(
     .map(c => ({ ...c, rank: ecologyLocalityRank(target, c.verifiedLocation) }))
     .sort((a,b) => b.rank - a.rank || a.providerId.localeCompare(b.providerId) ||
       a.qualificationId.localeCompare(b.qualificationId));
+}
+
+/** Evaluate an explicit, immutable order policy against current eligible candidates.
+ * The caller must recheck the result under the order's claim transaction.
+ * No qualified candidates means manual allocation; a timeout never relaxes eligibility.
+ */
+export type EcologyDispatchPolicy = {
+  priority: EcologyDispatchPriority;
+  waitMinutes: number;
+  expand: boolean;
+};
+export function evaluateEcologyDispatchWindow(
+  candidates: readonly EcologyDispatchCandidate[],
+  policy: EcologyDispatchPolicy,
+  startedAt: string,
+  nowMs: number,
+  verifiedCustomerRegion?: string,
+  serviceTargetRegion?: string,
+) {
+  const ranked = rankEcologyDispatchCandidates(candidates, policy.priority,
+    verifiedCustomerRegion, serviceTargetRegion);
+  const started = Date.parse(startedAt);
+  if (!Number.isFinite(started) || !Number.isFinite(nowMs) || nowMs < started ||
+      !Number.isSafeInteger(policy.waitMinutes) || policy.waitMinutes < 1 ||
+      policy.waitMinutes > 10080 || typeof policy.expand !== "boolean" ||
+      !["customer","service","pool"].includes(policy.priority)) {
+    return { state: "review" as const, candidates: [] as typeof ranked };
+  }
+  if (!ranked.length) return { state: "manual" as const, candidates: ranked };
+  const target = policy.priority === "customer" ? verifiedCustomerRegion :
+    policy.priority === "service" ? serviceTargetRegion : undefined;
+  if (policy.priority === "pool" || !validLocation(target))
+    return { state: "pool" as const, candidates: ranked };
+  const depth = target.split("-").length;
+  const elapsed = Math.floor((nowMs - started) / (policy.waitMinutes * 60000));
+  const minimumRank = policy.expand ? Math.max(0, depth - elapsed) : depth;
+  const available = ranked.filter(c => c.rank >= minimumRank);
+  return {
+    state: available.length ? (minimumRank === 0 ? "pool" as const : "priority" as const) :
+      policy.expand ? "waiting" as const : "manual" as const,
+    candidates: available,
+  };
 }
