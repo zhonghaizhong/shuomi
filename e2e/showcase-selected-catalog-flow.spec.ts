@@ -258,10 +258,15 @@ test("selected market reflects admin category assignment and renaming without ch
  await expect(market.locator('[data-selected-product="SMYX-DEMO-001"]')).toBeVisible();
  const admin=await context.newPage();
  try{
-  await admin.goto("/shuomi/admin/#supply/selectedCategories");
+  await admin.goto("/shuomi/admin/#supply/selected");
+  await expect(admin.locator('#main [data-tab="selectedCategories"]')).toHaveCount(0);
+  await admin.locator("#openSelectedCategories").click();
+  await expect(admin.locator("#dialog")).toContainText("优选品类管理");
   await admin.locator("#selectedCategoryAdd").click();
   await admin.locator("#selectedCategoryName").fill("运营自定义品类");
   await admin.locator("#selectedCategorySave").click();
+  await expect(admin.locator("#dialog tbody")).toContainText("运营自定义品类");
+  await admin.locator("#cancel").click();
   await expect(admin.locator("#dialog")).not.toBeVisible();
   // Explicit inventory projection, same source product ID as the existing demo catalog.
   await admin.evaluate(()=>{
@@ -279,9 +284,11 @@ test("selected market reflects admin category assignment and renaming without ch
   await expect(market.locator("[data-selected-product]")).toHaveCount(1);
   await expect(market.locator('[data-selected-product="SMYX-DEMO-001"]')).toBeVisible();
   await admin.locator("#openSelectedCategories").click();
-  await admin.locator("#main tbody tr").filter({hasText:"运营自定义品类"}).getByRole("button",{name:"编辑",exact:true}).click();
+  await admin.locator("#dialog tbody tr").filter({hasText:"运营自定义品类"}).getByRole("button",{name:"编辑",exact:true}).click();
   await admin.locator("#selectedCategoryName").fill("运营品类已更名");
   await admin.locator("#selectedCategorySave").click();
+  await expect(admin.locator("#dialog tbody")).toContainText("运营品类已更名");
+  await admin.locator("#cancel").click();
   await expect(admin.locator("#dialog")).not.toBeVisible();
   await expect(category.locator("option:checked")).toHaveText("运营品类已更名");
   await expect(market.locator("[data-selected-product]")).toHaveCount(1);
