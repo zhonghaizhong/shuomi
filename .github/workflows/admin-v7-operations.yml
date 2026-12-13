@@ -1,9 +1,9 @@
 name: Verify admin V7 operations monitoring
 on:
   push:
-    branches: [admin-v7-operations-monitoring]
+    branches: [admin-v7-operations-monitoring, integration/full-admin-commerce-20261213]
   pull_request:
-    branches: [main]
+    branches: [main, integration/full-admin-commerce-20261213]
     paths:
       - 'src/components/workbench/admin-operations-projection.ts'
       - 'showcase/public/admin/index.html'
