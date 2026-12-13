@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import {credentialsReady,credentialEvidenceValid,validCredentialPolicy,type CredentialPolicy,type CredentialApproval} from "./ecology-credentials";
 import { ecologyLocalityRank, rankEcologyDispatchCandidates, evaluateEcologyDispatchWindow, ecologyQualifiedCandidates, ecologyCanViewAssignedOrder, ecologyCoverageAllows, ecologyPoolCandidates, ecologySupplierPoolProjection, type EcologyPoolOrder } from "./ecology-dispatch-region";
 
 const candidate = (providerId: string, verifiedLocation: string, eligible = true) =>
@@ -134,5 +135,27 @@ describe("shared procurement pool",()=>{
   const assigned={...order,status:"服务中",assignee:{...a,qualificationId:"qa"}};
   expect(ecologySupplierPoolProjection([assigned],a,identities,qualifications,now)[0]?.canClaim).toBe(false);
   expect(ecologySupplierPoolProjection([assigned],b,identities,qualifications,now+90*60000)).toEqual([]);
+ });
+});
+
+describe("optional professional credentials are independent of location",()=>{
+ const now=Date.parse("2026-12-13T12:00:00Z");
+ const policy:CredentialPolicy={requirements:[{id:"cred-a",name:"演示专项证明",description:"仅模拟",expiryRequired:true},{id:"cred-b",name:"演示授权",description:"仅模拟",expiryRequired:false}]};
+ const approval:CredentialApproval={policy,reviewedAt:"2026-12-01T00:00:00Z",evidence:[{requirementId:"cred-a",demoAttachment:true,expiresOn:"2026-12-13"},{requirementId:"cred-b",demoAttachment:true}]};
+ it("does not require credentials for ordinary services",()=>{
+  expect(credentialsReady(undefined,undefined,now)).toBe(true);
+  expect(credentialsReady({requirements:[]},undefined,now)).toBe(true);
+ });
+ it("requires every proof, valid expiry and explicit approval",()=>{
+  expect(validCredentialPolicy(policy)).toBe(true);
+  expect(credentialsReady(policy,undefined,now)).toBe(false);
+  expect(credentialEvidenceValid(policy,approval.evidence.slice(0,1),now)).toBe(false);
+  expect(credentialEvidenceValid(policy,[{requirementId:"cred-a",demoAttachment:true},approval.evidence[1]],now)).toBe(false);
+  expect(credentialsReady(policy,approval,now)).toBe(true);
+  expect(credentialsReady(policy,approval,Date.parse("2026-12-14T00:00:00Z"))).toBe(false);
+ });
+ it("requires re-review when current policy differs from the approved snapshot",()=>{
+  expect(credentialsReady({requirements:policy.requirements.map(r=>({...r,description:"新版要求"}))},approval,now)).toBe(false);
+  expect(credentialEvidenceValid(policy,[{...approval.evidence[0],expiresOn:"2027-02-30"},approval.evidence[1]],now)).toBe(false);
  });
 });
