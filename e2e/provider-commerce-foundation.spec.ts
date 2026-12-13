@@ -146,11 +146,11 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   const row=workspace.getByRole("row").filter({hasText:orderId});
   await expect(row).toContainText("¥980.00");
   await expect(row).toContainText("待接单");
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"接单",exact:true}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"确认需求（演示）"}).click();
   await expect(row).toContainText("服务中");
   await expect(dialog).toContainText("服务中");
-  await row.getByRole("button",{name:"去处理"}).click();
+  await row.getByRole("button",{name:"提交交付",exact:true}).click();
   await supplier.getByRole("dialog").getByRole("button",{name:"提交交付（演示）"}).click();
   await expect(row).toContainText("待客户验收");
   await dialog.getByRole("button",{name:"确认验收（演示）"}).click();
@@ -235,7 +235,8 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
   await after.getByRole("button",{name:"申请售后",exact:true}).click();
   await expect(after.getByRole("option",{name:"退货退款"})).toHaveCount(0);
   await after.getByLabel("申请退款金额（元）").fill("100");
-  await after.getByLabel("售后原因").fill("服务未满足约定");
+  await after.getByLabel("服务售后原因",{exact:true}).selectOption("服务质量问题");
+  await after.getByLabel("售后原因",{exact:true}).fill("服务未满足约定");
   await after.getByRole("button",{name:"提交售后申请"}).click();
   await expect(after).toContainText("待供货商处理");
   await workspace.getByRole("button",{name:"售后管理",exact:true}).click();
