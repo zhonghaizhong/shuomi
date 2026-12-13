@@ -1134,6 +1134,29 @@ test("warehouse inventory projection separates reservations and physical stock f
  expect(actual).toBeLessThanOrEqual(900);expect(reserved).toBeGreaterThanOrEqual(0);expect(available).toBe(Math.max(0,actual-reserved));
 });
 
+test("corrupt platform replenishment fails closed on client and admin without blocking independent self warehouse",async({page,context})=>{
+ const key="shuomi:demo-replenishment-v1:SM-ENT-000001:admin";
+ await page.goto("/shuomi/#/workbench/my-supply/preferred");
+ const root=page.locator("[data-my-supply]");
+ const platform=root.getByRole("row").filter({hasText:"SMYX-DEMO-001"}),supplier=root.getByRole("row").filter({hasText:"SMYX-DEMO-002"});
+ await expect(platform).toContainText("可售");
+ await expect(supplier).toContainText("可售");
+ const raw=await page.evaluate(k=>{const before=localStorage.getItem(k);localStorage.setItem(k,'{"invalid":true}');return before},key);
+ await page.reload();
+ await expect(platform).toContainText("库存待核实");
+ await expect(supplier).toContainText("可售");
+ await expect(supplier).not.toContainText("库存待核实");
+ const admin=await context.newPage();
+ try{
+  await admin.goto("/shuomi/admin/#supply/replenishment");
+  await expect(admin.locator("#main")).toContainText("补货记录异常");
+  expect(await admin.evaluate(k=>localStorage.getItem(k),key)).toBe('{"invalid":true}');
+  await admin.evaluate(({key,raw})=>{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw)},{key,raw});
+  await expect(platform).toContainText("可售");
+  await expect(platform).not.toContainText("库存待核实");
+ }finally{await admin.close()}
+});
+
 test("platform warehouse outbound is processed through original paid purchase, never supplier dispatch",async({page,context})=>{
  const base="/shuomi/#/workbench";await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/preferred");
  await page.getByRole("button",{name:"订单管理",exact:true}).click();
