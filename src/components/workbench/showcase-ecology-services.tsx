@@ -470,7 +470,7 @@ export function EcologyServiceEditorPreview(){
  const service:Service={id:draft.id||"editor-preview",name:draft.name||"服务名称",category:draft.category||"服务分类",description:draft.description||(!d?base?.description:undefined)||"填写服务简介后显示",points:d?d.points.filter(Boolean):base?.points??[],color:d?.color??base?.color??"#7367F0",Icon:d?serviceIcons[d.icon as keyof typeof serviceIcons]:base?.Icon??Building2,providerNote:d?.detail||base?.providerNote||"填写服务详细介绍后显示",display:d,scope:draft.scope,finalCents:draft.saleCents};
  return <div className={draft.light?"light":""}><main className={styles.page+" "+styles.editorPreview} data-eco-page="market" data-ecology-editor-preview>
   <div className={styles.editorPreviewTabs}><button type="button" aria-pressed={mode==="card"} onClick={()=>setMode("card")}>商城卡片</button><button type="button" aria-pressed={mode==="detail"} onClick={()=>setMode("detail")}>服务详情</button></div>
-  {mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>立即购买</button></footer></div></section>}
+  {mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>填写资料</button></footer></div></section>}
  </main></div>;
 }
 
@@ -671,9 +671,9 @@ export function ShowcaseEcologyServices({ pathname, navigate,organizationId,memb
 
     {dialog?.kind==="service" && <AccessibleDialog key={"service:"+dialog.service.id} title={dialog.service.name+" · 服务详情"} onClose={()=>setDialog(null)}>
       <EcologyServiceDetail service={dialog.service}/>
-      <footer className={styles.dialogActions}><button type="button" onClick={()=>setDialog(null)}>关闭</button><button type="button" className={styles.primary} disabled={!services.some(s=>s.id===dialog.service.id)&&dialog.service.finalCents===undefined} onClick={()=>{setPaymentMethod("alipay");setDialog({kind:"request",service:dialog.service})}}>立即购买</button></footer>
+      <footer className={styles.dialogActions}><button type="button" onClick={()=>setDialog(null)}>关闭</button><button type="button" className={styles.primary} disabled={!services.some(s=>s.id===dialog.service.id)&&dialog.service.finalCents===undefined} onClick={()=>{setPaymentMethod("alipay");setDialog({kind:"request",service:dialog.service})}}>填写资料</button></footer>
     </AccessibleDialog>}
-    {dialog?.kind==="request" && <AccessibleDialog key={"request:"+dialog.service.id} title="购买服务 · 填写需求" onClose={()=>setDialog(null)}>
+    {dialog?.kind==="request" && <AccessibleDialog key={"request:"+dialog.service.id} title="填写办理资料" onClose={()=>setDialog(null)}>
       <div className={styles.requestIntro}><strong>{dialog.service.name}</strong><p>填写业务需求，创建服务申请并在「我的服务」追踪办理进度。</p></div>
       {dialog.service.finalCents!==undefined&&<div className={styles.requestIntro}><strong>硕米服务价：¥{(dialog.service.finalCents/100).toFixed(2)}</strong><p>确认需求后进入统一模拟收银台，不发生真实付款。</p></div>}
       {commerceError&&<p role="alert">{commerceError}</p>}
