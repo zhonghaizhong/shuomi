@@ -42,11 +42,16 @@ export type PreferredCandidate={
  lastRejected?:string;
 };
 const key=(org:string,member:string)=>"shuomi:preferred-applications-demo-v2:"+encodeURIComponent(org)+":"+encodeURIComponent(member);
-// Explicit administrator-demo workspace only. Do not share supplier contacts, phone, address, prices or documents.
+// Explicit administrator-demo workspace only. Share a bounded product summary, never supplier contacts, phone, street address, prices or documents.
 export const preferredReviewBridgePrefix="shuomi:admin-review-demo-v1:selection:";
 const bridgeScope=(org:string,member:string)=>org==="SM-ENT-000001"&&member==="admin";
 const bridgeKey=(id:string)=>preferredReviewBridgePrefix+encodeURIComponent(id);
-type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[]};
+type PreferredReviewSummary={products:{name:string;skuCodes:string[];versionName:string}[];supplyKind:string;warehouseMode:string;origin:string;dispatch:string;agreement:boolean};
+function preferredReviewSummary(row:PreferredApplicationRecord):PreferredReviewSummary|undefined{
+ if(row.products.length>100||row.products.some(p=>p.skuCount>256))return undefined;
+ return {products:row.products.map(p=>({name:p.name.slice(0,200),skuCodes:(p.skuSnapshots?.map(s=>s.skuCode)??[]).slice(0,256).map(s=>s.slice(0,128)),versionName:p.versionName.slice(0,200)})),supplyKind:row.supply.supplyKind??"",warehouseMode:row.supply.warehouseMode??"",origin:row.supply.origin.slice(0,200),dispatch:row.supply.dispatch.slice(0,200),agreement:row.supply.supplierAgreement===true};
+}
+type BridgeReview={schema:1;section:"selectionReview";id:string;organizationId:string;memberId:string;productCount:number;skuCount:number;createdAt:string;status:PreferredDecision;updatedAt:string;reviewNote?:string;productKeys?:string[];preferredSummary?:PreferredReviewSummary};
 function readBridge(org:string,member:string,id:string):BridgeReview|null{
  if(!bridgeScope(org,member))return null;
  try{const x=JSON.parse(localStorage.getItem(bridgeKey(id))||"null");return x?.schema===1&&x.section==="selectionReview"&&x.id===id&&x.organizationId===org&&x.memberId===member&&["待审核","已通过","未通过"].includes(x.status)?x:null}catch{return null}
@@ -54,7 +59,7 @@ function readBridge(org:string,member:string,id:string):BridgeReview|null{
 function shareBridge(org:string,member:string,row:PreferredApplicationRecord,productKeys?:string[]){
  if(!bridgeScope(org,member))return;
  try{const old=readBridge(org,member,row.id);if(old&&old.status!=="待审核")return;
- const record:BridgeReview={schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),...((productKeys||old?.productKeys)?{productKeys:productKeys||old?.productKeys}:{}),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
+ const record:BridgeReview={schema:1,section:"selectionReview",id:row.id,organizationId:org,memberId:member,productCount:row.products.length,skuCount:row.products.reduce((n,p)=>n+p.skuCount,0),...((productKeys||old?.productKeys)?{productKeys:productKeys||old?.productKeys}:{}),createdAt:row.createdAt,status:row.status,updatedAt:row.updatedAt,...(old?.preferredSummary?{preferredSummary:old.preferredSummary}:row.status==="待审核"?{preferredSummary:preferredReviewSummary(row)}:{}),...(row.status!=="待审核"?{reviewNote:row.reviewNote.slice(0,500)}:{})};
  localStorage.setItem(bridgeKey(row.id),JSON.stringify(record));}catch{throw Error("演示审核队列保存失败，请检查浏览器存储权限")}
 }
 export const preferredApplicationChanged="shuomi:preferred-applications-changed";
