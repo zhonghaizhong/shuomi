@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ecologyLocalityRank, rankEcologyDispatchCandidates, evaluateEcologyDispatchWindow } from "./ecology-dispatch-region";
+import { ecologyLocalityRank, rankEcologyDispatchCandidates, evaluateEcologyDispatchWindow, ecologyQualifiedCandidates, ecologyCanViewAssignedOrder, ecologyCoverageAllows } from "./ecology-dispatch-region";
 
 const candidate = (providerId: string, verifiedLocation: string, eligible = true) =>
   ({ providerId, qualificationId: "q-" + providerId, verifiedLocation, eligible });
@@ -68,4 +68,37 @@ describe("ecology dispatch window", () => {
       evaluateEcologyDispatchWindow(rows,{...policy,waitMinutes:1.5},started,now(0),"CN"),
     ]) {expect(result.state).toBe("review");expect(result.candidates).toEqual([]);}
   });
+});
+
+describe("multi-provider identity and authorization boundaries",()=>{
+ const a={organizationId:"org-a",memberId:"member-a",providerId:"provider-a"};
+ const b={organizationId:"org-b",memberId:"member-b",providerId:"provider-b"};
+ const qa={...a,qualificationId:"q-a",serviceId:"us-company",supplierCents:35000,status:"可接单",confirmedAt:"2026-01-01T00:00:00Z",approvedRegionCode:"US",verifiedLocation:"CN-ZJ-YIW"};
+ const qb={...qa,...b,qualificationId:"q-b",verifiedLocation:"US-CA"};
+ const order={serviceId:"us-company",supplierCents:35000,requiredRegion:"US-CA,US-NY"};
+ it("allows two different qualified suppliers, regardless of country of establishment",()=>{
+  expect(ecologyQualifiedCandidates(order,[a,b],[qa,qb]).map(q=>q.providerId)).toEqual([a.providerId,b.providerId]);
+ });
+ it("excludes forged identities, paused qualifications, incorrect price and partial coverage",()=>{
+  for(const invalid of [{...qb,organizationId:a.organizationId},{...qb,status:"已暂停"},{...qb,supplierCents:34000},{...qb,approvedRegionCode:"US-CA"},{...qb,confirmedAt:"invalid"}]){
+   expect(ecologyQualifiedCandidates(order,[a,b],[qa,invalid]).map(q=>q.providerId)).toEqual([a.providerId]);
+  }
+ });
+ it("rejects ambiguous duplicated provider and qualification IDs",()=>{
+  expect(ecologyQualifiedCandidates(order,[a,{...b,providerId:a.providerId}],[qa])).toEqual([]);
+  expect(ecologyQualifiedCandidates(order,[a,b],[qa,{...qb,qualificationId:qa.qualificationId}])).toEqual([]);
+ });
+ it("only exposes assigned orders to their exact assignee and never redispatches them",()=>{
+  const assigned={...order,assignee:{...a,qualificationId:qa.qualificationId}};
+  expect(ecologyCanViewAssignedOrder(assigned,a)).toBe(true);
+  expect(ecologyCanViewAssignedOrder(assigned,b)).toBe(false);
+  expect(ecologyCanViewAssignedOrder(assigned,{...a,memberId:b.memberId})).toBe(false);
+  expect(ecologyQualifiedCandidates(assigned,[a,b],[qa,qb])).toEqual([]);
+ });
+ it("rejects invalid and mixed global region coverage",()=>{
+  expect(ecologyCoverageAllows("US-CA,US-NY","US")).toBe(true);
+  expect(ecologyCoverageAllows("US-CA,US-NY","US-CA")).toBe(false);
+  expect(ecologyCoverageAllows("US-CA","ANY,US")).toBe(false);
+  expect(ecologyCoverageAllows("UNVERIFIED","ANY")).toBe(false);
+ });
 });
