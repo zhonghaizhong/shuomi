@@ -2038,6 +2038,18 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   },{productId,skuId});
   await admin.locator("#oaConfirm").click();
   await expect.poll(()=>admin.evaluate(({productId,applicationId})=>JSON.parse(localStorage.getItem("shuomi:admin-official-fulfillment-approval-demo-v1")||"[]").some((r:{productId:string;applicationId:string})=>r.productId===productId&&r.applicationId===applicationId),{productId,applicationId})).toBe(true);
+  await page.goto(base+"/my-supply/preferred");
+  const supplierView=page.locator("[data-my-supply]");
+  const supplierProduct=supplierView.getByRole("row").filter({hasText:"新优选合作仓验收商品"});
+  await expect(supplierProduct).toContainText("合作仓可售 7");
+  await expect(supplierProduct).toContainText("原仓库存可用 0");
+  await supplierView.getByLabel("仓储方式").selectOption("partner");
+  await expect(supplierProduct).toBeVisible();
+  await supplierProduct.getByRole("button",{name:"管理",exact:true}).click();
+  const warehouseDetail=supplierView.getByRole("dialog",{name:"供应记录详情"});
+  await expect(warehouseDetail).toContainText("合作仓可售 7");
+  await expect(warehouseDetail).toContainText("不合并计数");
+  await warehouseDetail.getByRole("button",{name:"关闭",exact:true}).click();
   await page.goto(base+"/store-orders");
   await page.getByLabel("搜索订单").fill(orderId);
   await page.getByRole("button",{name:"确认",exact:true}).click();
