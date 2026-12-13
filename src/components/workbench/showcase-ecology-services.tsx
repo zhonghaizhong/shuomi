@@ -490,11 +490,13 @@ function EcologyServiceDetail({service}:{service:Service}){
 type EcologyPreviewPayload={id?:string;name:string;category:string;description:string;saleCents?:number;scope:string;display?:ServiceDisplay;light:boolean};
 export function EcologyServiceEditorPreview(){
  const [draft,setDraft]=useState<EcologyPreviewPayload|null>(null);
- const [mode,setMode]=useState<"card"|"detail">("card");
+ const [mode,setMode]=useState<"card"|"detail"|"materials">("card");
+ const [materialPreview,setMaterialPreview]=useState<MaterialForm|null>(null);const [previewAnswers,setPreviewAnswers]=useState<MaterialAnswers>({});
  useEffect(()=>{
   if(window.parent===window)return;
   const receive=(event:MessageEvent)=>{
-   if(event.origin!==window.location.origin||event.source!==window.parent||event.data?.type!=="shuomi:ecology-editor-preview")return;
+   if(event.origin!==window.location.origin||event.source!==window.parent)return;
+    if(event.data?.type==="shuomi:ecology-material-preview"){const form=event.data.payload;if(form!==null&&!validMaterialForm(form))return;setMaterialPreview(form);setPreviewAnswers({});setMode("materials");return}if(event.data?.type!=="shuomi:ecology-editor-preview")return;
    const v=event.data.payload;
    if(!v||typeof v.name!=="string"||typeof v.category!=="string"||typeof v.description!=="string"||typeof v.scope!=="string")return;
    const d=v.display,clip=(x:unknown,max:number)=>typeof x==="string"?x.slice(0,max):"";
@@ -508,8 +510,8 @@ export function EcologyServiceEditorPreview(){
  const base=services.find(s=>s.id===draft.id),d=draft.display;
  const service:Service={id:draft.id||"editor-preview",name:draft.name||"服务名称",category:draft.category||"服务分类",description:draft.description||(!d?base?.description:undefined)||"填写服务简介后显示",points:d?d.points.filter(Boolean):base?.points??[],color:d?.color??base?.color??"#7367F0",Icon:d?serviceIcons[d.icon as keyof typeof serviceIcons]:base?.Icon??Building2,providerNote:d?d.detail:base?.providerNote||"",display:d,scope:draft.scope,finalCents:draft.saleCents};
  return <div className={draft.light?"light":""}><main className={styles.page+" "+styles.editorPreview} data-eco-page="market" data-ecology-editor-preview>
-  <div className={styles.editorPreviewTabs}><button type="button" aria-pressed={mode==="card"} onClick={()=>setMode("card")}>商城卡片</button><button type="button" aria-pressed={mode==="detail"} onClick={()=>setMode("detail")}>服务详情</button></div>
-  {mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>填写资料</button></footer></div></section>}
+  <div className={styles.editorPreviewTabs}><button type="button" aria-pressed={mode==="card"} onClick={()=>setMode("card")}>商城卡片</button><button type="button" aria-pressed={mode==="detail"} onClick={()=>setMode("detail")}>服务详情</button>{materialPreview&&<button type="button" aria-pressed={mode==="materials"} onClick={()=>setMode("materials")}>客户表单</button>}</div>
+  {mode==="materials"?<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><h3>客户办理资料预览</h3><p className={styles.demoHint}>仅预览，不保存资料、不产生订单。</p>{materialPreview?<div className={styles.ecoForm}><MaterialFields form={materialPreview} answers={previewAnswers} onChange={setPreviewAnswers}/></div>:<p>尚未配置字段</p>}<footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>订单支付</button></footer></div></section>:mode==="card"?<EcologyServiceCard service={service} onDetails={()=>setMode("detail")}/>:<section className={styles.dialog+" "+styles.editorDetail}><div className={styles.dialogBody}><EcologyServiceDetail service={service}/><footer className={styles.dialogActions}><button type="button" onClick={()=>setMode("card")}>返回卡片</button><button type="button" className={styles.primary} disabled>填写资料</button></footer></div></section>}
  </main></div>;
 }
 
