@@ -1850,7 +1850,9 @@ test("supplier payout configuration has readable inputs and primary actions in b
    await expect(input).toBeVisible();
    const style=await input.evaluate(e=>{const s=getComputedStyle(e);return {background:s.backgroundColor,border:s.borderTopWidth,borderStyle:s.borderTopStyle,height:e.getBoundingClientRect().height}});
    expect(style.background).toBe(mode==="light"?"rgb(247, 250, 253)":"rgb(57, 61, 85)");
-   expect(style.border).toBe("1px");expect(style.borderStyle).toBe("solid");expect(style.height).toBeGreaterThanOrEqual(42);
+   expect(style.border).toBe("1px");expect(style.borderStyle).toBe("solid");
+   // Allow only subpixel floating-point noise from DOMRect; keep the 42px design minimum.
+   expect(style.height+0.0001).toBeGreaterThanOrEqual(42);
   }
   const primary=d.getByRole("button",{name:"保存并验证"});
   await expect(primary).toHaveCSS("background-color","rgb(115, 103, 240)");
