@@ -86,7 +86,7 @@
    row even when shared responsive metric rules apply. Scroll only this strip
    on narrow screens; keep the numeric badge and right-aligned status text. */
 :global([data-my-supply]) .metrics.ecologyOrderMetrics{
- display:grid;grid-template-columns:repeat(5,minmax(184px,1fr));grid-template-rows:auto;grid-auto-flow:column;
+ display:grid;grid-template-columns:repeat(6,minmax(184px,1fr));grid-template-rows:auto;grid-auto-flow:column;
  align-items:stretch;gap:12px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;
 }
 :global([data-my-supply]) .metrics.ecologyOrderMetrics>article{min-width:0}

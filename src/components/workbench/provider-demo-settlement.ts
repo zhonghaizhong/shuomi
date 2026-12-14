@@ -82,9 +82,9 @@ export function readDemoSettlementSources(scope:Scope,kind:ProviderKind,terms?:T
  const purchases=kind==="preferred"?readProviderPurchases(org,member):[];
  if(new Set(purchases.map(r=>r.purchaseId)).size!==purchases.length)throw Error("采购结算编号重复，原交易待核实");
  for(const r of purchases){const p=r.providerPurchase!;if(p.officialAgreement)verifyPinnedOfficialAgreement(p,p.price.quantity);else if(p.warehouse?.kind==="partner")throw Error("合作仓结算缺少原成交协议")}
- const refs:{ref:SourceRef;completedAt?:string}[]=kind==="preferred"?purchases.map(r=>({ref:{kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id},completedAt:r.purchaseCompletedAt})):readProviderDemoRequests(org,member).filter(r=>r.commerce?.paid&&(!r.procurement||r.procurement.assignee?.organizationId===org&&r.procurement.assignee.memberId===member)).map(r=>({ref:{kind:"ecology",id:r.id},completedAt:r.commerce?.acceptedAt}));
+ const refs:{ref:SourceRef;completedAt?:string}[]=kind==="preferred"?purchases.map(r=>({ref:{kind:"preferred",id:r.purchaseId!,storeId:r.storeId,originalId:r.id},completedAt:r.purchaseCompletedAt})):readProviderDemoRequests(org,member).filter(r=>!r.id.startsWith("DEMO-ECO-REVIEW-")&&r.commerce?.paid&&(!r.procurement||r.procurement.assignee?.organizationId===org&&r.procurement.assignee.memberId===member)).map(r=>({ref:{kind:"ecology",id:r.id},completedAt:r.commerce?.acceptedAt}));
  // Already-created cases remain linked even if provider offer is no longer active.
- for(const c of cases.filter(x=>x.source.kind===kind))if(!refs.some(r=>sameSource(r.ref,c.source))){if(c.source.kind==="ecology"){try{if(ecologyProcurementAssigned(scope,c.source)===false)continue}catch{continue}}refs.push({ref:c.source})}
+ for(const c of cases.filter(x=>x.source.kind===kind&&!(x.source.kind==="ecology"&&x.source.id.startsWith("DEMO-ECO-REVIEW-"))))if(!refs.some(r=>sameSource(r.ref,c.source))){if(c.source.kind==="ecology"){try{if(ecologyProcurementAssigned(scope,c.source)===false)continue}catch{continue}}refs.push({ref:c.source})}
  const seen=new Set<string>();
  return refs.flatMap(({ref,completedAt})=>{
   // Closed paid purchases stay available for accounting only. Their status
