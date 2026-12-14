@@ -1257,7 +1257,15 @@ test("standard ecology qualification accepts price at application and requires p
   await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
   const ar=admin.getByRole("row").filter({hasText:"中国公司注册"});
   await ar.getByRole("button",{name:"去审核"}).click();
+  await expect(admin.locator("#qualificationCoverage")).toHaveValue("");
+  await expect(admin.locator("#qualificationRegionChecked")).not.toBeChecked();
   await admin.locator("#qualificationNote").fill("演示资质通过");
+  // An unrestricted product needs no coverage authorization, but an explicit global claim must be verified.
+  await admin.locator("#qualificationCoverage").fill("ANY");
+  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+  await expect(ar).toContainText("待审核");
+  await expect(admin.locator("#qualificationCoverage")).toBeVisible();
+  await admin.locator("#qualificationCoverage").clear();
   await admin.getByRole("button",{name:"审核通过",exact:true}).click();
   await expect(ar).toContainText("可接单");
   await expect(row).toContainText("已获授权");
@@ -1842,7 +1850,9 @@ test("supplier payout configuration has readable inputs and primary actions in b
    await expect(input).toBeVisible();
    const style=await input.evaluate(e=>{const s=getComputedStyle(e);return {background:s.backgroundColor,border:s.borderTopWidth,borderStyle:s.borderTopStyle,height:e.getBoundingClientRect().height}});
    expect(style.background).toBe(mode==="light"?"rgb(247, 250, 253)":"rgb(57, 61, 85)");
-   expect(style.border).toBe("1px");expect(style.borderStyle).toBe("solid");expect(style.height).toBeGreaterThanOrEqual(42);
+   expect(style.border).toBe("1px");expect(style.borderStyle).toBe("solid");
+   // Allow only subpixel floating-point noise from DOMRect; keep the 42px design minimum.
+   expect(style.height+0.0001).toBeGreaterThanOrEqual(42);
   }
   const primary=d.getByRole("button",{name:"保存并验证"});
   await expect(primary).toHaveCSS("background-color","rgb(115, 103, 240)");
