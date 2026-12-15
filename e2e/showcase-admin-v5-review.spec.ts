@@ -1194,7 +1194,7 @@ test("independent ecology navigation and product supply preserve existing sectio
  await expect(page.locator('#main [data-tab="suppliers"]')).toHaveCount(0);
  await page.locator('#nav [data-module="ecosystem"]').click();
  await expect(page).toHaveURL(/#ecosystem\/services$/);
- await expect(page.locator('#nav [data-module="ecosystem"] + .nav-sub button')).toHaveText(["服务管理","服务审核","订单管理","服务采购"]);
+ await expect(page.locator('#nav [data-module="ecosystem"] + .nav-sub button')).toHaveText(["服务管理","服务承接审核","订单管理"]);
  await expect(page.locator('#main [data-tab="providers"]')).toHaveCount(0);
  await expect(page.locator('#main [data-tab="ecologyCategories"]')).toBeVisible();
  await page.goto("/shuomi/admin/#ecosystem/providers");
@@ -1203,13 +1203,12 @@ test("independent ecology navigation and product supply preserve existing sectio
  await expect(page.locator("#ecoQualificationLink")).toHaveCount(0);
  await page.locator('#nav [data-sub="ecologyQualifications"]').click();
  await expect(page).toHaveURL(/#ecosystem\/ecologyQualifications$/);
- await expect(page.locator('#main [data-tab="ecologyExpansion"]')).toBeVisible();
+ await page.getByRole("button",{name:"历史记录",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/ecologyExpansion$/);await page.getByRole("button",{name:"返回承接审核",exact:true}).click();
  await page.locator('#nav [data-sub="serviceOrders"]').click();
  await expect(page).toHaveURL(/#ecosystem\/serviceOrders$/);
- await page.getByRole("button",{name:"查看售后管理",exact:true}).click();
- await expect(page).toHaveURL(/#money\/aftercare$|#finance\/aftercare$/);
- await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");
- await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveClass(/active/);
+ await expect(page.getByRole("button",{name:"查看售后管理",exact:true})).toHaveCount(0);
+ await page.getByRole("tab",{name:"采购订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceProcurements$/);
+ await expect(page.locator('#nav [data-sub="serviceOrders"]')).toHaveClass(/active/);await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveCount(0);
  await page.goto("/shuomi/admin/#supply/suppliers");
  await expect(page).toHaveURL(/#supply\/supplierDirectoryView$/);
  await expect(page.locator('#nav [data-module="supplierHub"]')).toHaveClass(/active/);

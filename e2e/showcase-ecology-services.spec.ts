@@ -885,8 +885,8 @@ test("supplier applies for a service with required credentials, then admin revie
  await application.getByLabel("演示专项证明有效期（必填）").fill("2099-12-31");
  await application.getByLabel("服务能力及资质说明").fill("演示注册服务能力及专项资质");
  await application.getByRole("button",{name:"确认价格并提交审核"}).click();
- await expect(application).toContainText("待审核");
- await application.getByRole("button",{name:"关闭",exact:true}).click();
+ const history=qualificationWorkspace.getByRole("dialog",{name:"申请记录",exact:true});await expect(history).toContainText("待审核");
+ await history.getByRole("button",{name:"关闭",exact:true}).click();
  await admin.reload();
  const row=admin.getByRole("row").filter({hasText:"美国公司注册"});
  await expect(row).toContainText("主动申请");await expect(row).toContainText("待审核");
