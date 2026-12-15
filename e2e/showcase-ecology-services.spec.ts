@@ -345,10 +345,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  const card=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})});
  await card.getByRole("button",{name:"查看详情"}).click();
  await modal.getByRole("button",{name:"填写资料",exact:true}).click();
- await modal.getByRole("combobox",{name:"国家",exact:true}).selectOption("CN");
- await modal.getByRole("combobox",{name:"省 / 州",exact:true}).selectOption("CN-ZJ");
- await modal.getByRole("combobox",{name:"城市",exact:true}).selectOption("CN-ZJ-YIW");
- await expect(modal.getByRole("textbox",{name:/客户注册地/})).toHaveValue("CN-ZJ-YIW");
+ await page.evaluate(()=>sessionStorage.setItem("shuomi-demo-account-settings-SM-ENT-000001",JSON.stringify({name:"演示客户",country:"中国大陆",province:"浙江省",city:"义乌市"})));
+ await expect(modal.getByRole("textbox",{name:/客户注册地/})).toHaveCount(0);
+ await expect(modal.getByRole("combobox",{name:"国家",exact:true})).toHaveCount(0);
  await expect(modal.getByRole("textbox",{name:/服务办理地区/})).toHaveCount(0);
  await modal.getByRole("textbox",{name:/需求说明/}).fill("客户私密资料 DEMO-PRIVATE");
  await modal.getByRole("textbox",{name:/联系人/}).fill("演示客户");
@@ -374,6 +373,8 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   const qualKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
   const orderKey="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].serviceRegionCode,orderKey)).toBe("ANY");
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].customerRegistrationRegion,orderKey)).toBe("CN-ZJ-YIW");
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].customerMaterials.form.fields.some((f:{type:string})=>f.type==="registration"),orderKey)).toBe(false);
   // Historical orders retain their existing coverage restriction; new ones do not derive credentials from regions.
   await page.evaluate(({orderKey,qualKey})=>{const orders=JSON.parse(localStorage.getItem(orderKey)!);orders[0].serviceRegionCode="CN";localStorage.setItem(orderKey,JSON.stringify(orders));const quals=JSON.parse(localStorage.getItem(qualKey)!);quals[0].approvedRegionCode="CN";localStorage.setItem(qualKey,JSON.stringify(quals))},{orderKey,qualKey});
   const originalQualification=await page.evaluate(key=>localStorage.getItem(key)!,qualKey);
@@ -984,4 +985,9 @@ test("service detail accordion opens one section at a time and retains unsaved v
 
 test("ecology workflow edits one row per step, persists ordering, and updates buyer detail",async({page,context})=>{
  await page.goto("/shuomi/admin/#ecosystem/services");const row=page.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"});await row.getByRole("button",{name:"配置",exact:true}).click();const editor=page.getByRole("dialog");await editor.getByRole("tab",{name:"服务详情及交付",exact:true}).click();await openDetailGroup(editor,"办理流程与交付");const group=editor.getByRole("group",{name:"办理流程",exact:true});await expect(group.getByRole("textbox")).toHaveCount(5);await expect(group.getByRole("textbox",{name:"办理流程 1",exact:true})).toHaveValue("填写办理资料");await group.getByRole("button",{name:"＋ 添加流程",exact:true}).click();await group.getByRole("textbox",{name:"办理流程 6",exact:true}).fill("演示最终回访");await group.getByRole("button",{name:"上移办理流程 6",exact:true}).click();await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await group.getByRole("button",{name:"移除办理流程 6",exact:true}).click();await openDetailGroup(editor,"服务介绍");await openDetailGroup(editor,"办理流程与交付");await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await editor.getByRole("button",{name:"保存配置"}).click();await expect(editor).toBeHidden();await row.getByRole("button",{name:"配置",exact:true}).click();await editor.getByRole("tab",{name:"服务详情及交付",exact:true}).click();await openDetailGroup(editor,"办理流程与交付");await expect(group.getByRole("textbox")).toHaveCount(5);await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await editor.getByRole("button",{name:"取消",exact:true}).click();const buyer=await context.newPage();try{await buyer.goto(root+"/market");await buyer.locator('article[class*="serviceCard"]').filter({has:buyer.getByRole("heading",{name:"中国公司注册",exact:true})}).getByRole("button",{name:"查看详情"}).click();const workflow=buyer.getByRole("dialog").getByRole("list",{name:"办理流程步骤",exact:true});const items=workflow.getByRole("listitem");await expect(items).toHaveCount(5);await expect(items.first()).toHaveText("1填写办理资料");await expect(items.last()).toHaveText("5演示最终回访");await expect(items.first().locator("span").first()).toHaveCSS("border-radius","50%");const positions=await items.evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect().top));expect(positions.every((y,i)=>i===0||y>positions[i-1])).toBe(true);}finally{await buyer.close()}
+});
+
+
+test("ecology catalog removes the dispatch-only field without removing actual business data",async({page})=>{
+ await page.goto("/shuomi/admin/#ecosystem/services");await page.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"}).getByRole("button",{name:"配置",exact:true}).click();const dialog=page.getByRole("dialog");await dialog.getByRole("tab",{name:"客户资料配置",exact:true}).click();await expect(dialog.locator("#ecoMaterialStats")).toContainText("9 个字段");await expect(dialog.locator("#ecoMaterialFieldRows")).not.toContainText("客户注册地");await expect(dialog.locator("#ecoMaterialFieldRows")).toContainText("拟注册城市");await dialog.getByRole("button",{name:"＋ 添加字段"}).click();await expect(dialog.locator('[data-material-field="type"]:visible option[value="registration"]')).toHaveCount(0);
 });
