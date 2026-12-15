@@ -394,11 +394,10 @@ test("V7 scoped ecology order progress reaches admin and private or foreign reco
   await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");
   const row=admin.locator("#tablearea tr").filter({hasText:id});
   await expect(row).toContainText("待支付");
-  await expect(row).not.toContainText("供货 ¥350.00");
+  await expect(row).not.toContainText("¥350.00");await expect(row).toContainText("¥0.00");
   await page.getByRole("dialog").getByRole("button",{name:"模拟支付成功"}).click();
   await expect(row).toContainText("审核中");
-  await expect(row).toContainText("供货 ¥350.00");
-  await expect(row).toContainText("销售 ¥800.00");
+  await expect(row).toContainText("PO-"+id);await expect(row).not.toContainText("¥350.00");await expect(row.getByRole("cell",{name:"¥800.00",exact:true})).toHaveCount(2);
   await row.getByRole("button",{name:"查看",exact:true}).click();const saleDetail=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(saleDetail).toContainText(id);await expect(saleDetail).toContainText("PO-"+id);await saleDetail.getByRole("button",{name:"查看关联采购"}).click();await expect(admin.getByRole("dialog",{name:"服务采购详情"})).toContainText("PAY-DEMO-"+id);await admin.getByRole("button",{name:"返回销售订单"}).click();await saleDetail.getByRole("button",{name:"关闭",exact:true}).click();
 
   await page.evaluate(()=>{

@@ -72,13 +72,11 @@ test("service details and request onboarding save a local demo record and suppor
  await expect(purchase).toHaveCount(1);
  await expect(purchase).toContainText("PO-DEMO-");
  await expect(purchase).toContainText("美国公司注册");
- await expect(purchase).toContainText("¥800.00");
- await expect(purchase).toContainText("¥350.00");
- await expect(purchase).toContainText("¥450.00");
+ await expect(purchase).toContainText("¥350.00");await expect(purchase).not.toContainText("¥800.00");await expect(purchase).not.toContainText("¥450.00");
  await expect(purchase).toContainText("待接单");
  await expect(purchase).not.toContainText("demo@example.test");
  await purchase.getByRole("button",{name:"查看",exact:true}).click();
- const pd=admin.getByRole("dialog",{name:"服务采购详情"});await expect(pd).toContainText("关联销售订单及采购凭证");await expect(pd).toContainText("PAY-DEMO-");await expect(pd).toContainText("尚未分配");await expect(pd).not.toContainText("demo@example.test");await pd.getByRole("button",{name:"查看关联销售订单",exact:true}).click();const sale=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(sale).toContainText("美国公司注册");await expect(sale).toContainText("PO-DEMO-");await expect(sale).not.toContainText("demo@example.test");await sale.getByRole("button",{name:"返回采购详情",exact:true}).click();await expect(pd).toContainText("PAY-DEMO-");await pd.getByRole("button",{name:"关闭",exact:true}).click();
+ const pd=admin.getByRole("dialog",{name:"服务采购详情"});await expect(pd).toContainText("关联销售订单及采购凭证");await expect(pd).toContainText("PAY-DEMO-");await expect(pd).toContainText("尚未分配");await pd.getByRole("tab",{name:"费用明细",exact:true}).click();await expect(pd.getByRole("tabpanel",{name:"费用明细"})).toContainText("¥450.00");await expect(pd.getByRole("tabpanel",{name:"费用明细"})).toContainText("¥800.00");await expect(pd).not.toContainText("demo@example.test");await pd.getByRole("button",{name:"查看关联销售订单",exact:true}).click();const sale=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(sale).toContainText("美国公司注册");await expect(sale).toContainText("PO-DEMO-");await expect(sale).not.toContainText("demo@example.test");await sale.getByRole("button",{name:"返回采购详情",exact:true}).click();await expect(pd).toContainText("PAY-DEMO-");await pd.getByRole("button",{name:"关闭",exact:true}).click();
  await admin.getByLabel("采购状态",{exact:true}).selectOption("已完成");await expect(purchase).toHaveCount(0);
  await admin.getByRole("button",{name:"重置",exact:true}).click();await expect(purchase).toHaveCount(1);
  await admin.getByLabel("搜索采购订单").fill("不存在的采购编号");await admin.getByRole("button",{name:"确定",exact:true}).click();await expect(purchase).toHaveCount(0);
@@ -345,10 +343,9 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  const card=page.locator('article[class*="serviceCard"]').filter({has:page.getByRole("heading",{name:"中国公司注册",exact:true})});
  await card.getByRole("button",{name:"查看详情"}).click();
  await modal.getByRole("button",{name:"填写资料",exact:true}).click();
- await modal.getByRole("combobox",{name:"国家",exact:true}).selectOption("CN");
- await modal.getByRole("combobox",{name:"省 / 州",exact:true}).selectOption("CN-ZJ");
- await modal.getByRole("combobox",{name:"城市",exact:true}).selectOption("CN-ZJ-YIW");
- await expect(modal.getByRole("textbox",{name:/客户注册地/})).toHaveValue("CN-ZJ-YIW");
+ await page.evaluate(()=>sessionStorage.setItem("shuomi-demo-account-settings-SM-ENT-000001",JSON.stringify({name:"演示客户",country:"中国大陆",province:"浙江省",city:"义乌市"})));
+ await expect(modal.getByRole("textbox",{name:/客户注册地/})).toHaveCount(0);
+ await expect(modal.getByRole("combobox",{name:"国家",exact:true})).toHaveCount(0);
  await expect(modal.getByRole("textbox",{name:/服务办理地区/})).toHaveCount(0);
  await modal.getByRole("textbox",{name:/需求说明/}).fill("客户私密资料 DEMO-PRIVATE");
  await modal.getByRole("textbox",{name:/联系人/}).fill("演示客户");
@@ -367,13 +364,15 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(row).toHaveCount(0);
   await modal.getByRole("button",{name:"模拟支付成功",exact:true}).click();
   await expect(row).toHaveCount(0);
-  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
+  await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");
   await admin.getByRole("button",{name:"核验办理资料"}).click();
   await admin.getByRole("button",{name:"审核通过",exact:true}).click();
   await expect(row).toHaveCount(1);
   const qualKey="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
   const orderKey="shuomi:eco-demo-requests-v2:SM-ENT-000001:admin";
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].serviceRegionCode,orderKey)).toBe("ANY");
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].customerRegistrationRegion,orderKey)).toBe("CN-ZJ-YIW");
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0].customerMaterials.form.fields.some((f:{type:string})=>f.type==="registration"),orderKey)).toBe(false);
   // Historical orders retain their existing coverage restriction; new ones do not derive credentials from regions.
   await page.evaluate(({orderKey,qualKey})=>{const orders=JSON.parse(localStorage.getItem(orderKey)!);orders[0].serviceRegionCode="CN";localStorage.setItem(orderKey,JSON.stringify(orders));const quals=JSON.parse(localStorage.getItem(qualKey)!);quals[0].approvedRegionCode="CN";localStorage.setItem(qualKey,JSON.stringify(quals))},{orderKey,qualKey});
   const originalQualification=await page.evaluate(key=>localStorage.getItem(key)!,qualKey);
@@ -473,7 +472,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
    const refundedPurchase=admin.locator("#tablearea tbody tr");
    await expect(refundedPurchase).toHaveCount(1);
    await expect(refundedPurchase).toContainText("已关闭");
-   await expect(refundedPurchase).toContainText("¥50.00");
+   await refundedPurchase.getByRole("button",{name:"查看",exact:true}).click();await admin.getByRole("tab",{name:"费用明细",exact:true}).click();await expect(admin.getByRole("tabpanel",{name:"费用明细"})).toContainText("¥50.00");await admin.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
    await refundedPurchase.getByRole("button",{name:"核准服务成本"}).click();
    await admin.locator("#ecoRefundDecisionNote").fill("已核验50元演示费用依据");
    await admin.getByRole("button",{name:"确认审核"}).click();
@@ -506,13 +505,14 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(row).toContainText("待补充资料");
   await admin.locator('#tablearea tbody tr').getByRole("button",{name:"审核补充要求"}).click();
   await admin.getByLabel("给客户的审核意见").fill("请补充办理需求");
-  await admin.locator('[data-eco-supplement-field]').nth(1).check();
+  await admin.getByRole("checkbox",{name:"需求说明",exact:true}).check();
   await admin.getByRole("button",{name:"通知客户补充"}).click();
   await expect(modal).toContainText("待补充资料");
   const correction=modal.getByRole("region",{name:"客户办理资料"});
   await expect(correction.getByRole("textbox")).toHaveCount(1);
   await correction.getByRole("textbox").fill("第二版演示需求");
   await correction.getByRole("button",{name:"提交办理资料"}).click();
+  await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");
   await admin.locator('#tablearea tbody tr').getByRole("button",{name:"核验办理资料"}).click();
   await admin.getByRole("button",{name:"审核通过",exact:true}).click();
   await expect(row).toContainText("服务中");
@@ -528,7 +528,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
   const purchase=admin.locator("#tablearea tbody tr");
   await expect(purchase).toHaveCount(1);
-  await expect(purchase).toContainText("¥150.00");
+  await purchase.getByRole("button",{name:"查看",exact:true}).click();await admin.getByRole("tab",{name:"费用明细",exact:true}).click();await expect(admin.getByRole("tabpanel",{name:"费用明细"})).toContainText("¥150.00");await admin.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
   await purchase.getByRole("button",{name:"审核交付"}).click();
   await expect(admin.getByRole("dialog")).toContainText("第一次演示成果");
   await admin.locator("#ecoDeliveryNote").fill("补充演示成果说明");
@@ -549,10 +549,11 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await modal.getByLabel("整改原因").fill("演示客户验收反馈");
   await modal.getByRole("button",{name:"提交整改要求"}).click();
   await expect(modal.getByRole("button",{name:"确认验收（演示）"})).toBeDisabled();
-  await purchase.getByRole("button",{name:"审核验收反馈"}).click();
+  await expect(purchase.getByRole("button",{name:"审核验收反馈"})).toHaveCount(0);await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");await admin.locator("#tablearea tbody tr").getByRole("button",{name:"审核验收反馈"}).click();
   await admin.getByLabel("审核意见").fill("请补充客户要求的演示成果");
   await admin.getByRole("button",{name:"退回服务商整改"}).click();
   await expect(row).toContainText("待重新交付");
+  await admin.goto("/shuomi/admin/#ecosystem/serviceProcurements");
   await row.getByRole("button",{name:"去处理",exact:true}).click();
   await detail.getByRole("button",{name:"成果交付",exact:true}).click();
   await detail.getByLabel("交付成果说明").fill("第三次演示成果");
@@ -683,8 +684,7 @@ for(const refund of [500,100,200])test("unassigned paid ecology purchase refund 
   const purchase=admin.locator("#tablearea tbody tr");
   await expect(purchase).toContainText(refund===500?"已关闭":"退款后待重新确认采购");
   await expect(purchase).toContainText("尚未分配");
-  const values=await purchase.getByRole("cell").allTextContents();
-  expect(values.slice(6,11)).toEqual(["¥"+refund.toFixed(2),"¥0.00","¥"+(500-refund).toFixed(2),"尚未分配","待分配"]);
+  await purchase.getByRole("button",{name:"查看",exact:true}).click();await admin.getByRole("tab",{name:"费用明细",exact:true}).click();const fees=admin.getByRole("tabpanel",{name:"费用明细"});const values=await fees.locator("dd").allTextContents();expect(values.slice(3,8)).toEqual(["¥"+refund.toFixed(2),"¥0.00","¥"+(500-refund).toFixed(2),"尚未分配","待分配"]);await admin.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
   if(refund===100){await purchase.getByRole("button",{name:"重新确认采购"}).click();await admin.locator("#ecoRefundDecisionNote").fill("剩余400元覆盖原350元供货价");await admin.getByRole("button",{name:"确认审核"}).click();await expect(purchase).not.toContainText("退款后待重新确认采购");await expect(purchase.getByRole("button",{name:"重新确认采购"})).toHaveCount(0);const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:SM-ENT-000001:admin")||"[]"));expect(saved).toHaveLength(1);expect(saved[0].procurement.refundReconfirmations).toHaveLength(1);expect(saved[0].procurement.supplierCents).toBe(35000);expect(saved[0].procurement.assignee).toBeUndefined();}else await expect(purchase.getByRole("button",{name:"重新确认采购"})).toHaveCount(0);
   const saleId=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]").at(-1).source.id,aftercareKey);
   const ledger=await page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:provider-settlement-demo-v1:SM-ENT-000001:admin")||"{}"));
@@ -749,7 +749,7 @@ test("platform can publish an offline-arranged service without online provider e
  expect(stored.procurement).toMatchObject({saleId:stored.id,supplierCents:20000,serviceId:stored.serviceId});expect(stored.procurement.assignee).toBeUndefined();expect(stored.customerMaterials.status).toBe("待审核");expect(stored.customerMaterials.form.version).toBe(1);
  expect(stored.customerMaterials.form.fields.map((f:{label:string,type:string})=>[f.label,f.type])).toEqual([["企业名称","text"],["办理类型","select"]]);const material=buyer.locator("dialog[open]").getByRole("region",{name:"客户办理资料",exact:true});await expect(material).toHaveCount(1);await expect(material).toContainText("V1");const companyField=material.locator(`[data-material-field-id="${stored.customerMaterials.form.fields[0].id}"]`).getByRole("textbox");const typeField=material.locator(`[data-material-field-id="${stored.customerMaterials.form.fields[1].id}"]`).getByRole("combobox");await expect(material).toContainText("待审核");expect(stored.customerMaterials.answers[stored.customerMaterials.form.fields[0].id]).toBe("演示甲公司");
  await row.getByRole("button",{name:"配置",exact:true}).click();await expect(dialog.locator("#ecoDisplayIcon")).toHaveValue("tax");await expect(dialog.locator("#ecoDisplayColor")).toHaveValue("#EA5455");await dialog.getByRole("tab",{name:"客户资料配置",exact:true}).click();await dialog.getByRole("button",{name:"编辑字段 企业名称",exact:true}).click();await dialog.locator("[data-material-field=label]").first().fill("新版企业名称");await dialog.getByRole("button",{name:"保存配置"}).click();await expect(material).toContainText("待审核");expect(await buyer.evaluate(k=>JSON.parse(localStorage.getItem(k)!)[0].customerMaterials.form.version,key)).toBe(1);
- await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");const purchase=page.locator("#tablearea tbody tr").filter({hasText:stored.id});await expect(purchase).toContainText("资料待审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toHaveCount(0);await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示甲公司");await dialog.getByLabel("审核意见").fill("请补充企业名称");await dialog.locator("[data-eco-correction-field]").first().check();await dialog.getByRole("button",{name:"退回补充"}).click();await expect(material).toContainText("待补充");await expect(typeField).toHaveCount(0);await expect(companyField).toHaveValue("演示甲公司");await companyField.fill("演示乙公司");await material.getByRole("button",{name:"提交办理资料"}).click();await expect(purchase).toContainText("资料待审核");await purchase.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示乙公司");await dialog.getByRole("button",{name:"审核通过",exact:true}).click();await expect(material).toContainText("已审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toBeVisible();
+ await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");const purchase=page.locator("#tablearea tbody tr").filter({hasText:stored.id});await expect(purchase).toContainText("资料待审核");await expect(purchase.getByRole("button",{name:"派单管理"})).toHaveCount(0);await expect(purchase.getByRole("button",{name:"核验办理资料"})).toHaveCount(0);await page.goto("/shuomi/admin/#ecosystem/serviceOrders");const sale=page.locator("#tablearea tbody tr").filter({hasText:stored.id});await sale.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示甲公司");await dialog.getByLabel("审核意见").fill("请补充企业名称");await dialog.locator("[data-eco-correction-field]").first().check();await dialog.getByRole("button",{name:"退回补充"}).click();await expect(material).toContainText("待补充");await expect(typeField).toHaveCount(0);await expect(companyField).toHaveValue("演示甲公司");await companyField.fill("演示乙公司");await material.getByRole("button",{name:"提交办理资料"}).click();await expect(sale).toContainText("审核中");await sale.getByRole("button",{name:"核验办理资料"}).click();await expect(dialog).toContainText("演示乙公司");await dialog.getByRole("button",{name:"审核通过",exact:true}).click();await expect(material).toContainText("已审核");await page.goto("/shuomi/admin/#ecosystem/serviceProcurements");await expect(purchase.getByRole("button",{name:"派单管理"})).toBeVisible();
  }finally{await buyer.close()}
 });
 
@@ -852,7 +852,7 @@ test("ecology editor uses four tabs and staged region choices without losing uns
 });
 
 
-test("admin grants an approved provider service access without a supplier application",async({page,context})=>{
+test("supplier applies for a service with required credentials, then admin reviews and pauses access",async({page,context})=>{
  const base="/shuomi/#/workbench";
  await page.goto(base+"/services/join");
  await page.getByRole("button",{name:"提交入驻申请",exact:true}).click();
@@ -876,27 +876,36 @@ test("admin grants an approved provider service access without a supplier applic
  await admin.goto("/shuomi/admin/#ecosystem/services");
  const us=admin.locator("#tablearea tbody tr").filter({hasText:"美国公司注册"});await us.getByRole("button",{name:"配置",exact:true}).click();await admin.getByRole("tab",{name:"承接规则",exact:true}).click();await admin.locator("#ecoEditRegionCredentialMode").selectOption("yes");await admin.locator("[data-cred-name]").fill("演示专项证明");await admin.locator("[data-cred-desc]").fill("仅测试所需的模拟资质");await admin.locator("[data-cred-expiry]").check();await admin.getByRole("tab",{name:"服务详情及交付",exact:true}).click();await openDetailGroup(admin,"周期与费用");await admin.getByLabel("费用包含范围及交付约定").fill("演示交付");await admin.getByRole("button",{name:"保存配置"}).click();await expect(admin.locator("#dialog")).not.toBeVisible();
  await admin.locator('#nav [data-sub="ecologyQualifications"]').click();await expect(admin).toHaveURL(/#ecosystem\/ecologyQualifications$/);
- await admin.getByRole("button",{name:"＋ 主动授权"}).click();
- const grant=admin.getByRole("dialog",{name:"主动授权服务"});
- await grant.getByLabel("服务产品").selectOption("shuomi-us-company");
- await grant.locator("#ecoGrantNote").fill("硕米核验合作约定及注册服务能力");
- await grant.getByRole("button",{name:"确认授权"}).click();
- await expect(grant.getByRole("alert")).toContainText("请核验");
- await grant.locator("#ecoGrantChecked").check();
- await grant.locator("#ecoGrantCoverage").fill("ANY");
- await grant.getByRole("button",{name:"确认授权"}).click();await expect(grant.getByRole("alert")).toContainText("逐项核验有效专项资质");await grant.locator("#ecoGrantProof0").check();await grant.locator("#ecoGrantExpiry0").fill("2099-12-31");await grant.locator("#ecoGrantCredentialChecked").check();await grant.getByRole("button",{name:"确认授权"}).click();
+ await expect(admin.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);
+ await page.reload();
+ await qualificationWorkspace.getByRole("button",{name:"申请承接服务",exact:true}).click();
+ const application=qualificationWorkspace.getByRole("dialog",{name:"申请承接服务"});
+ await application.getByRole("checkbox",{name:/美国公司注册/}).check();
+ await application.getByRole("checkbox",{name:"模拟添加演示专项证明凭证",exact:true}).check();
+ await application.getByLabel("演示专项证明有效期（必填）").fill("2099-12-31");
+ await application.getByLabel("服务能力及资质说明").fill("演示注册服务能力及专项资质");
+ await application.getByRole("button",{name:"确认价格并提交审核"}).click();
+ const history=qualificationWorkspace.getByRole("dialog",{name:"申请记录",exact:true});await expect(history).toContainText("待审核");
+ await history.getByRole("button",{name:"关闭",exact:true}).click();
+ await admin.reload();
  const row=admin.getByRole("row").filter({hasText:"美国公司注册"});
- await expect(row).toContainText("主动授权");await expect(row).toContainText("待确认结算价");
+ await expect(row).toContainText("主动申请");await expect(row).toContainText("待审核");
+ await row.getByRole("button",{name:"去审核"}).click();
+ await admin.locator("#qualificationNote").fill("硕米核验专项资质");
+ await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+ await expect(admin.getByRole("dialog")).toBeVisible();
+ await admin.locator("#qualificationCredentialChecked").check();
+ await admin.getByRole("button",{name:"审核通过",exact:true}).click();
+ await expect(row).toContainText("可接单");
  const clientRow=qualificationWorkspace.getByRole("row").filter({hasText:"美国公司注册"});
- await expect(clientRow).toContainText("待确认");
- await clientRow.getByRole("button",{name:"去确认"}).click();
+ await expect(clientRow).toContainText("已获授权");
+ await clientRow.getByRole("button",{name:"查看详情"}).click();
  const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
- await q.getByRole("button",{name:"确认结算价"}).click();await expect(q).toContainText("已获授权");
- await admin.reload();await expect(row).toContainText("可接单");
+ await expect(q.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
  await q.getByRole("button",{name:"暂停接单",exact:true}).click();await expect(clientRow).toContainText("暂停接单");
  await admin.reload();await row.getByRole("button",{name:"查看",exact:true}).click();await admin.locator("#qualificationNote").fill("平台暂停，等待核验");await admin.getByRole("button",{name:"暂停接单",exact:true}).click();
  await expect(q).toContainText("该资格由硕米暂停");await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
- await admin.getByRole("button",{name:"＋ 主动授权"}).click();await expect(admin.locator("#ecoGrantService option[value=shuomi-us-company]")).toHaveCount(0);
+ await expect(admin.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);
  }finally{await admin.close()}
 });
 
@@ -985,3 +994,19 @@ test("service detail accordion opens one section at a time and retains unsaved v
 test("ecology workflow edits one row per step, persists ordering, and updates buyer detail",async({page,context})=>{
  await page.goto("/shuomi/admin/#ecosystem/services");const row=page.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"});await row.getByRole("button",{name:"配置",exact:true}).click();const editor=page.getByRole("dialog");await editor.getByRole("tab",{name:"服务详情及交付",exact:true}).click();await openDetailGroup(editor,"办理流程与交付");const group=editor.getByRole("group",{name:"办理流程",exact:true});await expect(group.getByRole("textbox")).toHaveCount(5);await expect(group.getByRole("textbox",{name:"办理流程 1",exact:true})).toHaveValue("填写办理资料");await group.getByRole("button",{name:"＋ 添加流程",exact:true}).click();await group.getByRole("textbox",{name:"办理流程 6",exact:true}).fill("演示最终回访");await group.getByRole("button",{name:"上移办理流程 6",exact:true}).click();await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await group.getByRole("button",{name:"移除办理流程 6",exact:true}).click();await openDetailGroup(editor,"服务介绍");await openDetailGroup(editor,"办理流程与交付");await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await editor.getByRole("button",{name:"保存配置"}).click();await expect(editor).toBeHidden();await row.getByRole("button",{name:"配置",exact:true}).click();await editor.getByRole("tab",{name:"服务详情及交付",exact:true}).click();await openDetailGroup(editor,"办理流程与交付");await expect(group.getByRole("textbox")).toHaveCount(5);await expect(group.getByRole("textbox",{name:"办理流程 5",exact:true})).toHaveValue("演示最终回访");await editor.getByRole("button",{name:"取消",exact:true}).click();const buyer=await context.newPage();try{await buyer.goto(root+"/market");await buyer.locator('article[class*="serviceCard"]').filter({has:buyer.getByRole("heading",{name:"中国公司注册",exact:true})}).getByRole("button",{name:"查看详情"}).click();const workflow=buyer.getByRole("dialog").getByRole("list",{name:"办理流程步骤",exact:true});const items=workflow.getByRole("listitem");await expect(items).toHaveCount(5);await expect(items.first()).toHaveText("1填写办理资料");await expect(items.last()).toHaveText("5演示最终回访");await expect(items.first().locator("span").first()).toHaveCSS("border-radius","50%");const positions=await items.evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect().top));expect(positions.every((y,i)=>i===0||y>positions[i-1])).toBe(true);}finally{await buyer.close()}
 });
+
+
+test("ecology catalog removes the dispatch-only field without removing actual business data",async({page})=>{
+ await page.goto("/shuomi/admin/#ecosystem/services");await page.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"}).getByRole("button",{name:"配置",exact:true}).click();const dialog=page.getByRole("dialog");await dialog.getByRole("tab",{name:"客户资料配置",exact:true}).click();await expect(dialog.locator("#ecoMaterialStats")).toContainText("9 个字段");await expect(dialog.locator("#ecoMaterialFieldRows")).not.toContainText("客户注册地");await expect(dialog.locator("#ecoMaterialFieldRows")).toContainText("拟注册城市");const add=dialog.locator("#ecoMaterialAdd"),preview=dialog.locator("#ecoMaterialPreview"),stats=dialog.locator("#ecoMaterialStats");await expect(add).toBeVisible();await expect(preview).toBeVisible();const [a,p,s]=await Promise.all([add.boundingBox(),preview.boundingBox(),stats.boundingBox()]);expect(a&&p&&s).toBeTruthy();expect(Math.abs(a!.y-p!.y)).toBeLessThan(1);expect(Math.abs(a!.height-p!.height)).toBeLessThan(1);expect(p!.x-a!.x-a!.width).toBeGreaterThanOrEqual(7);expect(p!.x-a!.x-a!.width).toBeLessThanOrEqual(9);expect(a!.x).toBeGreaterThanOrEqual(s!.x+s!.width);await add.click();await expect(dialog.locator('[data-material-field="type"]:visible option[value="registration"]')).toHaveCount(0);
+});
+
+
+test("qualification review has a focused table and archived history without demo guidance",async({page})=>{
+ await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");await expect(page.getByRole("heading",{name:"服务承接审核",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"服务商所在地",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"产品要求地区",exact:true})).toHaveCount(0);await expect(page.getByRole("columnheader",{name:"可承接地区",exact:true})).toHaveCount(0);await expect(page.getByLabel("服务商所在地筛选")).toBeVisible();await expect(page.getByRole("button",{name:"演示操作指引",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);await page.getByRole("button",{name:"历史记录",exact:true}).click();await expect(page.getByRole("heading",{name:"历史服务审核记录",exact:true})).toBeVisible();await page.getByRole("button",{name:"返回承接审核",exact:true}).click();await expect(page.getByRole("heading",{name:"服务承接审核",exact:true})).toBeVisible();
+});
+
+
+test("sales order management uses scoped orders and customer-side review entry points",async({page})=>{await page.goto("/shuomi/admin/#ecosystem/serviceOrders");await expect(page.getByRole("heading",{name:"订单管理",exact:true})).toBeVisible();await expect(page.getByRole("tab",{name:"销售订单",exact:true})).toHaveAttribute("aria-selected","true");await expect(page.getByRole("columnheader",{name:"订单金额",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"实付金额",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"购买客户组织",exact:true})).toBeVisible();await expect(page.getByLabel("订单状态",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"查看服务采购",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"查看服务结算",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"查看售后管理",exact:true})).toHaveCount(0)});
+
+
+test("ecology orders share one navigation entry with two independent tabs",async({page})=>{await page.goto("/shuomi/admin/#ecosystem/serviceOrders");await expect(page.locator('#nav [data-sub="serviceOrders"]')).toHaveText("订单管理");await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveCount(0);await page.getByRole("tab",{name:"采购订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceProcurements$/);await expect(page.getByRole("tab",{name:"采购订单",exact:true})).toHaveAttribute("aria-selected","true");await expect(page.getByRole("columnheader",{name:"承接服务商",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"承接金额",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"净差额",exact:true})).toHaveCount(0);await expect(page.getByLabel("承接服务商筛选")).toBeVisible();await page.getByRole("tab",{name:"销售订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceOrders$/);await expect(page.getByRole("columnheader",{name:"实付金额",exact:true})).toBeVisible()});
