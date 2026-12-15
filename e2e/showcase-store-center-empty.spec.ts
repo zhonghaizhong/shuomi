@@ -11,6 +11,8 @@ test.beforeEach(async({page},info)=>{
  await page.reload();
 });
 test("administrator fixture status and bounded pagination separate two connection faults from three normal stores",async({page})=>{
+ // Historical paid fixtures expire on December 22; exercise the pre-expiry window deterministically.
+ await page.clock.setFixedTime(new Date("2026-12-01T12:00:00.000Z"));
  await page.goto(root+"/stores");
  const area=page.locator('[data-store-center-showcase="stores"]');
  const metrics=area.getByRole("region",{name:"店铺运营概览"});
