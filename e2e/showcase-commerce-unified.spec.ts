@@ -231,16 +231,21 @@ test("plans source-backed demo usage and orders retain aligned headers and expor
  await expect(orders.getByRole("button",{name:"导出账单"})).toBeEnabled();
 });
 
-test("plans overview shows no payable reminder or fictional last order",async({page})=>{
+// The seven historical paid fixtures expire on 2026-12-22; two other fixtures
+// are seeded relative to the browser clock. Cover both sides of the seven-day boundary.
+for(const {date,expiring} of [{date:"2026-12-01T12:00:00.000Z",expiring:2},{date:"2026-12-15T12:00:00.000Z",expiring:9}]){
+ test(`plans overview shows no payable reminder or fictional last order (${date})`,async({page})=>{
+ await page.clock.setFixedTime(new Date(date));
  await page.goto(root+"/plans");
  const overview=page.locator('[data-commerce-unified="plans"]');
- await expect(overview).toContainText("未来 7 天内到期：2 家");
+ await expect(overview).toContainText(`未来 7 天内到期：${expiring} 家`);
  await expect(overview).toContainText("已到期 2 家");
  await expect(overview.getByRole("button",{name:"处理",exact:true})).toHaveCount(0);
  await expect(overview).toContainText("10,000,000 积分、50,000 条数据");
  await expect(overview).toContainText("模拟购买 4 笔共 ¥1,839.00");
  await expect(overview.getByRole("button",{name:"进入账单与订单"})).toBeVisible();
 });
+}
 
 test("empty billing filters remain functional without inventing paid records",async({page})=>{
  await page.goto(root+"/plans/orders");

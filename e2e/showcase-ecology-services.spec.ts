@@ -1010,3 +1010,61 @@ test("sales order management uses scoped orders and customer-side review entry p
 
 
 test("ecology orders share one navigation entry with two independent tabs",async({page})=>{await page.goto("/shuomi/admin/#ecosystem/serviceOrders");await expect(page.locator('#nav [data-sub="serviceOrders"]')).toHaveText("订单管理");await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveCount(0);await page.getByRole("tab",{name:"采购订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceProcurements$/);await expect(page.getByRole("tab",{name:"采购订单",exact:true})).toHaveAttribute("aria-selected","true");await expect(page.getByRole("columnheader",{name:"承接服务商",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"承接金额",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"净差额",exact:true})).toHaveCount(0);await expect(page.getByLabel("承接服务商筛选")).toBeVisible();await page.getByRole("tab",{name:"销售订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceOrders$/);await expect(page.getByRole("columnheader",{name:"实付金额",exact:true})).toBeVisible()});
+
+
+test("empty local qualification workspace can load scoped interactive demo applications without overwriting history",async({page,context})=>{
+ const key="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
+ const route="/shuomi/admin/#ecosystem/ecologyQualifications";
+ await page.goto(route);
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(0);
+ await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
+ await expect(page.locator("#main")).toContainText("承接审核演示服务商（模拟）");
+ await expect(page.locator("#main")).toContainText("待审核 1");
+ await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toHaveCount(0);
+ const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
+ const before=await read();
+ expect(before.map((r:{status:string})=>r.status).sort()).toEqual(["待审核","待确认结算价","可接单","已驳回","已驳回"].sort());
+ expect(new Set(before.filter((r:{status:string})=>r.status!=="已驳回").map((r:{serviceId:string})=>r.serviceId)).size).toBe(3);
+ expect(new Set(before.map((r:{providerId:string})=>r.providerId)).size).toBe(1);
+ await page.getByLabel("承接资格状态").selectOption("已驳回");
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(2);
+ await page.getByRole("button",{name:"重置",exact:true}).click();
+ await page.getByLabel("搜索承接资格").fill("中国商标注册");
+ await page.getByRole("button",{name:"确定",exact:true}).click();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(1);
+ await page.getByRole("button",{name:"重置",exact:true}).click();
+ await page.reload();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
+ expect(await read()).toEqual(before);
+ const client=await context.newPage();
+ try{
+  await client.goto("/shuomi/#/workbench/my-supply/ecology");
+  const workspace=client.locator("[data-my-supply]");
+  const ready=workspace.getByRole("row").filter({hasText:"中国商标注册"});
+  await expect(ready).toContainText("已获授权");
+  await ready.getByRole("button",{name:"查看详情"}).click();
+  const detail=workspace.getByRole("dialog",{name:"承接服务详情"});
+  await detail.getByRole("button",{name:"暂停接单",exact:true}).click();
+  await expect(ready).toContainText("暂停接单");
+  await page.reload();
+  await expect(page.getByRole("row").filter({hasText:"中国商标注册"})).toContainText("已暂停");
+  await detail.getByRole("button",{name:"恢复接单",exact:true}).click();
+  await expect(ready).toContainText("已获授权");
+  await detail.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.reload();
+  await expect(page.getByRole("row").filter({hasText:"中国商标注册"})).toContainText("可接单");
+  expect((await read()).map((r:{id:string})=>r.id)).toEqual(before.map((r:{id:string})=>r.id));
+ }finally{await client.close()}
+});
+
+test("qualification demo loading refuses to replace existing onboarding data",async({page})=>{
+ const joinKey="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin";
+ await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+ await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"})),joinKey);
+ await page.reload();
+ await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
+ await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toBeEnabled();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(0);
+ expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),joinKey)).toEqual({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"});
+});
