@@ -1479,9 +1479,13 @@ function ecoSaleProviderLabel(r){
 function ecoSaleDisplayStatus(r){
  if(r.commerce.paid&&!ecoSalePaid(r))return "待核验";
  const status=ecoBuyerStatus(r);
- if(["已退款","售后处理中","退款处理中","待补充资料","审核中","待支付","已取消","待验收","已完成"].includes(status))return status;
  if(ecoSalePaid(r)&&!platformEcoProcurementValid(r))return "待核验";
- if(platformEcoProcurementValid(r)){const p=r.procurement,n=safePlatformEcoNet(r);if(!n)return "待核验";if(n.hold)return status;if(p.status==="待接单"&&!p.assignee&&ecoMaterialsApproved(r))return "待服务商接单"}
+ if(platformEcoProcurementValid(r)){
+  const p=r.procurement,n=safePlatformEcoNet(r);if(!n)return "待核验";
+  if(n.hold==="退款后待重新确认采购")return n.hold;
+  if(n.hold)return status;
+  if(!["待支付","已取消","待验收","已完成","待补充资料"].includes(status)&&p.status==="待接单"&&!p.assignee&&ecoMaterialsApproved(r))return "待服务商接单";
+ }
  return status;
 }
 function ecoSaleOrganization(){const id="SM-ENT-000001";let name;try{name=customerDirectory().organizations.find(o=>o.id===id)?.name}catch{}return {id,name:name||""}}
@@ -1495,7 +1499,7 @@ function drawEcoSaleManagement(){
 }
 function drawEcoSaleTable(){
  let rows=[],error="";try{rows=readPlatformEcoRows().filter(validEcoSale)}catch(e){error=e.message}
- const states=["全部","待支付","审核中","待补充资料","待服务商接单","服务中","待验收","已完成","售后处理中","退款处理中","已退款","已取消","待核验","待平台处理"];
+ const states=["全部","待支付","审核中","待补充资料","待服务商接单","服务中","待验收","已完成","售后处理中","退款处理中","退款后待重新确认采购","已退款","已取消","待核验","待平台处理"];
  const saleStatus=ecoSaleDisplayStatus;const org=ecoSaleOrganization();
  const statusMatches=(r,s)=>s==="全部"||s==="待平台处理"&&!isEcoReviewScenario(r.id)&&!!ecoSaleReviewAction(r)||saleStatus(r)===s;
  $("ecoSaleStatus").innerHTML=states.map(v=>'<option value="'+v+'" '+(v===statusFilter?"selected":"")+'>'+esc(v==="全部"?"全部状态":v)+'</option>').join("");
