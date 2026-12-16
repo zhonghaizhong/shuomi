@@ -2,6 +2,16 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 async function openDetailGroup(scope:Locator|Page,title:string){const button=scope.getByRole("button",{name:title,exact:true});if(await button.getAttribute("aria-expanded")!=="true")await button.click();}
 const root="/shuomi/#/workbench/services";
 
+test("published admin inline scripts parse before business interaction",async({request})=>{
+ const response=await request.get("/shuomi/admin/");
+ expect(response.ok()).toBeTruthy();
+ const html=await response.text();
+ const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(m=>!m[1].includes("src=")&&!m[1].includes('type="module"'));
+ expect(scripts.length).toBeGreaterThan(0);
+ for(const script of scripts)expect(()=>new Function(script[2])).not.toThrow();
+});
+
+
 test("ecology overview keeps three Figma links, four steps and two guidance cards", async ({page})=>{
  await page.goto(root);
  await expect(page.getByRole("heading",{name:"连接专业服务资源，补齐跨境经营关键环节"})).toBeVisible();
