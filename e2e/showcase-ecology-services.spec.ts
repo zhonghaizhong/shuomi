@@ -608,6 +608,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await expect(admin.locator("#tablearea")).toContainText("¥350.00");
   await expect(admin.locator("#tablearea")).toContainText("待申请提现");
   await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"{}").books?.ecology?.statements?.at(-1)?.payableCents,ledgerKey)).toBe(35000);
+  const settlementSale=admin.locator("[data-eco-settlement-sale]");await expect(settlementSale).toHaveCount(1);await expect(settlementSale).toContainText(orderId);await settlementSale.click();const settledSale=admin.getByRole("dialog",{name:"服务销售订单详情"});await expect(settledSale).toContainText(orderId);await settledSale.getByRole("button",{name:"查看关联采购",exact:true}).click();const settledPurchase=admin.getByRole("dialog",{name:"服务采购详情"});await expect(settledPurchase).toContainText("PO-"+orderId);await settledPurchase.getByRole("button",{name:"关闭",exact:true}).click();
   if(await detail.isVisible())await detail.getByRole("button",{name:"关闭",exact:true}).click();
   await workspace.getByRole("button",{name:"结算管理",exact:true}).click();
   const cards=workspace.getByLabel("当前板块状态",{exact:true});
@@ -645,6 +646,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await modal.getByRole("button",{name:"关闭",exact:true}).click();await page.getByRole("button",{name:"生成联动验收案例",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("shuomi:eco-demo-requests-v2:SM-ENT-000001:admin")||"[]").filter((r:{id:string})=>r.id.startsWith("DEMO-ECO-REVIEW-")).length)).toBe(20);
   await expect.poll(()=>page.evaluate(k=>(JSON.parse(localStorage.getItem(k)||"{}").positions?.ecology??[]).filter((p:{orderId:string})=>p.orderId.startsWith("DEMO-ECO-REVIEW-")).length,ledgerKey)).toBe(0);
+  await admin.goto("/shuomi/admin/#ecosystem/serviceOrders");await admin.getByLabel("搜索服务订单").fill("DEMO-ECO-REVIEW-");await admin.locator("#ecoSaleApply").click();await expect(admin.locator("#tablearea .foot")).toContainText("共 20 条");await expect(admin.locator("#tablearea tbody tr")).toHaveCount(10);await admin.locator("#ecoSaleNext").click();await expect(admin.locator("#tablearea tbody tr")).toHaveCount(10);await expect(admin.locator("#ecoSaleNext")).toBeDisabled();await admin.locator("#ecoSalePrev").click();await expect(admin.locator("#ecoSalePrev")).toBeDisabled();
   await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");await admin.getByRole("row").filter({hasText:"中国公司注册"}).getByRole("button",{name:"查看",exact:true}).click();await expect(quality.locator("dd").nth(0)).toHaveText("1");await expect(quality.locator("dd").nth(1)).toHaveText("1");await admin.locator("#qualificationClose").click();
 
  }finally{await supplier.close();await admin.close()}
