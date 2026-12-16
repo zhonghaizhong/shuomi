@@ -3,13 +3,19 @@ name: GitHub Pages Showcase
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'e2e/showcase-store-center-empty.spec.ts'
+      - 'playwright.showcase-interactions.config.ts'
+      - '.github/workflows/pages-showcase.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages-showcase
+  group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.pull_request.number) || 'github-pages-showcase' }}
   # Keep active builds running; replace superseded pending releases.
   cancel-in-progress: false
 
