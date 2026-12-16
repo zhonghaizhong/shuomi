@@ -1530,12 +1530,33 @@ function bindEcoSaleReviews(rows){
  });
 
 }
+function ecoSaleMaterialSummary(m){
+ if(!m||!validEcoMaterialForm(m.form))return '<p class="muted">未记录新版表单快照；历史原始资料请在对应审核入口核验。</p>';
+ const privateField=f=>/contact|phone|email|mf-legacy-name|联系人|联系方式|电话|手机|邮箱|证件|身份证|护照/i.test(f.id+" "+f.label);
+ const clean=v=>String(v).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g,"[联系方式已隐藏]").replace(/\b\d{7,}\b/g,"[号码已隐藏]");
+ const value=(f,v)=>{
+  if(v===undefined||v===null||v===""||Array.isArray(v)&&!v.length)return "—";
+  if(privateField(f))return "已填写（敏感信息隐藏）";
+  if(f.type==="file"||f.type==="image")return "已记录附件信息（原件不在此展示）";
+  if(f.type==="group"&&Array.isArray(v))return v.filter(row=>row&&typeof row==="object"&&!Array.isArray(row)).map((row,i)=>'<div class="detail-section"><strong>第 '+(i+1)+' 组</strong><dl>'+f.children.map(x=>'<dt>'+esc(x.label)+'</dt><dd>'+value(x,row[x.id])+'</dd>').join("")+'</dl></div>').join("");
+  return esc(clean(Array.isArray(v)?v.filter(x=>typeof x==="string").join("、"):typeof v==="string"?v:"—"));
+ };
+ const history=Array.isArray(m.history)?m.history:[];
+ return '<p>原表单 V'+m.form.version+' · '+esc(m.status)+'</p><dl>'+m.form.fields.map(f=>'<dt>'+esc(f.label)+'</dt><dd>'+value(f,m.answers?.[f.id])+'</dd>').join("")+'</dl><h3>资料审核记录</h3>'+(history.length?history.map(v=>'<p>'+esc(v.at||"未记录时间")+' · '+esc(v.status||"待核验")+'</p>').join(""):'<p class="muted">暂无审核历史</p>');
+}
 function viewEcoSaleOrder(id,returnToProcurement=false){
  let r;try{r=readPlatformEcoRows().find(x=>x.id===id)}catch(e){notify(e.message);return}
- if(!r||r.commerce?.id!==r.id||r.commerce?.price?.kind!=="ecology"||r.commerce?.price?.providerId!=="SM-ENT-000001"||!Number.isSafeInteger(r.commerce.price.customerCents)||r.commerce.price.customerCents<=0){notify("原销售记录待核验");return}
- const x=r.commerce,paid=x.paid===true&&x.payment?.demo===true&&x.payment.id==="PAY-DEMO-"+r.id&&x.payment.amountCents===x.price.customerCents,hasProcurement=paid&&platformEcoProcurementValid(r),n=hasProcurement?safePlatformEcoNet(r):null;
- const facts=[["销售订单编号",r.id],["服务名称",r.service],["订单状态",ecoSaleDisplayStatus(r)],["实际承接服务商",ecoSaleProviderLabel(r)],["派单状态",hasProcurement?dispatchLabel(r,n):"—"],["下单时间",r.createdAt],["成交销售价",shuomiServiceMoney(x.price.customerCents)],["付款状态",paid?"已模拟付款":"未核验付款"],["付款凭证",paid?x.payment.id:"—"],["付款时间",paid?x.payment.at:"—"],["关联采购单",hasProcurement?r.procurement.id:paid?"待核验":"尚未生成"],["采购状态",hasProcurement?ecoProcurementDisplayStatus(r):"—"],["供应商承接价",hasProcurement?shuomiServiceMoney(r.procurement.supplierCents):"—"],["已退款",hasProcurement?afterMoney(n?.customerRefund):"—"],["客户验收时间",x.acceptedAt],["更新时间",r.updated]];
- modal("服务销售订单详情",'<div class="detail-section"><h3>原销售订单</h3><dl>'+facts.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v||"—")+'</dd>').join("")+'</dl></div><p class="muted">原成交记录只读，不显示客户联系方式；未付款不产生采购订单。</p>','<button id="ecoSaleClose">关闭</button>'+(hasProcurement?'<button class="primary" id="ecoSalePurchase">'+(returnToProcurement?"返回采购详情":"查看关联采购")+'</button>':""));
+ if(!validEcoSale(r)){notify("原销售记录待核验");return}
+ const x=r.commerce,paid=ecoSalePaid(r),hasProcurement=paid&&platformEcoProcurementValid(r),p=hasProcurement?r.procurement:null,n=hasProcurement?safePlatformEcoNet(r):null,org=ecoSaleOrganization();
+ const dl=items=>'<dl>'+items.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v??"—")+'</dd>').join("")+'</dl>';
+ const facts=[["销售订单编号",r.id],["客户组织",org.name||org.id],["组织 ID",org.id],["服务名称",r.service],["订单状态",ecoSaleDisplayStatus(r)],["下单时间",r.createdAt],["成交销售价",shuomiServiceMoney(x.price.customerCents)],["付款凭证",paid?x.payment.id:"—"],["关联采购单",p?.id||(paid?"待核验":"尚未生成")],["实际承接服务商",ecoSaleProviderLabel(r)]];
+ const progress=dl([["采购状态",p?ecoProcurementDisplayStatus(r):"—"],["派单状态",p?dispatchLabel(r,n):"—"],["接单时间",p?.claimedAt],["交付提交时间",p?.submittedAt],["客户验收时间",x.acceptedAt],["更新时间",r.updated]])+'<h3>交付记录</h3>'+((p?.deliveries??[]).map(d=>'<p>'+esc(d.at||"未记录时间")+' · '+esc(d.status||"待核验")+'</p>').join("")||'<p class="muted">暂无交付记录</p>')+(p?.acceptanceReview?'<p>客户验收反馈状态：'+esc(p.acceptanceReview.status)+'</p>':"");
+ let cases=[],caseError="";try{cases=readAdminAftercare().filter(c=>c.source.kind==="ecology"&&c.source.id===r.id&&c.orderId===r.id)}catch(e){caseError=e.message}
+ const money=dl([["成交销售价",shuomiServiceMoney(x.price.customerCents)],["实付金额",paid?afterMoney(x.payment.amountCents):x.paid?"待核验":"¥0.00"],["付款状态",paid?"已模拟付款":"未核验付款"],["付款时间",paid?x.payment.at:"—"],["成交承接价",p?afterMoney(p.supplierCents):"—"],["已退款",p?afterMoney(n?.customerRefund):"—"],["供应商扣减",p?afterMoney(n?.supplierDeduction):"—"],["退款后净销售额",p?afterMoney(n?.netSale):"—"],["已分配净采购成本",p?.assignee?afterMoney(n?.netCost):"尚未分配"]])+'<h3>售后记录</h3>'+(caseError?'<p role="alert">'+esc(caseError)+'</p>':cases.length?cases.map(c=>'<p><button type="button" data-eco-sale-aftercare="'+esc(c.id)+'">'+esc(c.id)+'</button> · '+esc(aftercareStates[c.status])+'</p>').join(""):'<p class="muted">暂无关联售后</p>');
+ const tabs=[["基本信息",'<h3>原销售订单</h3>'+dl(facts)],["客户资料",ecoSaleMaterialSummary(r.customerMaterials)],["履约记录",progress],["资金明细",money]];
+ modal("服务销售订单详情",'<div class="eco-purchase-detail"><div class="tabs" role="tablist">'+tabs.map(([name],i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'" data-sale-detail-tab="'+i+'" class="tab '+(i===0?"active":"")+'">'+name+'</button>').join("")+'</div>'+tabs.map(([name,html],i)=>'<section role="tabpanel" aria-label="'+name+'" data-sale-detail-panel="'+i+'" class="detail-section" '+(i===0?"":"hidden")+'>'+html+'</section>').join("")+'<p class="muted">原成交记录只读，隐藏联系方式及附件原件；未付款不产生采购订单。</p><style>#dialog:has(.eco-purchase-detail){width:min(1000px,94vw)}.eco-purchase-detail [hidden]{display:none!important}.eco-purchase-detail dl{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,2fr);gap:8px 16px}.eco-purchase-detail dd{overflow-wrap:anywhere}</style></div>','<button id="ecoSaleClose">关闭</button>'+(hasProcurement?'<button class="primary" id="ecoSalePurchase">'+(returnToProcurement?"返回采购详情":"查看关联采购")+'</button>':""));
+ document.querySelectorAll("[data-sale-detail-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-sale-detail-tab]").forEach(v=>{const selected=v===b;v.classList.toggle("active",selected);v.setAttribute("aria-selected",String(selected))});document.querySelectorAll("[data-sale-detail-panel]").forEach(v=>v.hidden=v.dataset.saleDetailPanel!==b.dataset.saleDetailTab)});
+ document.querySelectorAll("[data-eco-sale-aftercare]").forEach(b=>b.onclick=()=>{const c=cases.find(c=>c.id===b.dataset.ecoSaleAftercare);if(c){close();showAftercare(c.id)}});
  $("ecoSaleClose").onclick=close;if(hasProcurement)$("ecoSalePurchase").onclick=()=>{close();viewEcoProcurement(id,true)};
 }
 let ecoProcurementQuery="",ecoProcurementStatus="",ecoProcurementPage=1,ecoProcurementService="",ecoProcurementProvider="",ecoProcurementDate="";
