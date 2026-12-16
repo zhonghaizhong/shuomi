@@ -2131,6 +2131,8 @@ test("new reviewed preferred product: admin inbound and approval to actual buyer
   await admin.locator("#settleKind").selectOption("preferred");
   await expect(admin.locator("#settleKind")).toHaveValue("preferred");
   await admin.locator("#settleDays").fill("0");
+  // A ledger refresh must update projections without replacing focused form controls.
+  await admin.evaluate(key=>{const input=document.getElementById("settleDays");window.dispatchEvent(new StorageEvent("storage",{key}));if(document.getElementById("settleDays")!==input)throw Error("settlement refresh replaced the editor")},settlementKey);
   await admin.locator("#settleNote").fill("专项演示结算");
   await expect(admin.locator("#settleDays")).toHaveValue("0");
   await expect(admin.locator("#settleNote")).toHaveValue("专项演示结算");

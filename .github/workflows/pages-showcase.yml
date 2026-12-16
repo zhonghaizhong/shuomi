@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - 'e2e/showcase-store-center-empty.spec.ts'
+      - 'e2e/showcase-ecology-services.spec.ts'
+      - 'showcase/public/admin/index.html'
       - 'playwright.showcase-interactions.config.ts'
       - '.github/workflows/pages-showcase.yml'
   workflow_dispatch:
