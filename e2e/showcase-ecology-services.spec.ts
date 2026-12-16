@@ -57,6 +57,8 @@ test("service details and request onboarding save a local demo record and suppor
  const modal=page.getByRole("dialog");
  await expect(modal).toContainText("申请资料指导");
  await modal.getByRole("button",{name:"填写资料",exact:true}).click();
+ await expect(page.getByRole("dialog",{name:"填写办理资料",exact:true})).toBeVisible();
+ await expect(modal.getByRole("button",{name:"钱包支付",exact:true})).toHaveCount(0);
  await expect(modal).toContainText("演示申请保存在当前浏览器");
  await expect(modal).toContainText("硕米服务价：¥800.00");
  await expect(modal).toContainText("确认需求后进入统一模拟收银台");
@@ -1079,4 +1081,37 @@ test("qualification demo loading refuses to replace existing onboarding data",as
  await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toBeEnabled();
  await expect(page.locator("[data-eco-qual]")).toHaveCount(0);
  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),joinKey)).toEqual({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"});
+});
+
+test("batch qualification rejects an ineligible selection atomically and pauses only the selected provider qualification",async({page})=>{
+ const key="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
+ await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+ await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
+ const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
+ const before=await read();
+ const ready=before.find((r:{status:string})=>r.status==="可接单");
+ const rejected=before.find((r:{status:string})=>r.status==="已驳回");
+ expect(ready).toBeDefined();expect(rejected).toBeDefined();
+ const box=(id:string)=>page.getByRole("checkbox",{name:"选择 "+id,exact:true});
+ await box(ready.id).check();await box(rejected.id).check();
+ await page.getByRole("button",{name:"批量处理",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"批量承接资格处理"});
+ await dialog.locator("#ecoBatchAction").selectOption("pause");
+ await dialog.locator("#ecoBatchNote").fill("验收：包含不适用资格的批量操作应整体拒绝");
+ await dialog.getByRole("button",{name:"确认批量处理",exact:true}).click();
+ await expect(dialog.locator("#ecoBatchError")).toContainText("所选记录存在不适用状态");
+ expect(await read()).toEqual(before);
+ await dialog.getByRole("button",{name:"取消",exact:true}).click();
+ await box(rejected.id).uncheck();
+ await page.getByRole("button",{name:"批量处理",exact:true}).click();
+ await dialog.locator("#ecoBatchAction").selectOption("pause");
+ await dialog.locator("#ecoBatchNote").fill("验收：仅暂停选中资格");
+ await dialog.getByRole("button",{name:"确认批量处理",exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ const after=await read();
+ expect(after.find((r:{id:string})=>r.id===ready.id)).toMatchObject({status:"已暂停",pauseSource:"platform",reviewNote:"验收：仅暂停选中资格"});
+ expect(after.filter((r:{id:string})=>r.id!==ready.id)).toEqual(before.filter((r:{id:string})=>r.id!==ready.id));
+ await page.reload();
+ await expect(page.getByRole("row").filter({hasText:ready.id})).toContainText("已暂停");
 });
