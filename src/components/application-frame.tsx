@@ -40,6 +40,8 @@ export function ApplicationFrame({ children, dataServicesAvailable = false, repo
   if (isPublicRoute(pathname)) {
     return <>{children}</>;
   }
+  // This exact route is independently authorized on the server; do not initialize merchant context.
+  if(pathname==="/admin-console")return <ThemeProvider defaultTheme="dark"><div className="console-theme">{children}</div></ThemeProvider>;
   if (pathname?.startsWith("/invitations/")) {
     return <ThemeProvider defaultTheme="dark"><div className="console-theme"><QueryProvider>{children}</QueryProvider></div></ThemeProvider>;
   }

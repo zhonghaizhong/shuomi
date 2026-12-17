@@ -2242,8 +2242,8 @@ test("provider lifecycle actions fit existing header and do not fabricate paid e
  await page.goto("/shuomi/#/workbench/my-supply/preferred");
  const root=page.locator("[data-my-supply]"),head=root.locator('[class*="serviceHead"]').first();
  await expect(head.getByLabel("服务期限")).toContainText("期限待配置");
- const geometry=await head.evaluate(el=>{const box=el.getBoundingClientRect(),right=el.querySelector('[class*="serviceHeadRight"]')!.getBoundingClientRect();return {height:box.height,right:right.right,edge:box.right}});
- expect(geometry.height).toBeLessThanOrEqual(110);expect(geometry.edge-geometry.right).toBeLessThan(30);
+ const geometry=await head.evaluate(el=>{const box=el.getBoundingClientRect(),right=el.querySelector('[class*="serviceHeadRight"]')!.getBoundingClientRect(),main=el.closest("main.showcase-content")!,s=getComputedStyle(main),h=getComputedStyle(el);return {height:box.height,right:right.right,edge:box.right,top:right.top,bottom:right.bottom,headerTop:box.top,headerBottom:box.bottom,reference:parseFloat(s.getPropertyValue("--shuomi-page-title-height")),padding:parseFloat(h.paddingTop),referencePadding:parseFloat(s.getPropertyValue("--shuomi-page-title-padding-block")),inline:parseFloat(h.paddingRight)}});
+ expect(Number.isFinite(geometry.reference)).toBe(true);expect(Math.abs(geometry.padding-geometry.referencePadding)).toBeLessThanOrEqual(2);expect(geometry.height).toBeGreaterThanOrEqual(geometry.reference-1);expect(geometry.height).toBeLessThanOrEqual(geometry.reference+2);expect(Math.abs(geometry.edge-geometry.right-geometry.inline)).toBeLessThanOrEqual(2);expect(geometry.top).toBeGreaterThanOrEqual(geometry.headerTop);expect(geometry.bottom).toBeLessThanOrEqual(geometry.headerBottom);
  const readBusiness=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/wallet|ledger|settlement|purchase|qualification|order|inventory/i.test(k)&&!k.startsWith("shuomi:demo:provider-exit-draft:")).sort(([a],[b])=>a.localeCompare(b))));
  const businessBefore=await readBusiness();
  await head.getByRole("button",{name:"服务续费"}).click();
