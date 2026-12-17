@@ -2244,6 +2244,8 @@ test("provider lifecycle actions fit existing header and do not fabricate paid e
  await expect(head.getByLabel("服务期限")).toContainText("期限待配置");
  const geometry=await head.evaluate(el=>{const box=el.getBoundingClientRect(),right=el.querySelector('[class*="serviceHeadRight"]')!.getBoundingClientRect();return {height:box.height,right:right.right,edge:box.right}});
  expect(geometry.height).toBeLessThanOrEqual(110);expect(geometry.edge-geometry.right).toBeLessThan(30);
+ const readBusiness=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/wallet|ledger|settlement|purchase|qualification|order|inventory/i.test(k)&&!k.startsWith("shuomi:demo:provider-exit-draft:")).sort(([a],[b])=>a.localeCompare(b))));
+ const businessBefore=await readBusiness();
  await head.getByRole("button",{name:"服务续费"}).click();
  const renewal=root.getByRole("dialog",{name:"服务续费"});
  await expect(renewal).toContainText("待后台配置");
@@ -2261,4 +2263,11 @@ test("provider lifecycle actions fit existing header and do not fabricate paid e
  await exit.getByRole("button",{name:"关闭"}).click();
  await head.getByRole("button",{name:"申请退出"}).click();
  await expect(exit.getByLabel("退出原因")).toHaveValue("演示退出原因");
+ expect(await readBusiness()).toEqual(businessBefore);
+ const draftKeys=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("shuomi:demo:provider-exit-draft:")));
+ expect(draftKeys).toHaveLength(1);expect(draftKeys[0]).toMatch(/:preferred$/);
+ await exit.getByRole("button",{name:"关闭"}).click();
+ await page.reload();await expect(head.getByLabel("服务期限")).toContainText("期限待配置");
+ await head.getByRole("button",{name:"申请退出"}).click();await expect(exit.getByLabel("退出原因")).toHaveValue("演示退出原因");
+ await expect(exit.getByRole("button",{name:"提交退出申请"})).toBeDisabled();
 });
