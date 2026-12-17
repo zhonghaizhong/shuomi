@@ -21,6 +21,8 @@ export async function submitAdminReview(request:Request,domain:Domain){
  if(!hasTrustedSameOriginWrite(request))return failure(403,"review_origin_denied");
  const access=await requireAdminReadAccess(domain==="supply-publication"?"admin.supply.publish":domain==="supply"?"admin.supply.review":"admin.ecology.review");
  if(access.response)return access.response;
+ // Production writes require an explicit deployment opt-in after identity and domain-contract validation.
+ if(process.env.SHUOMI_ADMIN_REVIEW_WRITES_ENABLED!=="true")return failure(403,"admin_review_writes_disabled");
  const {actor,token}=access;
  if(request.headers.get("X-Expected-User-ID")!==actor.userId)return failure(409,"review_identity_changed");
  const idempotencyKey=request.headers.get("Idempotency-Key"),revision=request.headers.get("If-Match");

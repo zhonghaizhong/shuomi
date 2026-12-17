@@ -37,7 +37,7 @@ export default async function AdminConsole({searchParams}:{searchParams:Promise<
   {notice&&<p role="status" className="rounded-lg border border-border bg-card p-5 text-sm">{notice}</p>}
   {panels&&<ConsolePanels panels={panels}/>}
   {afterSale&&<EcologyAfterSale actorId={access.actor.userId}/>}
-  {review&&<ReviewWorkspace key={review.id+":"+access.actor.userId} mode={review.id} actorId={access.actor.userId} canHistory={access.actor.permissions.includes("admin.supply.review")} canReceipt={access.actor.permissions.includes("admin.supply.receipt.read")}/>}
+  {review&&<ReviewWorkspace key={review.id+":"+access.actor.userId} mode={review.id} actorId={access.actor.userId} writesEnabled={process.env.SHUOMI_ADMIN_REVIEW_WRITES_ENABLED==="true"} canHistory={access.actor.permissions.includes("admin.supply.review")} canReceipt={access.actor.permissions.includes("admin.supply.receipt.read")}/>}
   <footer className="mt-6 text-xs text-muted-foreground">此页面不使用演示数据，不开放资金操作；业务状态以原服务回执为准。未接入来源不视为零。</footer>
  </main>;
 }

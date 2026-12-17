@@ -1,5 +1,5 @@
 // @vitest-environment node
-import {beforeEach,describe,expect,it,vi} from "vitest";
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({guard:vi.fn(),supply:vi.fn(),eco:vi.fn(),sameOrigin:vi.fn(),info:vi.fn(),warn:vi.fn()}));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/server/admin-access",()=>({requireAdminReadAccess:mocks.guard,adminResponse:(body:unknown,status=200)=>Response.json(body,{status})}));
@@ -14,7 +14,9 @@ const recordId="11111111-1111-4111-8111-111111111111",key="22222222-2222-4222-82
 const decision={action:"reject",id:recordId,expectedRevision:2,note:"PRIVATE-REVIEW-NOTE"};
 const ecoDecision={action:"approve",id:recordId,reason:"PRIVATE-REVIEW-NOTE"};
 const req=(domain="supply",body:unknown=decision,headers:Record<string,string>={})=>new Request("https://app.example.invalid/api/admin/reviews/"+domain,{method:"POST",headers:{"Content-Type":"application/json","X-Expected-User-ID":"actor","Idempotency-Key":key,"If-Match":'"2"',"Origin":"https://app.example.invalid",...headers},body:JSON.stringify(body)});
+afterEach(()=>vi.unstubAllEnvs());
 beforeEach(()=>{
+ vi.stubEnv("SHUOMI_ADMIN_REVIEW_WRITES_ENABLED","true");
  mocks.guard.mockReset().mockResolvedValue({actor:{tenantId:"platform",userId:"actor",permissions:["admin.supply.review","admin.ecology.review"]},token:"PRIVATE-TOKEN"});
  mocks.sameOrigin.mockReset().mockReturnValue(true);
  mocks.supply.mockReset().mockImplementation(()=>Promise.resolve(Response.json({operationId,recordId,revision:3,replayed:false})));
@@ -94,4 +96,14 @@ it("allows original evaluation and catalog plan actions only through supply revi
   const response=await supply(req("supply",{...decision,action}));expect(response.status).toBe(200);expect(mocks.guard).toHaveBeenLastCalledWith("admin.supply.review");
  }
  expect((await publish(req("supply",{...decision,action:"evaluate"}))).status).toBe(400);
+});
+
+it("denies all review and publication writes until explicitly enabled",async()=>{
+ for(const value of [undefined,"false","TRUE"]){
+  vi.stubEnv("SHUOMI_ADMIN_REVIEW_WRITES_ENABLED",value);
+  for(const [handler,request] of [[supply,req()],[ecology,req("ecology",ecoDecision)],[publish,req("supply",{action:"publish",id:recordId,expectedRevision:2})]] as const){
+   const response=await handler(request);expect(response.status).toBe(403);expect(await response.json()).toEqual({error:"admin_review_writes_disabled"});
+  }
+ }
+ expect(mocks.supply).not.toHaveBeenCalled();expect(mocks.eco).not.toHaveBeenCalled();
 });

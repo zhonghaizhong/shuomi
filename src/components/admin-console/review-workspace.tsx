@@ -7,7 +7,7 @@ type Pending={row:ReviewRow;key:string;action:FormalAction};
 const button="rounded-md border border-border bg-card px-3 py-2 text-sm disabled:opacity-50";
 const actionLabel=(v:string)=>({approve:"审核通过",reject:"驳回",request_supplement:"要求补充",publish:"发布",revoke:"下架",supplement:"提交补充资料",evaluate:"开始评估"} as Record<string,string>)[v]??v;
 const readJSON=async(response:Response):Promise<unknown>=>response.json();
-export function ReviewWorkspace({mode,actorId,canHistory,canReceipt}:{mode:ReviewMode;actorId:string;canHistory:boolean;canReceipt:boolean}){
+export function ReviewWorkspace({mode,actorId,canHistory,canReceipt,writesEnabled=false}:{mode:ReviewMode;actorId:string;canHistory:boolean;canReceipt:boolean;writesEnabled?:boolean}){
  const endpoint=reviewSections.find(s=>s.id===mode)!.endpoint;
  const [page,setPage]=useState<ReviewPage|null>(null),[query,setQuery]=useState(""),[version,setVersion]=useState(0),[loading,setLoading]=useState(true);
  const [notice,setNotice]=useState(""),[selected,setSelected]=useState<ReviewRow|null>(null);
@@ -44,7 +44,7 @@ export function ReviewWorkspace({mode,actorId,canHistory,canReceipt}:{mode:Revie
  const refresh=()=>{resetSelection();setVersion(v=>v+1)};
  const move=(next:string)=>{resetSelection();setQuery(next);setVersion(v=>v+1)};
  const submit=async(action:FormalAction,command:NonNullable<ReturnType<typeof formalCommand>>)=>{
-  if(lock.current||busy||pending||!selected||command.id!==selected.id)return;
+  if(!writesEnabled||lock.current||busy||pending||!selected||command.id!==selected.id)return;
   const row=selected,key=crypto.randomUUID();lock.current=true;setBusy(true);setResult("");setPending({row,key,action});
   try{
    const response=await fetch(endpoint,{method:"POST",headers:{...headers,"Content-Type":"application/json","Idempotency-Key":key,"If-Match":'"'+row.revision+'"'},credentials:"same-origin",cache:"no-store",body:JSON.stringify(command)});
@@ -74,12 +74,13 @@ export function ReviewWorkspace({mode,actorId,canHistory,canReceipt}:{mode:Revie
  const next=page&&"nextCursor" in page?page.nextCursor:null;
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{reviewSections.find(s=>s.id===mode)!.label}</h2><p className="text-sm text-muted-foreground">读取原业务服务；不会自动提交审核或发布。</p></div><button className={button} disabled={blocked||loading} onClick={refresh}>刷新列表</button></div>
+  {!writesEnabled&&<p role="status" className="rounded-lg border border-border bg-card p-4 text-sm">当前仅开放查询。正式审核与发布操作须完成生产环境验收后启用。</p>}
   {result&&<p role="status" className="rounded-lg border border-border bg-card p-4 break-all">{result}</p>}
   {pending&&<div className="rounded-lg border border-border bg-card p-4 space-y-2"><p>请保留以下核验信息，结果确认前不要离开页面或重新提交。</p><p className="break-all text-sm">记录编号：{pending.row.id}</p><p className="break-all text-sm">幂等键：{pending.key}</p>{mode!=="ecology"&&canReceipt?<button className={button} disabled={busy} onClick={recover}>核验原回执</button>:<p className="text-sm">当前模块无可用回执查询入口或未授权，请交由有权限人员核验原服务；不要重新提交。</p>}</div>}
   {loading&&<p role="status">正在读取正式业务记录…</p>}{notice&&<p role="status">{notice}</p>}
   {page&&<div className="overflow-x-auto rounded-lg border border-border bg-card"><div className="border-b border-border px-4 py-3 text-sm">原服务记录总数：{page.total}</div><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr>{["申请名称","业务状态","版本","附件数量","操作"].map(v=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead><tbody>{page.items.map(v=><tr key={v.id} className="border-b border-border"><td className="px-4 py-3 break-all">{v.title}</td><td className="px-4 py-3">{stateLabel(v.state)}</td><td className="px-4 py-3">{v.revision}</td><td className="px-4 py-3">{v.attachmentCount}</td><td className="px-4 py-3"><button className={button} disabled={blocked} onClick={()=>{resetSelection();setSelected(v)}}>查看详情</button></td></tr>)}</tbody></table>{page.items.length===0&&<p className="p-4 text-sm text-muted-foreground">当前页没有业务记录。</p>}<div className="flex gap-2 p-3"><button className={button} disabled={blocked||!query} onClick={()=>move("")}>返回首页</button>{next&&<button className={button} disabled={blocked} onClick={()=>move("?after="+encodeURIComponent(next))}>下一页</button>}{"page" in page&&BigInt(page.page)*BigInt(20)<BigInt(page.total)&&<button className={button} disabled={blocked} onClick={()=>move("?page="+(page.page+1))}>下一页</button>}</div></div>}
   {selected&&<section className="rounded-lg border border-border bg-card p-5 space-y-4"><div className="flex justify-between gap-3"><h3 className="font-semibold break-all">{selected.title}</h3><button className={button} disabled={blocked} onClick={resetSelection}>关闭详情</button></div><dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2"><div><dt className="text-muted-foreground">记录编号</dt><dd className="break-all">{selected.id}</dd></div><div><dt className="text-muted-foreground">当前状态</dt><dd>{stateLabel(selected.state)}</dd></div><div><dt className="text-muted-foreground">记录版本</dt><dd>{selected.revision}</dd></div><div><dt className="text-muted-foreground">附件数量</dt><dd>{selected.attachmentCount}</dd></div><div><dt className="text-muted-foreground">记录时间</dt><dd>{"createdAt" in selected?selected.createdAt:selected.updatedAt}</dd></div>{"kind" in selected&&<div><dt className="text-muted-foreground">业务类型</dt><dd>{{official:"官方供货",selected:"硕米优选",connection:"货盘对接"}[selected.kind]}</dd></div>}</dl>
-   <ReviewDetail key={selected.id+":"+selected.revision} mode={mode} row={selected} actorId={actorId} page={page&&"page" in page?page.page:1} blocked={blocked} onAction={submit}/>
+   <ReviewDetail key={selected.id+":"+selected.revision} mode={mode} row={selected} actorId={actorId} page={page&&"page" in page?page.page:1} blocked={blocked||!writesEnabled} onAction={submit}/>
    {mode==="publication"&&<p className="text-sm text-muted-foreground">申请通过不等于已发布。撤销发布须进一步核实原发布回执契约。</p>}
    {mode==="ecology"&&<p className="text-sm text-muted-foreground">批准后仍需完成渠道准入及签约。</p>}
    {mode==="supply"&&<p className="text-sm text-muted-foreground">请核验原申请资料及历史记录后处理。</p>}
