@@ -143,7 +143,9 @@
 
 /* Keep the existing 109px desktop header: 22px metadata + 34px controls, no added card row. */
 /* Override the shared page header minimum (130px) only for this supplier header. */
-:global([data-my-supply]) > .serviceHead.serviceHead{box-sizing:border-box;min-height:109px;padding:14px 24px;flex-direction:row;justify-content:space-between;align-items:center;gap:16px}
+/* Scope the lifecycle exception to this header, including shared global page-header overrides. */
+:global([data-my-supply]) > header.serviceHead.serviceHead{box-sizing:border-box;min-height:109px!important;padding:12px 24px!important;display:flex;flex-direction:row!important;justify-content:space-between;align-items:center!important;align-self:start;gap:16px}
+@media(min-width:1200px){:global([data-my-supply]) > header.serviceHead.serviceHead{height:109px!important;max-height:109px}}
 .serviceHeadCopy{min-width:0;flex:1;display:grid;gap:5px}
 .serviceHeadRight{flex:0 0 auto;display:grid;justify-items:end;gap:6px}
 .serviceHeadMeta{display:flex;align-items:center;justify-content:flex-end;gap:14px;font-size:13px;line-height:20px;white-space:nowrap}
@@ -151,5 +153,5 @@
 :global(.light) .serviceHeadMeta strong{color:#a65b08}
 .serviceHeadActions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .serviceHead .serviceHeadActions button{min-height:34px;padding-inline:12px}
-@media(max-width:900px){:global([data-my-supply]) > .serviceHead.serviceHead{min-height:109px;height:auto;padding:14px 18px;flex-wrap:wrap;gap:12px}.serviceHeadRight{margin-left:auto;max-width:100%}.serviceHeadMeta,.serviceHeadActions{flex-wrap:wrap;white-space:normal}}
+@media(max-width:900px){:global([data-my-supply]) > header.serviceHead.serviceHead{min-height:109px!important;height:auto;padding:14px 18px!important;flex-wrap:wrap;gap:12px}.serviceHeadRight{margin-left:auto;max-width:100%}.serviceHeadMeta,.serviceHeadActions{flex-wrap:wrap;white-space:normal}}
 @media(max-width:520px){.serviceHeadRight{width:100%;justify-items:start}.serviceHeadMeta,.serviceHeadActions{justify-content:flex-start;gap:8px}}
