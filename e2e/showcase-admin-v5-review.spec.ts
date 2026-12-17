@@ -1194,7 +1194,7 @@ test("independent ecology navigation and product supply preserve existing sectio
  await expect(page.locator('#main [data-tab="suppliers"]')).toHaveCount(0);
  await page.locator('#nav [data-module="ecosystem"]').click();
  await expect(page).toHaveURL(/#ecosystem\/services$/);
- await expect(page.locator('#nav [data-module="ecosystem"] + .nav-sub button')).toHaveText(["服务管理","服务承接审核","订单管理"]);
+ await expect(page.locator('#nav [data-module="ecosystem"] + .nav-sub button')).toHaveText(["服务管理","服务承接管理","订单管理"]);
  await expect(page.locator('#main [data-tab="providers"]')).toHaveCount(0);
  await expect(page.locator('#main [data-tab="ecologyCategories"]')).toBeVisible();
  await page.goto("/shuomi/admin/#ecosystem/providers");
