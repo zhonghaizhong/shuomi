@@ -273,15 +273,15 @@ export function readEcologyQualifications(org:string,member:string){
  const provider=readApprovedEcologyProvider(org,member);if(!provider)return [];
  try{return qualificationRows().filter(r=>r.providerId===provider.id)}catch{return []}
 }
-export async function applyEcologyQualifications(org:string,member:string,ids:string[],capability:string,acceptedPrices?:Record<string,number>,credentials?:Record<string,{policy:CredentialPolicy;evidence:CredentialEvidence[]}>){
+export async function applyEcologyQualifications(org:string,member:string,ids:string[],capability:string,_acceptedPrices?:Record<string,number>,credentials?:Record<string,{policy:CredentialPolicy;evidence:CredentialEvidence[]}>){
  if(!expansionScoped(org,member)||!capability.trim()||capability.trim().length>1000||!ids.length||new Set(ids).size!==ids.length)throw Error("请选择标准服务并填写服务能力及资质说明");
  return ecoLocked(org,member,()=>{
   const p=readApprovedEcologyProvider(org,member),catalog=readEcologySupplyCatalog(),rows=qualificationRows();
   if(!p||ids.some(id=>!catalog.some(s=>s.id===id&&(s.active||s.draft))||rows.some(r=>r.providerId===p.id&&r.serviceId===id&&r.status!=="已驳回")))throw Error("服务不可申请或已有承接记录");
-  if(acceptedPrices&&ids.some(id=>acceptedPrices[id]!==catalog.find(s=>s.id===id)?.supplierCents))throw Error("承接价已变化，请重新查看并确认");
+  // The amount is accepted per procurement order, not per qualification.
   for(const id of ids){const policy=catalog.find(s=>s.id===id)?.credentialPolicy,submitted=credentials?.[id];if(policy?.requirements.length&&(!submitted||JSON.stringify(submitted.policy)!==JSON.stringify(policy)||!credentialEvidenceValid(policy,submitted.evidence)))throw Error("请提交完整且有效的专项资质演示凭证");}
   const now=new Date().toISOString();
-  const next=ids.map(serviceId=>({id:"ECO-QUAL-"+crypto.randomUUID(),providerId:p.id,serviceId,supplierCents:catalog.find(s=>s.id===serviceId)!.supplierCents,capability:capability.trim(),createdAt:now,applicationPriceAcceptedAt:acceptedPrices?now:undefined,credentialSubmission:catalog.find(s=>s.id===serviceId)?.credentialPolicy?.requirements.length?credentials?.[serviceId]:undefined,status:"待审核" as const}));
+  const next=ids.map(serviceId=>({id:"ECO-QUAL-"+crypto.randomUUID(),providerId:p.id,serviceId,supplierCents:catalog.find(s=>s.id===serviceId)!.supplierCents,capability:capability.trim(),createdAt:now,credentialSubmission:catalog.find(s=>s.id===serviceId)?.credentialPolicy?.requirements.length?credentials?.[serviceId]:undefined,status:"待审核" as const}));
   localStorage.setItem(ecologyQualificationKey,JSON.stringify([...next,...rows]));window.dispatchEvent(new Event(ecologyProviderChanged));return next;
  });
 }

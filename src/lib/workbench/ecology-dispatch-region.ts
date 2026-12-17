@@ -109,8 +109,7 @@ export function ecologyQualifiedCandidates(order:EcologyProcurementScope,identit
     qualifications.filter(x=>x.qualificationId===q.qualificationId).length===1&&
     identities.filter(p=>p.providerId===q.providerId).length===1&&
     identities.some(p=>sameEcologyIdentity(p,q))&&q.serviceId===order.serviceId&&
-    q.supplierCents===order.supplierCents&&q.status==="可接单"&&
-    !!q.confirmedAt&&Number.isFinite(Date.parse(q.confirmedAt))&&
+    (q.status==="可接单"&&!!q.confirmedAt&&Number.isFinite(Date.parse(q.confirmedAt))||q.status==="待确认结算价")&&
     ecologyCoverageAllows(order.requiredRegion,q.approvedRegionCode))
     .map(q=>({...q,eligible:true as const}));
 }
