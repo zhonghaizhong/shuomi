@@ -165,3 +165,5 @@ describe("ApplicationFrame", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+it("keeps the formal admin route outside merchant and public shells",()=>{render(atPath("/admin-console",<p>formal child</p>));expect(screen.getByTestId("theme-provider")).toContainElement(screen.getByText("formal child"));expect(screen.queryByTestId("workbench-context-provider")).not.toBeInTheDocument();expect(screen.queryByTestId("legacy-auth-gate")).not.toBeInTheDocument();expect(isPublicRoute("/admin-console")).toBe(false)});
