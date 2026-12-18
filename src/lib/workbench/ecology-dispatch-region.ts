@@ -129,7 +129,9 @@ export type EcologyPoolOrder = EcologyProcurementScope & {
 };
 export function ecologyPoolCandidates(order:EcologyPoolOrder,identities:readonly EcologyProviderIdentity[],qualifications:readonly EcologyProviderQualification[],nowMs:number){
   if(!order.id||!order.buyerOrganizationId||!order.buyerMemberId||order.paid!==true||order.held!==false||order.status!=="待接单"||order.assignee)return [];
-  const qualified=ecologyQualifiedCandidates(order,identities,qualifications);
+  // A buyer cannot assign its own enterprise to fulfill its order, including through another member.
+  const qualified=ecologyQualifiedCandidates(order,identities,qualifications)
+    .filter(q=>q.organizationId!==order.buyerOrganizationId);
   const reservation=order.reservation;
   if(reservation)return qualified.filter(q=>sameEcologyIdentity(q,reservation)&&q.qualificationId===reservation.qualificationId);
   const window=evaluateEcologyDispatchWindow(qualified,order.policy,order.startedAt,nowMs,order.verifiedCustomerRegion,order.serviceTargetRegion);
