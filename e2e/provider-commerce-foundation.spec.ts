@@ -72,7 +72,7 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await root.getByRole("button",{name:"承接服务",exact:true}).click();
  await expect(root.getByText("供应验收海外仓",{exact:true})).toBeVisible();
  await expect(root.getByText("¥980.00/次",{exact:true})).toBeVisible();
- await expect(root.getByRole("cell",{name:"暂停接单",exact:true})).toBeVisible();
+ await expect(root.getByRole("cell",{name:"已停用",exact:true})).toBeVisible();
  const reviewId=await page.evaluate(()=>sessionStorage.getItem("shuomi:admin-review-demo-v1:current:providerReview"));
  expect(reviewId).toBeTruthy();
  await page.goto(base+"/services/market");
@@ -275,8 +275,8 @@ for(const destination of ["account","wallet"] as const)test("ecology service acc
  await expect(root.getByRole("heading",{name:"生态服务",exact:true})).toBeVisible();
  await root.getByRole("button",{name:"承接服务",exact:true}).click();
  await expect(root.getByText("¥980.00/次",{exact:true})).toBeVisible();
- await expect(root.getByRole("cell",{name:"暂停接单",exact:true})).toBeVisible();
- await expect(root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/暂停接单/})).toBeVisible();
+ await expect(root.getByRole("cell",{name:"已停用",exact:true})).toBeVisible();
+ await expect(root.getByLabel("当前板块状态",{exact:true}).getByRole("button",{name:/已停用/})).toBeVisible();
  const serviceRow=root.getByRole("row").filter({hasText:"供应验收海外仓"});
  await serviceRow.getByRole("button",{name:"查看详情",exact:true}).click();
  const management=root.getByRole("dialog",{name:"承接服务详情"});
@@ -1057,7 +1057,7 @@ test("existing apparel demo account opens the ecology provider once with approve
  const service=root.getByRole("row").filter({hasText:"SHEIN 店铺运营诊断"});
  await expect(service).toHaveCount(1);
  await expect(service).toContainText("¥300.00/次");
- await expect(service).toContainText("暂停接单");
+ await expect(service).toContainText("已停用");
  const key="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin";
  const before=await page.evaluate(k=>localStorage.getItem(k),key);
  await page.reload();
@@ -1237,54 +1237,39 @@ test("apparel change remains inactive until review and pricing publication, pres
  }finally{await admin.close()}
 });
 
-test("standard ecology qualification accepts price at application and requires platform review; legacy service remains historical",async({page,context})=>{
+test("ordinary ecology qualification auto authorizes without price confirmation and platform alone can disable it",async({page,context})=>{
  const base="/shuomi/#/workbench";await page.goto(base+"/store-orders");await page.goto(base+"/my-supply/ecology");
  const root=page.locator("[data-my-supply]"),legacy=root.getByRole("row").filter({hasText:"SHEIN 店铺运营诊断"});
- await expect(legacy).toContainText("暂停接单");
- await expect(root.getByRole("button",{name:"新增服务",exact:true})).toHaveCount(0);
+ await expect(legacy).toContainText("已停用");
  await root.getByRole("button",{name:"申请承接服务",exact:true}).click();
  const d=root.getByRole("dialog",{name:"申请承接服务"});
- await expect(d.getByRole("checkbox")).toHaveCount(3);
  await d.getByRole("checkbox",{name:/中国公司注册/}).check();
  await d.getByLabel("服务能力及资质说明").fill("演示企业注册服务能力");
- await d.getByRole("button",{name:"确认价格并提交审核",exact:true}).click();
- await expect(root.getByRole("dialog",{name:"申请记录"})).toContainText("待审核");
+ await d.getByRole("button",{name:"提交承接申请",exact:true}).click();
  await root.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭",exact:true}).click();
  const row=root.getByRole("row").filter({hasText:"中国公司注册"});
- await expect(row).toContainText("待审核");
- const admin=await context.newPage();
- try{
-  await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
-  const ar=admin.getByRole("row").filter({hasText:"中国公司注册"});
-  await ar.getByRole("button",{name:"去审核"}).click();
-  await expect(admin.locator("#qualificationCoverage")).toHaveValue("");
-  await expect(admin.locator("#qualificationRegionChecked")).not.toBeChecked();
-  await admin.locator("#qualificationNote").fill("演示资质通过");
-  // An unrestricted product needs no coverage authorization, but an explicit global claim must be verified.
-  await admin.locator("#qualificationCoverage").fill("ANY");
-  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
-  await expect(ar).toContainText("待审核");
-  await expect(admin.locator("#qualificationCoverage")).toBeVisible();
-  await admin.locator("#qualificationCoverage").clear();
-  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
-  await expect(ar).toContainText("可接单");
-  await expect(row).toContainText("已获授权");
-  await row.getByRole("button",{name:"查看详情"}).click();
-  const details=root.getByRole("dialog",{name:"承接服务详情"});
-  await expect(details).toContainText("¥350.00/次");
-  await expect(details.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
-  await expect(details).toContainText("已获授权");
-  await details.getByRole("button",{name:"关闭",exact:true}).click();
-  await expect(ar).toContainText("可接单");
-  await ar.getByRole("button",{name:"查看",exact:true}).click();
-  await admin.locator("#qualificationNote").fill("演示暂停");
-  await admin.getByRole("button",{name:"暂停接单"}).click();
-  await expect(row).toContainText("暂停接单");
-  await row.getByRole("button",{name:"查看详情"}).click();
-  await expect(details.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
-  await details.getByRole("button",{name:"关闭",exact:true}).click();
-  await expect(legacy).toContainText("暂停接单");
-  await page.goto(base+"/services/market");await expect(page.getByRole("heading",{name:"SHEIN 店铺运营诊断",exact:true})).toHaveCount(0);await expect(page.locator('article[class*="serviceCard"]')).toHaveCount(3);
+ await expect(row).toContainText("已获授权");
+ await row.getByRole("button",{name:"查看详情"}).click();
+ const details=root.getByRole("dialog",{name:"承接服务详情"});
+ await expect(details.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
+ await expect(details.getByRole("button",{name:"暂停接单"})).toHaveCount(0);
+ await details.getByRole("button",{name:"关闭",exact:true}).click();
+ const admin=await context.newPage();try{
+ await admin.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+ const ar=admin.getByRole("row").filter({hasText:"中国公司注册"});
+ await expect(ar).toContainText("正常承接");
+ await ar.getByRole("button",{name:"查看",exact:true}).click();
+ await admin.locator("#qualificationNote").fill("演示平台停用");
+ await admin.getByRole("button",{name:"停用资格",exact:true}).click();
+ await expect(row).toContainText("已停用");
+ await row.getByRole("button",{name:"查看详情"}).click();
+ await expect(details.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
+ await details.getByRole("button",{name:"关闭",exact:true}).click();
+ await ar.getByRole("button",{name:"查看",exact:true}).click();
+ await admin.locator("#qualificationNote").fill("演示平台恢复");
+ await admin.getByRole("button",{name:"恢复 / 核验资格",exact:true}).click();
+ await expect(row).toContainText("已获授权");
+ await expect(legacy).toContainText("已停用");
  }finally{await admin.close()}
 });
 
@@ -2244,7 +2229,7 @@ test("provider lifecycle actions fit existing header and do not fabricate paid e
  await expect(head.getByLabel("服务期限")).toContainText("期限待配置");
  const geometry=await head.evaluate(el=>{const box=el.getBoundingClientRect(),right=el.querySelector('[class*="serviceHeadRight"]')!.getBoundingClientRect(),main=el.closest("main.showcase-content")!,s=getComputedStyle(main),h=getComputedStyle(el);return {height:box.height,right:right.right,edge:box.right,top:right.top,bottom:right.bottom,headerTop:box.top,headerBottom:box.bottom,reference:parseFloat(s.getPropertyValue("--shuomi-page-title-height")),padding:parseFloat(h.paddingTop),referencePadding:parseFloat(s.getPropertyValue("--shuomi-page-title-padding-block")),inline:parseFloat(h.paddingRight)}});
  expect(Number.isFinite(geometry.reference)).toBe(true);expect(Math.abs(geometry.padding-geometry.referencePadding)).toBeLessThanOrEqual(2);expect(geometry.height).toBeGreaterThanOrEqual(geometry.reference-1);expect(geometry.height).toBeLessThanOrEqual(geometry.reference+2);expect(Math.abs(geometry.edge-geometry.right-geometry.inline)).toBeLessThanOrEqual(2);expect(geometry.top).toBeGreaterThanOrEqual(geometry.headerTop);expect(geometry.bottom).toBeLessThanOrEqual(geometry.headerBottom);
- const readBusiness=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/wallet|ledger|settlement|purchase|qualification|order|inventory/i.test(k)&&!k.startsWith("shuomi:demo:provider-exit-draft:")).sort(([a],[b])=>a.localeCompare(b))));
+ const readBusiness=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/wallet|ledger|settlement|purchase|qualification|order|inventory/i.test(k)&&!k.startsWith("shuomi:demo-orders:")&&!k.startsWith("shuomi:demo:provider-exit-draft:")).sort(([a],[b])=>a.localeCompare(b))));
  const businessBefore=await readBusiness();
  await head.getByRole("button",{name:"服务续费"}).click();
  const renewal=root.getByRole("dialog",{name:"服务续费"});

@@ -302,11 +302,12 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
  await modal.getByRole("button",{name:"关闭",exact:true}).click();
  await page.goto(base+"/my-supply/ecology");
  const qualificationWorkspace=page.locator("[data-my-supply]");
+ const configPage=await context.newPage();try{await configPage.goto("/shuomi/admin/#ecosystem/services");await configPage.locator("#tablearea tbody tr").filter({hasText:"中国公司注册"}).getByRole("button",{name:"配置",exact:true}).click();await configPage.getByRole("tab",{name:"承接规则",exact:true}).click();await configPage.locator("#ecoEditRegionReviewRequired").selectOption("manual");await configPage.getByRole("button",{name:"保存配置"}).click();await expect(configPage.locator("#dialog")).not.toBeVisible();}finally{await configPage.close()}await page.reload();
  await qualificationWorkspace.getByRole("button",{name:"申请承接服务",exact:true}).click();
  const application=qualificationWorkspace.getByRole("dialog",{name:"申请承接服务"});
  await application.getByRole("checkbox",{name:/中国公司注册/}).check();
  await application.getByLabel("服务能力及资质说明").fill("演示注册服务承接资格");
- await application.getByRole("button",{name:"确认价格并提交审核"}).click();
+ await application.getByRole("button",{name:"提交承接申请"}).click();
  await qualificationWorkspace.getByRole("dialog",{name:"申请记录"}).getByRole("button",{name:"关闭"}).click();
  const qualificationAdmin=await context.newPage();
  try{
@@ -330,7 +331,7 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   const review=qualificationAdmin.getByRole("row").filter({hasText:"中国公司注册"});
   await qualificationAdmin.getByLabel("承接资格状态").selectOption("已驳回");await expect(review).toHaveCount(0);
   await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
-  await qualificationAdmin.getByLabel("搜索承接资格").fill("不存在的承接资格");await qualificationAdmin.getByRole("button",{name:"确定",exact:true}).click();await expect(review).toHaveCount(0);
+  await qualificationAdmin.getByLabel("搜索承接资格").fill("不存在的承接资格");await qualificationAdmin.getByRole("button",{name:"查询",exact:true}).click();await expect(review).toHaveCount(0);
   await qualificationAdmin.getByRole("button",{name:"重置",exact:true}).click();await expect(review).toHaveCount(1);
   await review.getByRole("button",{name:"去审核"}).click();
   await qualificationAdmin.locator("#qualificationNote").fill("资质通过");
@@ -345,9 +346,8 @@ for(const refundCost of [false,true])test("platform ecology purchase requires qu
   await qualification.getByRole("button",{name:"查看详情"}).click();
   const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
   await expect(q.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
-  await q.getByRole("button",{name:"暂停接单",exact:true}).click();
-  await expect(qualification).toContainText("暂停接单");
-  await q.getByRole("button",{name:"恢复接单",exact:true}).click();
+  await expect(q.getByRole("button",{name:"暂停接单",exact:true})).toHaveCount(0);
+  await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
   await expect(qualification).toContainText("已获授权");
   await q.getByRole("button",{name:"关闭"}).click();
  }finally{await qualificationAdmin.close()}
@@ -898,27 +898,27 @@ test("supplier applies for a service with required credentials, then admin revie
  await application.getByRole("checkbox",{name:"模拟添加演示专项证明凭证",exact:true}).check();
  await application.getByLabel("演示专项证明有效期（必填）").fill("2099-12-31");
  await application.getByLabel("服务能力及资质说明").fill("演示注册服务能力及专项资质");
- await application.getByRole("button",{name:"确认价格并提交审核"}).click();
+ await application.getByRole("button",{name:"提交承接申请"}).click();
  const history=qualificationWorkspace.getByRole("dialog",{name:"申请记录",exact:true});await expect(history).toContainText("待审核");
  await history.getByRole("button",{name:"关闭",exact:true}).click();
  await admin.reload();
  const row=admin.getByRole("row").filter({hasText:"美国公司注册"});
- await expect(row).toContainText("主动申请");await expect(row).toContainText("待审核");
+ await expect(row).toContainText("待审核");
  await row.getByRole("button",{name:"去审核"}).click();
  await admin.locator("#qualificationNote").fill("硕米核验专项资质");
  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
  await expect(admin.getByRole("dialog")).toBeVisible();
  await admin.locator("#qualificationCredentialChecked").check();
  await admin.getByRole("button",{name:"审核通过",exact:true}).click();
- await expect(row).toContainText("可接单");
+ await expect(row).toContainText("正常承接");
  const clientRow=qualificationWorkspace.getByRole("row").filter({hasText:"美国公司注册"});
  await expect(clientRow).toContainText("已获授权");
  await clientRow.getByRole("button",{name:"查看详情"}).click();
  const q=qualificationWorkspace.getByRole("dialog",{name:"承接服务详情"});
  await expect(q.getByRole("button",{name:"确认结算价"})).toHaveCount(0);
- await q.getByRole("button",{name:"暂停接单",exact:true}).click();await expect(clientRow).toContainText("暂停接单");
- await admin.reload();await row.getByRole("button",{name:"查看",exact:true}).click();await admin.locator("#qualificationNote").fill("平台暂停，等待核验");await admin.getByRole("button",{name:"暂停接单",exact:true}).click();
- await expect(q).toContainText("该资格由硕米暂停");await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
+ await expect(q.getByRole("button",{name:"暂停接单",exact:true})).toHaveCount(0);
+ await admin.reload();await row.getByRole("button",{name:"查看",exact:true}).click();await admin.locator("#qualificationNote").fill("平台暂停，等待核验");await admin.getByRole("button",{name:"停用资格",exact:true}).click();
+ await expect(clientRow).toContainText("已停用");await expect(q.getByRole("button",{name:"恢复接单",exact:true})).toHaveCount(0);
  await expect(admin.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);
  }finally{await admin.close()}
 });
@@ -1016,7 +1016,7 @@ test("ecology catalog removes the dispatch-only field without removing actual bu
 
 
 test("qualification review has a focused table and archived history without demo guidance",async({page})=>{
- await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");await expect(page.getByRole("heading",{name:"服务承接审核",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"服务商所在地",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"产品要求地区",exact:true})).toHaveCount(0);await expect(page.getByRole("columnheader",{name:"可承接地区",exact:true})).toHaveCount(0);await expect(page.getByLabel("服务商所在地筛选")).toBeVisible();await expect(page.getByRole("button",{name:"演示操作指引",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);await page.getByRole("button",{name:"历史记录",exact:true}).click();await expect(page.getByRole("heading",{name:"历史服务审核记录",exact:true})).toBeVisible();await page.getByRole("button",{name:"返回承接审核",exact:true}).click();await expect(page.getByRole("heading",{name:"服务承接审核",exact:true})).toBeVisible();
+ await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");await expect(page.getByRole("heading",{name:"服务承接管理",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"服务商所在地",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"产品要求地区",exact:true})).toHaveCount(0);await expect(page.getByRole("columnheader",{name:"可承接地区",exact:true})).toHaveCount(0);await expect(page.getByLabel("服务商所在地筛选")).toBeVisible();await expect(page.getByRole("button",{name:"演示操作指引",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"＋ 主动授权",exact:true})).toHaveCount(0);await page.getByRole("button",{name:"历史记录",exact:true}).click();await expect(page.getByRole("heading",{name:"历史服务审核记录",exact:true})).toBeVisible();await page.getByRole("button",{name:"返回承接审核",exact:true}).click();await expect(page.getByRole("heading",{name:"服务承接管理",exact:true})).toBeVisible();
 });
 
 
@@ -1026,59 +1026,37 @@ test("sales order management uses scoped orders and customer-side review entry p
 test("ecology orders share one navigation entry with two independent tabs",async({page})=>{await page.goto("/shuomi/admin/#ecosystem/serviceOrders");await expect(page.locator('#nav [data-sub="serviceOrders"]')).toHaveText("订单管理");await expect(page.locator('#nav [data-sub="serviceProcurements"]')).toHaveCount(0);await page.getByRole("tab",{name:"采购订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceProcurements$/);await expect(page.getByRole("tab",{name:"采购订单",exact:true})).toHaveAttribute("aria-selected","true");await expect(page.getByRole("columnheader",{name:"承接服务商",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"承接金额",exact:true})).toBeVisible();await expect(page.getByRole("columnheader",{name:"净差额",exact:true})).toHaveCount(0);await expect(page.getByLabel("承接服务商筛选")).toBeVisible();await page.getByRole("tab",{name:"销售订单",exact:true}).click();await expect(page).toHaveURL(/#ecosystem\/serviceOrders$/);await expect(page.getByRole("columnheader",{name:"实付金额",exact:true})).toBeVisible()});
 
 
-test("empty local qualification workspace can load scoped interactive demo applications without overwriting history",async({page,context})=>{
+test("qualification workspace initializes twenty scoped records, preserves history and platform controls eligibility",async({page,context})=>{
  const key="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
- const route="/shuomi/admin/#ecosystem/ecologyQualifications";
- await page.goto(route);
- await expect(page.locator("[data-eco-qual]")).toHaveCount(0);
- await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
- await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
- await expect(page.locator("#main")).toContainText("承接审核演示服务商（模拟）");
- await expect(page.locator("#main")).toContainText("待审核 1");
- await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toHaveCount(0);
+ await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(10);
  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
  const before=await read();
- expect(before.map((r:{status:string})=>r.status).sort()).toEqual(["待审核","待确认结算价","可接单","已驳回","已驳回"].sort());
- expect(new Set(before.filter((r:{status:string})=>r.status!=="已驳回").map((r:{serviceId:string})=>r.serviceId)).size).toBe(3);
- expect(new Set(before.map((r:{providerId:string})=>r.providerId)).size).toBe(1);
- await page.getByLabel("承接资格状态").selectOption("已驳回");
- await expect(page.locator("[data-eco-qual]")).toHaveCount(2);
- await page.getByRole("button",{name:"重置",exact:true}).click();
- await page.getByLabel("搜索承接资格").fill("中国商标注册");
- await page.getByRole("button",{name:"确定",exact:true}).click();
- await expect(page.locator("[data-eco-qual]")).toHaveCount(1);
- await page.getByRole("button",{name:"重置",exact:true}).click();
- await page.reload();
- await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
- expect(await read()).toEqual(before);
- const client=await context.newPage();
- try{
-  await client.goto("/shuomi/#/workbench/my-supply/ecology");
-  const workspace=client.locator("[data-my-supply]");
-  const ready=workspace.getByRole("row").filter({hasText:"中国商标注册"});
-  await expect(ready).toContainText("已获授权");
-  await ready.getByRole("button",{name:"查看详情"}).click();
-  const detail=workspace.getByRole("dialog",{name:"承接服务详情"});
-  await detail.getByRole("button",{name:"暂停接单",exact:true}).click();
-  await expect(ready).toContainText("暂停接单");
-  await page.reload();
-  await expect(page.getByRole("row").filter({hasText:"中国商标注册"})).toContainText("已暂停");
-  await detail.getByRole("button",{name:"恢复接单",exact:true}).click();
-  await expect(ready).toContainText("已获授权");
-  await detail.getByRole("button",{name:"关闭",exact:true}).click();
-  await page.reload();
-  await expect(page.getByRole("row").filter({hasText:"中国商标注册"})).toContainText("可接单");
-  expect((await read()).map((r:{id:string})=>r.id)).toEqual(before.map((r:{id:string})=>r.id));
+ expect(before).toHaveLength(20);
+ expect(new Set(before.map((r:{status:string})=>r.status))).toEqual(new Set(["待审核","可接单","已暂停","已驳回"]));
+ await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toHaveCount(0);
+ await page.getByRole("button",{name:"下一页",exact:true}).click();
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(10);
+ await page.getByRole("button",{name:"上一页",exact:true}).click();
+ await page.reload();await expect(page.locator("[data-eco-qual]")).toHaveCount(10);expect(await read()).toEqual(before);
+ const client=await context.newPage();try{
+ await client.goto("/shuomi/#/workbench/my-supply/ecology");
+ const ready=client.locator("[data-my-supply]").getByRole("row").filter({hasText:"中国商标注册"});
+ await expect(ready).toContainText("已获授权");
+ const row=page.getByRole("row").filter({hasText:before.find((r:{status:string})=>r.status==="可接单").id});
+ await row.getByRole("button",{name:"查看",exact:true}).click();await page.locator("#qualificationNote").fill("验收停用");await page.getByRole("button",{name:"停用资格",exact:true}).click();
+ await expect(ready).toContainText("已停用");
+ await row.getByRole("button",{name:"查看",exact:true}).click();await page.locator("#qualificationNote").fill("验收恢复");await page.getByRole("button",{name:"恢复 / 核验资格",exact:true}).click();
+ await expect(ready).toContainText("已获授权");
+ expect((await read()).map((r:{id:string})=>r.id)).toEqual(before.map((r:{id:string})=>r.id));
  }finally{await client.close()}
 });
 
-test("qualification demo loading refuses to replace existing onboarding data",async({page})=>{
+test("qualification auto initialization preserves existing onboarding",async({page})=>{
  const joinKey="shuomi:eco-demo-provider-v1:SM-ENT-000001:admin";
+ await page.addInitScript(k=>localStorage.setItem(k,JSON.stringify({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"})),joinKey);
  await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
- await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"})),joinKey);
- await page.reload();
- await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
- await expect(page.getByRole("button",{name:"载入演示数据",exact:true})).toBeEnabled();
+ await expect(page.getByRole("heading",{name:"服务承接管理",exact:true})).toBeVisible();
  await expect(page.locator("[data-eco-qual]")).toHaveCount(0);
  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),joinKey)).toEqual({id:"EXISTING-PENDING-ONBOARD",status:"待审核",company:"既有演示申请"});
 });
@@ -1086,8 +1064,7 @@ test("qualification demo loading refuses to replace existing onboarding data",as
 test("batch qualification rejects an ineligible selection atomically and pauses only the selected provider qualification",async({page})=>{
  const key="shuomi:ecology-qualification-demo-v1:SM-ENT-000001:admin";
  await page.goto("/shuomi/admin/#ecosystem/ecologyQualifications");
- await page.getByRole("button",{name:"载入演示数据",exact:true}).click();
- await expect(page.locator("[data-eco-qual]")).toHaveCount(5);
+ await expect(page.locator("[data-eco-qual]")).toHaveCount(10);
  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
  const before=await read();
  const ready=before.find((r:{status:string})=>r.status==="可接单");
@@ -1095,14 +1072,9 @@ test("batch qualification rejects an ineligible selection atomically and pauses 
  expect(ready).toBeDefined();expect(rejected).toBeDefined();
  const box=(id:string)=>page.getByRole("checkbox",{name:"选择 "+id,exact:true});
  await box(ready.id).check();await box(rejected.id).check();
- await page.getByRole("button",{name:"批量处理",exact:true}).click();
- const dialog=page.getByRole("dialog",{name:"批量承接资格处理"});
- await dialog.locator("#ecoBatchAction").selectOption("pause");
- await dialog.locator("#ecoBatchNote").fill("验收：包含不适用资格的批量操作应整体拒绝");
- await dialog.getByRole("button",{name:"确认批量处理",exact:true}).click();
- await expect(dialog.locator("#ecoBatchError")).toContainText("所选记录存在不适用状态");
+ await expect(page.getByRole("button",{name:"批量处理",exact:true})).toBeDisabled();
  expect(await read()).toEqual(before);
- await dialog.getByRole("button",{name:"取消",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"批量承接资格处理"});
  await box(rejected.id).uncheck();
  await page.getByRole("button",{name:"批量处理",exact:true}).click();
  await dialog.locator("#ecoBatchAction").selectOption("pause");
@@ -1113,5 +1085,5 @@ test("batch qualification rejects an ineligible selection atomically and pauses 
  expect(after.find((r:{id:string})=>r.id===ready.id)).toMatchObject({status:"已暂停",pauseSource:"platform",reviewNote:"验收：仅暂停选中资格"});
  expect(after.filter((r:{id:string})=>r.id!==ready.id)).toEqual(before.filter((r:{id:string})=>r.id!==ready.id));
  await page.reload();
- await expect(page.getByRole("row").filter({hasText:ready.id})).toContainText("已暂停");
+ await expect(page.getByRole("row").filter({hasText:ready.id})).toContainText("已停用");
 });

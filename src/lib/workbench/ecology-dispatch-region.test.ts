@@ -80,8 +80,8 @@ describe("multi-provider identity and authorization boundaries",()=>{
  it("allows two different qualified suppliers, regardless of country of establishment",()=>{
   expect(ecologyQualifiedCandidates(order,[a,b],[qa,qb]).map(q=>q.providerId)).toEqual([a.providerId,b.providerId]);
  });
- it("excludes forged identities, paused qualifications, incorrect price and partial coverage",()=>{
-  for(const invalid of [{...qb,organizationId:a.organizationId},{...qb,status:"已暂停"},{...qb,supplierCents:34000},{...qb,approvedRegionCode:"US-CA"},{...qb,confirmedAt:"invalid"}]){
+ it("excludes forged identities, paused qualifications and partial coverage",()=>{
+  for(const invalid of [{...qb,organizationId:a.organizationId},{...qb,status:"已暂停"},{...qb,approvedRegionCode:"US-CA"},{...qb,confirmedAt:"invalid"}]){
    expect(ecologyQualifiedCandidates(order,[a,b],[qa,invalid]).map(q=>q.providerId)).toEqual([a.providerId]);
   }
  });
@@ -124,6 +124,15 @@ describe("shared procurement pool",()=>{
   expect(ecologyPoolCandidates(reserved,identities,[qa,{...qb,status:"已暂停"}],now)).toEqual([]);
   expect(ecologyPoolCandidates({...reserved,reservation:{...b,memberId:a.memberId,qualificationId:"qb"}},identities,qualifications,now)).toEqual([]);
  });
+ it("excludes the buyer enterprise even through another member or a reservation",()=>{
+  const own={...a,organizationId:order.buyerOrganizationId,memberId:"another-member"};
+  const ownQualification={...qa,...own};
+  const providers=[own,b],qs=[ownQualification,qb];
+  expect(ecologyPoolCandidates(order,providers,qs,now+90*60000).map(q=>q.providerId)).toEqual(["b"]);
+  const reserved={...order,reservation:{...own,qualificationId:ownQualification.qualificationId}};
+  expect(ecologyPoolCandidates(reserved,providers,qs,now+90*60000)).toEqual([]);
+  expect(ecologySupplierPoolProjection([reserved],own,providers,qs,now+90*60000)).toEqual([]);
+ });
  it("projects only supplier fields and never leaks buyer identity, contact or payment",()=>{
   const rows=ecologySupplierPoolProjection([{...order}],a,identities,qualifications,now);
   expect(rows).toEqual([{id:"PO-1",serviceId:"us-company",supplierCents:35000,status:"待接单",held:false,serviceTargetRegion:"US",qualificationId:"qa",canClaim:true}]);
@@ -158,4 +167,11 @@ describe("optional professional credentials are independent of location",()=>{
   expect(credentialsReady({requirements:policy.requirements.map(r=>({...r,description:"新版要求"}))},approval,now)).toBe(false);
   expect(credentialEvidenceValid(policy,[{...approval.evidence[0],expiresOn:"2027-02-30"},approval.evidence[1]],now)).toBe(false);
  });
+});
+
+// A qualification authorizes the service, not a price. The order retains its own price snapshot.
+it("does not revoke approved service access when the catalog price changes",()=>{
+ const identity={organizationId:"o",memberId:"m",providerId:"p"};
+ const q={...identity,qualificationId:"q",serviceId:"s",supplierCents:35000,status:"可接单",confirmedAt:"2026-01-01T00:00:00Z"};
+ expect(ecologyQualifiedCandidates({serviceId:"s",supplierCents:32000},[identity],[q])).toHaveLength(1);
 });
