@@ -8,6 +8,7 @@ async function configureDemoPayout(dialog:import("@playwright/test").Locator,ide
  await dialog.getByRole("button",{name:"确认模拟验证并保存"}).click();
 }
 const base="/shuomi/#/workbench/account";
+test.beforeEach(async({page})=>{await page.clock.install({time:new Date("2026-12-15T12:00:00Z")})});
 test("legacy account demo records are cleared once while preserving the new company fixture",async({page})=>{
  await page.goto(base);
  await page.evaluate(()=>{

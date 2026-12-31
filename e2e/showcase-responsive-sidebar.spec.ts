@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const entry = "/shuomi/#/workbench";
+test.beforeEach(async({page})=>{await page.clock.install({time:new Date("2026-12-15T12:00:00Z")})});
 
 test("desktop sidebar collapses to a compact, aligned icon rail at four sizes", async ({ page }) => {
   test.setTimeout(100000);

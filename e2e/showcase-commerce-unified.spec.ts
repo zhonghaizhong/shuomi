@@ -1,5 +1,6 @@
 import {expect,test} from "@playwright/test";
 const root="/shuomi/#/workbench";
+test.beforeEach(async({page})=>{await page.clock.install({time:new Date("2026-12-15T12:00:00Z")})});
 const hubs=[
  {route:"/data",heading:"让数据成为可调用、可管理、可复用的业务资产",selector:'[data-module-home="data"]'},
  {route:"/store-center",heading:"统一管理店铺、商品与订单，让经营链路更清晰",selector:"main.showcase-content"},

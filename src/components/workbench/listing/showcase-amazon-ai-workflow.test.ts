@@ -5,7 +5,7 @@ import {simulateAmazonFiveListingWorkflow,simulateAmazonMultiVariantListingWorkf
 import {listingDemoArtSet} from "./showcase-listing-ai-images";
 import {scopedFieldKey,type PlatformFieldSchema} from "./showcase-platform-field-schema";
 import {readDemoCollectionBatches,amazonMultiVariantPhotoFixtures} from "../showcase-collection-batches";
-beforeEach(()=>{sessionStorage.clear();localStorage.clear()});
+beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));sessionStorage.clear();localStorage.clear()});
 const org="SM-ENT-000001",member="admin";
 const items=[
  ["B00TTD9BRC","Moisturizing Cream"],
