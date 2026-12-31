@@ -416,7 +416,7 @@ const adminNavigation=[
  ["stores","店铺管理",[["platforms","平台接入",["platforms","categories"]],["shops","店铺管理",["shops","renewal"]],["listing","刊登管理",["listing","listingRules","sync"]],["orders","订单监控",["orders"]]]],
  ["servicesHub","平台服务管理",[["dataProducts","数据服务",["dataProducts","sources","api","delivery","collection"]],["officialTools","工具管理",["officialTools","toolGrants","toolCustom"]],["agentProducts","智能体管理",["agentProducts","agentGrants","agentCustom"]],["packages","套餐与权益",["packages","pricing","entitlements","metering","grants","storage"]],["refRules","推广管理",["refRules","relations","commissions"]]]],
  ["finance","财务管理",[["topup","资金流水",["topup","consumption","refund"]],["billing","订单与账单",["billing","payment"]],["aftercare","售后管理",["aftercare"]],["settlement","结算管理",["settlement"]],["withdrawal","提现管理",["withdrawal"]],["cost","收入与成本",["cost"]]]],
- ["system","系统管理",[["admins","子账号管理",["admins"]],["roles","角色与权限",["roles"]],["audit","操作日志",["audit"]],["settings","系统配置",["settings","announcements"]],["health","运维监控",["health","recovery"]]]]
+ ["system","系统管理",[["admins","子账号管理",["admins"]],["roles","角色与权限",["roles"]],["models","模型管理",["models"]],["routing","模型分配",["routing"]],["audit","操作日志",["audit"]],["settings","系统配置",["settings","announcements"]],["health","运维监控",["health","recovery"]]]]
 ];
 const navigationSectionIds=adminNavigation.flatMap(m=>m[2].flatMap(t=>t[2])).filter(Boolean);
 if(new Set(navigationSectionIds).size!==navigationSectionIds.length||sections.some(t=>!["providers","selectedCategories","suppliers"].includes(t[0])&&!navigationSectionIds.includes(t[0]))||navigationSectionIds.some(id=>!sections.some(t=>t[0]===id)))throw Error("管理菜单映射不完整");
