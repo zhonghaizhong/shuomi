@@ -1,5 +1,8 @@
 import {seedSourceBackedWorkbench} from "./helpers/source-backed-workbench";
 import {expect,test} from "@playwright/test";
+test.beforeEach(async({page})=>{
+ await page.clock.install({time:new Date("2026-12-15T12:00:00Z")});
+});
 /** Explicit test-only endpoint; no simulated success in production. */
 async function mockOutcomeService(page:import("@playwright/test").Page){
  const jobs=new Map<string,string>();

@@ -10,6 +10,7 @@ const openProjects=async(page:import("@playwright/test").Page)=>{
 // Only isolated Playwright contexts can opt into the existing source-backed fixture.
 // Production continues to honor the v10 empty-workspace marker.
 test.beforeEach(async({page,context},info)=>{
+ await page.clock.install({time:new Date("2026-12-15T12:00:00Z")});
  if(info.title.startsWith("explicit assessment demo")){
   // Opt in the isolated Playwright context, including tabs opened later.
   await context.addInitScript(()=>{

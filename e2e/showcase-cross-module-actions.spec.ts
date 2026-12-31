@@ -1,4 +1,7 @@
 import {expect,test} from "@playwright/test";
+test.beforeEach(async({page})=>{
+ await page.clock.install({time:new Date("2026-12-15T12:00:00Z")});
+});
 const base="/shuomi/#/workbench";
 async function projectAction(row:import("@playwright/test").Locator,name:string){
  const menu=row.locator("details").filter({hasText:"更多"});
