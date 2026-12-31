@@ -2,6 +2,7 @@ import {expect,test} from "@playwright/test";
 const root="/shuomi/#/workbench";
 // The legacy workflow tests intentionally begin with an empty tenant.
 test.beforeEach(async({page},info)=>{
+ await page.clock.install({time:new Date("2026-12-15T12:00:00Z")});
  if(info.title.startsWith("organization-scoped")||info.title.startsWith("My Stores Figma optimized asset layout")||info.title.startsWith("expired 30-day store service")||info.title.startsWith("four colleague stores are bound")||info.title.startsWith("historically paid colleague demo stores survive")||info.title.startsWith("administrator fixture status and bounded pagination"))return;
  await page.goto(root+"/stores");
  await page.evaluate(()=>{
