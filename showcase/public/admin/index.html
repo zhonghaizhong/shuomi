@@ -905,14 +905,16 @@ function dashboardJump(section,filter,search){
 
 function drawModelAdmin(m){
  const section=sections.find(t=>t[0]===active), fields=fieldSpecs[active]||[], q=query.trim().toLowerCase();
- const all=state.records.filter(r=>r.section===active);
+ const rowFields=r=>{const value=fieldsOf(r);if(Array.isArray(value))return value;if(value&&typeof value==="object")return Object.values(value);return value==null?[]:[String(value)]};
+ const fieldsOf=r=>r.fields||fieldDefaults[r.section]||["—","—","—"];
+ const all=state.records.filter(r=>r.section===active).map(r=>({...r,fields:rowFields(r)}));
  const found=all.filter(r=>[r.id,...r.fields,r.status].join(" ").toLowerCase().includes(q)&&(statusFilter==="全部"||r.status===statusFilter));
  const enabled=all.filter(r=>r.status==="已启用"||r.status==="正常"||r.status==="已发布").length;
  const title=active==="models"?"模型目录":"模型调用策略";
  const summary=active==="models"?"按模型查看能力、计费单位与接入情况。模型凭据由渠道凭据管理，不在目录中展示。":"按策略查看适用能力、并发和重试规则，保持分配配置一目了然。";
  const cards=found.map((r,index)=>'<article class="modelAdminCard"><div class="modelAdminCardHeader"><div><h2>'+esc(r.fields[0]||title)+'</h2><p>'+esc(r.fields[1]||"尚未填写能力说明")+'</p></div><span class="pill">'+esc(r.status||"待配置")+'</span></div><div class="modelAdminFacts">'+fields.map((label,i)=>'<div class="modelAdminFact"><span>'+esc(label)+'</span><strong>'+esc(r.fields[i]||"—")+'</strong></div>').join("")+'</div><div class="modelAdminActions"><button type="button" data-model-view="'+esc(r.id)+'">查看详情</button><button type="button" data-model-edit="'+esc(r.id)+'">编辑</button><button type="button" data-model-toggle="'+esc(r.id)+'">'+(r.status==="停用"?"启用":"停用")+'</button></div></article>').join("");
  $("main").innerHTML='<div class="heading"><div><h1>'+esc(title)+'</h1><p class="modelAdminIntro">'+esc(summary)+'</p></div><span class="pill">演示数据</span></div><div class="metrics customer-metrics"><div class="metric"><p class="muted">目录记录</p><div class="number">'+all.length+'</div><small class="muted">当前后台可查看的模型配置</small></div><div class="metric"><p class="muted">已启用</p><div class="number">'+enabled+'</div><small class="muted">仅统计演示配置状态</small></div><div class="metric"><p class="muted">待配置</p><div class="number">'+(all.length-enabled)+'</div><small class="muted">需要维护的目录记录</small></div></div><div class="panel"><div class="heading"><div><h2>'+esc(section?.[1]||title)+'</h2><p class="muted">卡片展示配置摘要；查看和编辑沿用当前后台操作。</p></div><button class="primary" id="modelAdd">＋ 新建</button></div><div class="filters"><input id="modelSearch" type="search" aria-label="搜索模型配置" placeholder="搜索名称、能力或配置项" value="'+esc(query)+'"><select id="modelStatus" aria-label="筛选状态"><option>全部</option>'+[...new Set(all.map(r=>r.status).filter(Boolean))].map(v=>'<option '+(statusFilter===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select><button id="modelFind">查询</button><button id="modelReset">重置</button></div><div class="modelAdminGrid">'+(cards||'<div class="modelAdminEmpty">暂无符合条件的配置</div>')+'</div><div class="foot"><span>共 '+found.length+' 条记录 · 卡片视图</span></div><p class="muted">本页仅展示本地演示数据；编辑不会连接真实模型服务或保存真实密钥。</p></div>';
- const find=id=>all.find(r=>r.id===id);
+ const find=id=>{const r=state.records.find(row=>row.section===active&&row.id===id);if(r&&!Array.isArray(r.fields))r.fields=rowFields(r);return r};
  $("modelAdd").onclick=()=>editor(null,section);
  $("modelFind").onclick=()=>{query=$("modelSearch").value.trim();statusFilter=$("modelStatus").value;render()};
  $("modelSearch").onkeydown=e=>{if(e.key==="Enter")$("modelFind").click()};
