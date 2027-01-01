@@ -399,18 +399,49 @@ dialog{width:min(760px,94vw)}.dialogbody{gap:16px}.detail-summary{display:flex;a
 @media(max-width:520px){.eco-editor-fields{grid-template-columns:minmax(0,1fr)}.eco-editor-section{padding:12px}.eco-editor-fields .eco-wide{grid-column:auto}#dialog:has(.eco-editor) .dialoghead,#dialog:has(.eco-editor) .dialogfoot{padding:10px 12px}.eco-margin{gap:10px}}
 
 
-.modelAdminGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:16px}
-.modelAdminCard{min-width:0;padding:18px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
-.modelAdminCardHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
-.modelAdminCard h2{font-size:17px;line-height:1.4;margin:0 0 5px}
-.modelAdminCard p{margin:0;color:var(--muted);font-size:12px}
-.modelAdminFacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-.modelAdminFact{min-width:0}
-.modelAdminFact span{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}
-.modelAdminFact strong{display:block;overflow-wrap:anywhere;font-size:13px;font-weight:600}
-.modelAdminActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.modelAdminEmpty{padding:22px;text-align:center;border:1px dashed var(--border);border-radius:10px;color:var(--muted)}
+.modelAdminHero{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:145px;padding:30px 34px;margin-bottom:18px;border:1px solid #dcd9f7;border-radius:18px;background:linear-gradient(105deg,#fff 0%,#f6f4ff 58%,#e8e4ff 100%);color:#30304a;overflow:hidden}
+.modelAdminHero h1{margin:0 0 4px;font-size:27px;line-height:1.3}.modelAdminHero p{margin:0;color:#77748c}
+.modelAdminHeroArt{display:grid;place-items:center;width:135px;height:100px;flex:0 0 135px;color:#7465dd;font-size:42px;background:linear-gradient(145deg,#fff,#dad4ff);border:1px solid #c9c2f8;border-radius:20px;box-shadow:12px 10px 0 #7c6ce044;transform:rotate(-5deg)}
+.modelAdminShell{padding:22px 24px;border-radius:16px}
+.modelAdminSectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}
+.modelAdminSectionHead h2{margin:0 0 5px;font-size:21px}.modelAdminSectionHead p{margin:0;color:var(--muted)}
+.modelAdminLayout{display:grid;grid-template-columns:238px minmax(0,1fr);gap:22px;border-top:1px solid var(--border);padding-top:20px}
+.modelAdminProviders{min-width:0;padding-right:18px;border-right:1px solid var(--border)}
+.modelAdminProviders h3{margin:0 0 12px;font-size:14px}
+.modelAdminProviderSearch,.modelAdminSearch,.modelAdminSelect{min-height:42px;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:8px 12px;color:var(--fg);font:inherit}
+.modelAdminProviderSearch{width:100%;margin-bottom:10px}
+.modelAdminProviderList{display:grid;gap:3px;max-height:750px;overflow:auto}
+.modelAdminProvider{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 9px;border:0;border-radius:10px;background:transparent;text-align:left;color:var(--muted)}
+.modelAdminProvider:hover,.modelAdminProvider.active{background:var(--soft);color:var(--accent)}
+.modelAdminProvider b{font-weight:500}.modelAdminProvider small{font-variant-numeric:tabular-nums;color:var(--muted)}
+.modelAdminMain{min-width:0}.modelAdminListTitle{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.modelAdminListTitle h3{margin:0;font-size:18px}.modelAdminListTitle span{font-size:12px;color:var(--muted)}
+.modelAdminFilters{display:flex;flex-wrap:wrap;gap:10px;padding:12px;margin-bottom:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.modelAdminSearch{flex:1 1 260px;min-width:180px}.modelAdminSelect{min-width:145px}
+.modelAdminBulk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.modelAdminCards{display:grid;gap:12px}
+.modelAdminCard{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr) auto;align-items:center;gap:18px;min-width:0;padding:18px 20px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.modelAdminCard:hover{border-color:#9a91e7}
+.modelAdminCardTitle{display:flex;align-items:center;gap:9px;min-width:0;margin-bottom:8px}
+.modelAdminCard h4{margin:0;font-size:16px;overflow-wrap:anywhere}
+.modelAdminStatus{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:11px;white-space:nowrap}
+.modelAdminProviderName{color:var(--muted);font-size:12px;margin:0 0 10px}
+.modelAdminTags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
+.modelAdminTag{padding:4px 8px;border-radius:6px;background:var(--soft);color:var(--accent);font-size:11px}
+.modelAdminMode{font-size:12px;color:var(--muted)}
+.modelAdminFacts{display:grid;gap:7px;padding-left:16px;border-left:1px solid var(--border)}
+.modelAdminFact{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;min-width:0;font-size:12px}
+.modelAdminFact span{color:var(--muted)}.modelAdminFact strong{overflow-wrap:anywhere;font-weight:600}
+.modelAdminActions{display:grid;grid-template-columns:repeat(2,minmax(66px,auto));gap:7px}
+.modelAdminActions button{padding:7px 10px;font-size:12px}
+.modelAdminActions button[data-model-config]{background:var(--soft);border-color:transparent;color:var(--accent)}
+.modelAdminActions button[data-model-delete]{color:var(--red)}
+.modelAdminCheck{width:16px;height:16px;accent-color:var(--accent)}
+.modelAdminSync{padding:12px 0;margin-bottom:14px;border-bottom:1px solid var(--border);color:var(--muted);font-size:13px}
 .modelAdminIntro{max-width:78ch;color:var(--muted);margin:6px 0 0}
+.modelAdminEmpty{padding:22px;text-align:center;border:1px dashed var(--border);border-radius:10px;color:var(--muted)}
+@media(max-width:1000px){.modelAdminLayout{grid-template-columns:200px minmax(0,1fr);gap:16px}.modelAdminCard{grid-template-columns:minmax(0,1fr) minmax(180px,.8fr)}.modelAdminActions{grid-column:1/-1;display:flex;justify-content:flex-end}.modelAdminFacts{padding-left:12px}}
+@media(max-width:700px){.modelAdminHero{min-height:110px;padding:20px}.modelAdminHeroArt{width:76px;height:62px;flex-basis:76px;font-size:28px}.modelAdminShell{padding:16px}.modelAdminLayout{grid-template-columns:1fr}.modelAdminProviders{padding:0 0 14px;border-right:0;border-bottom:1px solid var(--border)}.modelAdminProviderList{display:flex;overflow:auto;max-height:none}.modelAdminProvider{white-space:nowrap}.modelAdminCard{grid-template-columns:1fr}.modelAdminFacts{padding:12px 0 0;border-left:0;border-top:1px solid var(--border)}.modelAdminActions{grid-column:auto;justify-content:flex-start}}
 </style></head><body><div class="shell"><aside class="sidebar"><div class="brand"><div class="logo" aria-hidden="true"><img src="../console/sumi-logo.png" alt=""></div><div class="brand-copy"><b>硕米平台管理中心</b><small>SHUOMI ADMIN CONSOLE</small></div><button id="navCollapse" class="nav-control" type="button" aria-label="收起菜单" title="收起菜单"></button></div><nav id="nav" aria-label="管理后台导航"></nav><div class="nav-footer"><div class="nav-avatar" id="adminAvatar"></div><div class="nav-person"><strong>演示管理员</strong><small>平台管理 · 演示</small></div><div class="nav-footer-actions"><button id="theme" type="button" aria-label="切换深浅主题" title="切换深浅主题"></button><a id="merchantLink" href="../" target="_blank" rel="noopener" aria-label="返回商家端" title="返回商家端"></a></div></div></aside><button id="navBackdrop" class="nav-backdrop" type="button" aria-label="关闭导航"></button><div><header class="top"><div class="top-left"><button id="navMobile" class="nav-mobile" type="button" aria-label="打开菜单" aria-expanded="false"></button><span id="crumb" class="muted">平台管理 / 平台驾驶舱</span></div><div class="topright"><span class="demo">V5 · 独立演示环境</span></div></header><main class="main" id="main"></main></div></div><dialog id="dialog" aria-labelledby="dialogTitle"><form id="dialogForm"><div class="dialoghead"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" aria-label="关闭弹窗">×</button></div><div class="dialogbody" id="dialogBody"></div><div class="dialogfoot" id="dialogFoot"></div></form></dialog><div id="toast" role="status" hidden></div>
 <script>
 "use strict";
@@ -904,25 +935,44 @@ function dashboardJump(section,filter,search){
 
 
 function drawModelAdmin(m){
- const section=sections.find(t=>t[0]===active), fields=fieldSpecs[active]||[], q=query.trim().toLowerCase();
+ const section=sections.find(t=>t[0]===active), fieldNames=fieldSpecs[active]||[], q=query.trim().toLowerCase();
  const rowFields=r=>{const value=fieldsOf(r);if(Array.isArray(value))return value;if(value&&typeof value==="object")return Object.values(value);return value==null?[]:[String(value)]};
  const fieldsOf=r=>r.fields||fieldDefaults[r.section]||["—","—","—"];
  const all=state.records.filter(r=>r.section===active).map(r=>({...r,fields:rowFields(r)}));
- const found=all.filter(r=>[r.id,...r.fields,r.status].join(" ").toLowerCase().includes(q)&&(statusFilter==="全部"||r.status===statusFilter));
- const enabled=all.filter(r=>r.status==="已启用"||r.status==="正常"||r.status==="已发布").length;
- const title=active==="models"?"模型目录":"模型调用策略";
- const summary=active==="models"?"按模型查看能力、计费单位与接入情况。模型凭据由渠道凭据管理，不在目录中展示。":"按策略查看适用能力、并发和重试规则，保持分配配置一目了然。";
- const cards=found.map((r,index)=>'<article class="modelAdminCard"><div class="modelAdminCardHeader"><div><h2>'+esc(r.fields[0]||title)+'</h2><p>'+esc(r.fields[1]||"尚未填写能力说明")+'</p></div><span class="pill">'+esc(r.status||"待配置")+'</span></div><div class="modelAdminFacts">'+fields.map((label,i)=>'<div class="modelAdminFact"><span>'+esc(label)+'</span><strong>'+esc(r.fields[i]||"—")+'</strong></div>').join("")+'</div><div class="modelAdminActions"><button type="button" data-model-view="'+esc(r.id)+'">查看详情</button><button type="button" data-model-edit="'+esc(r.id)+'">编辑</button><button type="button" data-model-toggle="'+esc(r.id)+'">'+(r.status==="停用"?"启用":"停用")+'</button></div></article>').join("");
- $("main").innerHTML='<div class="heading"><div><h1>'+esc(title)+'</h1><p class="modelAdminIntro">'+esc(summary)+'</p></div><span class="pill">演示数据</span></div><div class="metrics customer-metrics"><div class="metric"><p class="muted">目录记录</p><div class="number">'+all.length+'</div><small class="muted">当前后台可查看的模型配置</small></div><div class="metric"><p class="muted">已启用</p><div class="number">'+enabled+'</div><small class="muted">仅统计演示配置状态</small></div><div class="metric"><p class="muted">待配置</p><div class="number">'+(all.length-enabled)+'</div><small class="muted">需要维护的目录记录</small></div></div><div class="panel"><div class="heading"><div><h2>'+esc(section?.[1]||title)+'</h2><p class="muted">卡片展示配置摘要；查看和编辑沿用当前后台操作。</p></div><button class="primary" id="modelAdd">＋ 新建</button></div><div class="filters"><input id="modelSearch" type="search" aria-label="搜索模型配置" placeholder="搜索名称、能力或配置项" value="'+esc(query)+'"><select id="modelStatus" aria-label="筛选状态"><option>全部</option>'+[...new Set(all.map(r=>r.status).filter(Boolean))].map(v=>'<option '+(statusFilter===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select><button id="modelFind">查询</button><button id="modelReset">重置</button></div><div class="modelAdminGrid">'+(cards||'<div class="modelAdminEmpty">暂无符合条件的配置</div>')+'</div><div class="foot"><span>共 '+found.length+' 条记录 · 卡片视图</span></div><p class="muted">本页仅展示本地演示数据；编辑不会连接真实模型服务或保存真实密钥。</p></div>';
- const find=id=>{const r=state.records.find(row=>row.section===active&&row.id===id);if(r&&!Array.isArray(r.fields))r.fields=rowFields(r);return r};
+ const providerOf=r=>String(r.provider||r.vendor||"未标注供应商");
+ const providers=["OpenAI","Anthropic","Google Gemini","DeepSeek","阿里云百炼（北京）","阿里云百炼（新加坡）","月之暗面 Kimi","智谱 GLM","火山方舟","硅基流动","Mistral","xAI","OpenRouter","未标注供应商"];
+ const counts=Object.fromEntries(providers.map(name=>[name,all.filter(r=>providerOf(r)===name).length]));
+ const enabled=all.filter(r=>["已启用","正常","已发布"].includes(r.status)).length;
+ const modelPage=active==="models", title=modelPage?"模型目录":"模型分配";
+ const summary=modelPage?"管理模型及其云端或本地接入配置。":"管理模型供应商与模型调用策略的分配配置。";
+ const selectedVendor=window.modelAdminVendor||"全部模型";
+ const capabilityFilter=window.modelAdminCapability||"全部能力";
+ const accessFilter=window.modelAdminAccess||"全部接入类型";
+ const stateFilter=window.modelAdminStatus||"全部状态";
+ const providersVisible=providers.filter(name=>!window.modelAdminProviderQuery||name.toLowerCase().includes(window.modelAdminProviderQuery.toLowerCase()));
+ const found=all.filter(r=>{const values=r.fields,provider=providerOf(r),needle=[r.id,...values,r.status,provider].join(" ").toLowerCase();return (!q||needle.includes(q))&&(selectedVendor==="全部模型"||provider===selectedVendor)&&(capabilityFilter==="全部能力"||String(values[1]||"").includes(capabilityFilter))&&(accessFilter==="全部接入类型"||String(values[3]||"").includes(accessFilter))&&(stateFilter==="全部状态"||r.status===stateFilter)});
+ const chosen=window.modelAdminSelected||(window.modelAdminSelected=new Set());
+ const card=r=>{const values=r.fields,ability=String(values[1]||"待标注能力"),access=String(values[3]||"未配置"),modelName=String(r.name||values[0]||"未命名模型"),vendor=providerOf(r),protocol=String(r.protocol||r.apiProtocol||"未配置"),rate=String(r.pointRate||r.pointsRate||"未配置");return '<article class="modelAdminCard"><div><div class="modelAdminCardTitle"><input class="modelAdminCheck" type="checkbox" data-model-select="'+esc(r.id)+'" aria-label="'+esc("选择 "+modelName)+'" '+(chosen.has(r.id)?"checked":"")+'><h4>'+esc(modelName)+'</h4><span class="modelAdminStatus">● '+esc(r.status||"待配置")+'</span></div><p class="modelAdminProviderName">'+esc(vendor)+'</p><div class="modelAdminTags"><span class="modelAdminTag">'+esc(ability)+'</span>'+(/文本/.test(ability)?'<span class="modelAdminTag">对话与理解</span>':"")+'</div><div class="modelAdminMode">'+esc(ability)+" → "+esc(ability)+'</div></div><div class="modelAdminFacts"><div class="modelAdminFact"><span>接入方式</span><strong>'+esc(access)+'</strong></div><div class="modelAdminFact"><span>接口协议</span><strong>'+esc(protocol)+'</strong></div><div class="modelAdminFact"><span>积分费率</span><strong>'+esc(rate)+'</strong></div></div><div class="modelAdminActions"><button type="button" data-model-config="'+esc(r.id)+'">配置</button><button type="button" data-model-test="'+esc(r.id)+'">测试</button><button type="button" data-model-toggle="'+esc(r.id)+'">'+(r.status==="已启用"?"停用":"启用")+'</button><button type="button" data-model-delete="'+esc(r.id)+'">删除</button></div></article>'};
+ $("main").innerHTML='<div class="modelAdminHero"><div><h1>'+esc(title)+'</h1><p>'+esc(summary)+'</p></div><div class="modelAdminHeroArt" aria-hidden="true">▤</div></div><section class="panel modelAdminShell"><div class="modelAdminSectionHead"><div><h2>'+esc(title)+'</h2><p>共 '+all.length+' 个模型 · '+enabled+' 个已启用 · '+Math.max(0,all.length-enabled)+' 个待确认能力</p></div><button class="primary" id="modelAdd">＋ 新增模型</button></div><div class="modelAdminSync">模型目录展示当前可核验的演示记录；真实已发布模型目录与云端同步服务尚未接入。</div><div class="modelAdminLayout"><aside class="modelAdminProviders"><h3>模型供应商</h3><input class="modelAdminProviderSearch" id="modelProviderSearch" type="search" placeholder="搜索供应商" value="'+esc(window.modelAdminProviderQuery||"")+'"><div class="modelAdminProviderList"><button type="button" class="modelAdminProvider '+(selectedVendor==="全部模型"?"active":"")+'" data-model-provider="全部模型"><b>▦　全部模型</b><small>'+all.length+'</small></button>'+providersVisible.map(name=>'<button type="button" class="modelAdminProvider '+(selectedVendor===name?"active":"")+'" data-model-provider="'+esc(name)+'"><b>'+esc(name)+'</b><small>'+counts[name]+'</small></button>').join("")+'</div></aside><div class="modelAdminMain"><div class="modelAdminListTitle"><h3>'+esc(selectedVendor)+'</h3><span>'+found.length+' 条记录</span></div><div class="modelAdminFilters"><input class="modelAdminSearch" id="modelSearch" type="search" aria-label="搜索模型或供应商" placeholder="搜索模型或供应商" value="'+esc(query)+'"><select class="modelAdminSelect" id="modelCapability" aria-label="模型能力"><option>全部能力</option>'+[...new Set(all.map(r=>r.fields[1]).filter(Boolean))].map(v=>'<option '+(capabilityFilter===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select><select class="modelAdminSelect" id="modelAccess" aria-label="接入类型"><option>全部接入类型</option>'+[...new Set(all.map(r=>r.fields[3]).filter(Boolean))].map(v=>'<option '+(accessFilter===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select><select class="modelAdminSelect" id="modelStatus" aria-label="模型状态"><option>全部状态</option>'+[...new Set(all.map(r=>r.status).filter(Boolean))].map(v=>'<option '+(stateFilter===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></div><div class="modelAdminBulk"><button type="button" id="modelBatchEnable" '+(!chosen.size?"disabled":"")+'>批量启用</button><button type="button" id="modelBatchDisable" '+(!chosen.size?"disabled":"")+'>批量停用</button><button type="button" id="modelBatchPricing" '+(!chosen.size?"disabled":"")+'>批量计费</button><span class="muted">'+(chosen.size?"已选 "+chosen.size+" 个":"")+'</span></div><div class="modelAdminCards">'+(found.map(card).join("")||'<div class="modelAdminEmpty">暂无符合条件的模型</div>')+'</div><div class="foot"><span>共 '+found.length+' 个模型 · 当前演示数据源</span></div></div></div></section>';
+ const rawFind=id=>{const r=state.records.find(row=>row.section===active&&row.id===id);if(r&&!Array.isArray(r.fields))r.fields=rowFields(r);return r};
+ const rerender=()=>drawModelAdmin(m);
  $("modelAdd").onclick=()=>editor(null,section);
- $("modelFind").onclick=()=>{query=$("modelSearch").value.trim();statusFilter=$("modelStatus").value;render()};
- $("modelSearch").onkeydown=e=>{if(e.key==="Enter")$("modelFind").click()};
- $("modelStatus").onchange=()=>$("modelFind").click();
- $("modelReset").onclick=()=>{query="";statusFilter="全部";render()};
- $("main").querySelectorAll("[data-model-view]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.modelView);if(r)viewer(r,section)});
- $("main").querySelectorAll("[data-model-edit]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.modelEdit);if(r)editor(r,section)});
- $("main").querySelectorAll("[data-model-toggle]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.modelToggle);if(r)toggle(r,section)});
+ $("modelSearch").oninput=()=>{query=$("modelSearch").value;};
+ $("modelSearch").onkeydown=e=>{if(e.key==="Enter")rerender()};
+ $("modelCapability").onchange=e=>{window.modelAdminCapability=e.target.value;rerender()};
+ $("modelAccess").onchange=e=>{window.modelAdminAccess=e.target.value;rerender()};
+ $("modelStatus").onchange=e=>{window.modelAdminStatus=e.target.value;rerender()};
+ $("modelProviderSearch").oninput=e=>{window.modelAdminProviderQuery=e.target.value;};
+ $("modelProviderSearch").onkeydown=e=>{if(e.key==="Enter")rerender()};
+ $("main").querySelectorAll("[data-model-provider]").forEach(b=>b.onclick=()=>{window.modelAdminVendor=b.dataset.modelProvider;rerender()});
+ $("main").querySelectorAll("[data-model-select]").forEach(b=>b.onchange=()=>{b.checked?chosen.add(b.dataset.modelSelect):chosen.delete(b.dataset.modelSelect);rerender()});
+ $("main").querySelectorAll("[data-model-config]").forEach(b=>b.onclick=()=>{const r=rawFind(b.dataset.modelConfig);if(r)editor(r,section)});
+ $("main").querySelectorAll("[data-model-test]").forEach(b=>b.onclick=()=>notify("演示目录未连接真实模型接口，当前不能发起模型测试"));
+ $("main").querySelectorAll("[data-model-toggle]").forEach(b=>b.onclick=()=>{const r=rawFind(b.dataset.modelToggle);if(r)toggle(r,section)});
+ $("main").querySelectorAll("[data-model-delete]").forEach(b=>b.onclick=()=>{const r=rawFind(b.dataset.modelDelete);if(!r)return;modal("删除模型",'<p>确认从本地演示目录移除“'+esc(r.name||r.fields[0]||"模型")+'”？该操作不会删除真实供应商模型。</p>',cancel+'<button type="button" id="modelDeleteConfirm" class="primary">确认删除</button>');$("cancel").onclick=close;$("modelDeleteConfirm").onclick=()=>{state.records=state.records.filter(x=>!(x.id===r.id&&x.section===active));chosen.delete(r.id);log("删除演示模型",r);close();render()}}});
+ const batch=(status)=>{const rows=all.filter(r=>chosen.has(r.id));if(!rows.length)return;modal(status==="已启用"?"批量启用模型":"批量停用模型",'<p>将对 '+rows.length+' 条本地演示记录设置为“'+status+'”。不会调用真实模型服务。</p>',cancel+'<button type="button" id="modelBatchConfirm" class="primary">确认</button>');$("cancel").onclick=close;$("modelBatchConfirm").onclick=()=>{const ids=new Set(rows.map(r=>r.id));state.records=state.records.map(r=>ids.has(r.id)&&r.section===active?{...r,status,updated:stamp()}:r);log(status+"模型",rows[0]);close();render()}}};
+ $("modelBatchEnable").onclick=()=>batch("已启用");$("modelBatchDisable").onclick=()=>batch("已停用");
+ $("modelBatchPricing").onclick=()=>notify("演示页没有真实计费服务；请通过后端费率配置流程维护正式积分费率");
 }
 
 /* Runtime overview reads only the existing, scoped operational projection.
