@@ -991,7 +991,7 @@ function drawModelAdmin(m){
  $("modelStatus").onchange=e=>{window.modelAdminStatus=e.target.value;rerender()};
  $("modelProviderSearch").oninput=e=>{window.modelAdminProviderQuery=e.target.value;};
  $("modelProviderSearch").onkeydown=e=>{if(e.key==="Enter")rerender()};
- $("main").querySelectorAll("[data-model-provider]").forEach(b=>b.onclick=()=>{window.modelAdminVendor=b.dataset.modelProvider;rerender()});
+ const modelProviderList=$("main").querySelector(".modelAdminProviderList");if(modelProviderList)modelProviderList.onclick=e=>{const b=e.target.closest("[data-model-provider]");if(!b)return;window.modelAdminVendor=b.dataset.modelProvider;rerender()};
  $("main").querySelectorAll("[data-model-select]").forEach(b=>b.onchange=()=>{b.checked?chosen.add(b.dataset.modelSelect):chosen.delete(b.dataset.modelSelect);rerender()});
  $("main").querySelectorAll("[data-model-config]").forEach(b=>b.onclick=()=>{const r=rawFind(b.dataset.modelConfig);if(r)editor(r,section)});
  $("main").querySelectorAll("[data-model-test]").forEach(b=>b.onclick=()=>notify("演示目录未连接真实模型接口，当前不能发起模型测试"));
